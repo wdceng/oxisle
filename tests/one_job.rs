@@ -1833,9 +1833,33 @@ fn the_check_finds_code_and_leaves_comments_and_the_home() {
     );
 }
 
-/// The Rust the long files' guard reads: the server's, the migrations' and
-/// the app's own; the browser tests' harness, test code, stays outside it.
-const RUST_ROOTS: [&str; 3] = ["src", "migration/src", "src-tauri/src"];
+/// The Rust the long files' guard reads: the server's, the migrations',
+/// the app's own and the browser tests' harness; every plugin crate of the
+/// app's (`src-tauri/<plugin>/src`) is found by itself (a sister project's,
+/// `/alignment` guards 14, 2026-12-14).
+const RUST_ROOTS: [&str; 4] = ["src", "migration/src", "src-tauri/src", "e2e/src"];
+
+/// [`RUST_ROOTS`] and every plugin crate's `src` under `src-tauri/`.
+fn rust_roots(root: &Path) -> Vec<String> {
+    let mut plugins: Vec<String> = fs::read_dir(root.join("src-tauri"))
+        .unwrap_or_else(|e| panic!("src-tauri: {e}"))
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry.path().join("Cargo.toml").is_file() && entry.path().join("src").is_dir()
+        })
+        .map(|entry| format!("src-tauri/{}/src", entry.file_name().to_string_lossy()))
+        .collect();
+    plugins.sort();
+    assert!(
+        !plugins.is_empty(),
+        "no plugin crate under src-tauri/: has app-mark moved?"
+    );
+    RUST_ROOTS
+        .iter()
+        .map(|top| (*top).to_owned())
+        .chain(plugins)
+        .collect()
+}
 
 /// How many lines a file may hold before its tests.
 const LINES_BEFORE_TESTS: usize = 800;
@@ -1857,8 +1881,8 @@ fn every_long_file_has_answered_whether_it_holds_two_jobs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let excused: Vec<&str> = LONG_ON_PURPOSE.iter().map(|(file, _)| *file).collect();
     let mut long = Vec::new();
-    for top in RUST_ROOTS {
-        let files = sources(&root.join(top));
+    for top in rust_roots(root) {
+        let files = sources(&root.join(&top));
         assert!(!files.is_empty(), "no Rust read under {top}");
         for path in files {
             let shown = path
