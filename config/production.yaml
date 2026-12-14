@@ -124,7 +124,8 @@ server:
       # bundle and stylesheet names (src/assets.rs): every deploy is a new
       # URL, old copies stay cached harmlessly. Applies to every file the
       # static folder serves, so a font file must change its name when its
-      # content changes. A miss is answered with `no-store`, never cached.
+      # content changes. A miss is answered with `no-store`, never cached;
+      # only a file's own answers (200, 206, 304) carry this value.
       cache_control: "public, max-age=31536000, immutable"
 
 # App settings, typed in src/settings.rs and parsed at boot: a missing or
