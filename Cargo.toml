@@ -29,7 +29,7 @@ crate-type = ["cdylib", "rlib"]
 # middleware stays off, `tests/config.rs`; an enabled one without the
 # feature refuses to boot). `generators` for `cargo loco generate` in a
 # scratch worktree.
-loco-rs = { version = "1.3.1", default-features = false, features = [
+loco-rs = { version = "1.4.0", default-features = false, features = [
   "auth",
   "cli",
   "with-db",

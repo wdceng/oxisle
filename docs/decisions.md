@@ -51,7 +51,7 @@ moves to `tried-and-dropped.md`.
   server side rendering". Leptos makes the pages, so the SaaS starter's
   Tera views, translations and `/static` would only be removed.
 - 2026-09-28: **Loco 1.2, Sea-ORM 2.0.4, Rust 1.94 or newer.** Loco
-  1.3.1 since 2026-11-09 (below).
+  1.3.1 since 2026-11-09, 1.4.0 since 2026-12-14 (below).
 - 2026-10-02: **SQLx `query!` for the app's own queries**, on Sea-ORM's
   pool, checked at compile time. Loco's own models stay on Sea-ORM.
 - 2026-10-02: **Mails, error answers and the 429 page are Leptos**, not
@@ -76,6 +76,11 @@ moves to `tried-and-dropped.md`.
   (foreign keys were on for every connection on 1.2 too). Merged before
   the two-week rule's date, on the maintainer's word: the starter's checks
   are the test.
+- 2026-12-14: **Loco 1.4.0**, two weeks old. Its new middlewares (`spa`,
+  `respond_to`, `forgery_protection`) stay off: `forgery_protection` does
+  the cross-site check's job, which `cross_site` does here, so never both.
+  It still asks for tower-http 0.6, so 0.6.11 stays in the lock beside
+  ours (loco-rs #1902).
 - 2026-11-10: **Leptos 0.9.0-rc1, pinned exactly (`=`), and cargo-leptos
   0.3.12**, the maintainer's call, on a branch from Loco 1.3.1's. rc1 has
   both fixes the template waited for, so the Leptos fork (#4978, the

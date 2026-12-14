@@ -599,7 +599,7 @@ here.
 
 | Part | From | Version |
 |---|---|---|
-| Server, database, accounts, e-mail, jobs | Loco's Rest API starter | Loco 1.3.1 (SQLite only), Sea-ORM 2.0.4 |
+| Server, database, accounts, e-mail, jobs | Loco's Rest API starter | Loco 1.4.0 (SQLite only), Sea-ORM 2.0.4 |
 | Pages, rendered on the server | Leptos in islands mode | 0.9.0-rc1, its release candidate |
 | Moves between pages, without a reload | htmx 4 | 4.0.2, its preload and alpine-compat extensions 4.0.2 |
 | Small page state, like a menu | Alpine, its CSP build | 3.17.6 |

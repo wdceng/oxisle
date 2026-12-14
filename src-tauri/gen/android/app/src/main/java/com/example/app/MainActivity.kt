@@ -51,13 +51,14 @@ class MainActivity : TauriActivity() {
   }
 
   // Back with no page left to go back to: the app goes to the background,
-  // as Android 12 and up does for an app's first screen, never ended. While
-  // a callback is on, Back goes to androidx's dispatcher, where Tauri's
-  // `AppPlugin` takes the page back: Android 7 to 12 call this straight
-  // from the key. The plugin calls this again with its own callback off
-  // once the page can't go back (tauri 2.12.5, AppPlugin.kt). An override,
-  // not a callback of its own: an always-on one took Back from the keyboard
-  // and the page (an islands app on this stack, 2026-11-19).
+  // as Android 12 and up does for an app's first screen, never ended.
+  // Tauri's `AppPlugin` keeps its callback on androidx's dispatcher on only
+  // while the page can go back, told by wry's `doUpdateVisitedHistory`
+  // (`RenderGuard` passes it on), and takes the page back; with it off,
+  // Android 13 and up hand Back to the system, and Android 7 to 12 call this
+  // straight from the key (tauri 2.13.0, AppPlugin.kt). An override, not a
+  // callback of its own: an always-on one took Back from the keyboard and
+  // the page (an islands app on this stack, 2026-11-19).
   @Deprecated("Called by the system before Android 13, and by Tauri's AppPlugin")
   override fun onBackPressed() {
     if (onBackPressedDispatcher.hasEnabledCallbacks()) {
