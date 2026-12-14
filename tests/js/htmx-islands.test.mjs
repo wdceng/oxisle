@@ -44,7 +44,8 @@ class Element {
  * The script run on a page holding `islands`; `swap` sends htmx's
  * `htmx:after:swap`, `mutate` the observer's records, `hydrated` the
  * islands Leptos was asked to wake, `processed` what htmx processed.
- * @param {{ islands?: Element[], wasm?: boolean, htmx?: boolean, readyState?: string }} [on]
+ * `fails` makes Leptos's wake reject, as while the wasm starts.
+ * @param {{ islands?: Element[], wasm?: boolean, fails?: boolean, htmx?: boolean, readyState?: string }} [on]
  */
 const page = (on = {}) => {
   const islands = on.islands ?? [];
@@ -79,7 +80,9 @@ const page = (on = {}) => {
           ? undefined
           : (/** @type {Element} */ island, /** @type {string} */ name) => {
               hydrated.push([island, name]);
-              return Promise.resolve();
+              return on.fails
+                ? Promise.reject(new Error("the wasm is starting"))
+                : Promise.resolve();
             },
     },
     document: {
@@ -186,6 +189,40 @@ test("an island added later is woken", () => {
   const island = new Element({ island: true, connected: true });
   const { mutate, hydrated } = page({ islands: [island] });
   mutate([{ addedNodes: [island] }]);
+  assert.deepEqual(hydrated, [[island, "Island"]]);
+});
+
+test("a wake that fails is quiet, its island neither freed nor woken again", async () => {
+  let freed = false;
+  const island = new Element({ island: true, connected: false });
+  island.$$dispose = () => {
+    freed = true;
+  };
+  const { swap, hydrated } = page({ islands: [island], fails: true });
+  swap();
+  swap();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(freed, false);
+  assert.equal(hydrated.length, 1);
+});
+
+test("a text node taken out or added is passed over", () => {
+  const { mutate, processed, hydrated } = page();
+  assert.doesNotThrow(() =>
+    mutate([{ removedNodes: ["text"], addedNodes: ["text"] }])
+  );
+  assert.deepEqual(processed, []);
+  assert.deepEqual(hydrated, []);
+});
+
+test("a link and an island inside what is added later are processed and woken", () => {
+  const link = new Element({ link: true, connected: true });
+  const island = new Element({ island: true, connected: true });
+  const part = new Element({ connected: true, children: [link, island] });
+  const { mutate, processed, hydrated } = page({ islands: [island] });
+  mutate([{ addedNodes: [part] }]);
+  assert.deepEqual(processed, [part]);
   assert.deepEqual(hydrated, [[island, "Island"]]);
 });
 

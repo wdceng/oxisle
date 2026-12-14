@@ -1212,6 +1212,29 @@ fn every_environment_migrates_at_its_start(#[case] env: Environment) {
     assert!(config.database.auto_migrate, "{env}: auto_migrate");
 }
 
+/// How long a request waits for a connection, and how long an idle one
+/// stays open (a sister project's review of 2026-10-23; `/alignment`
+/// policy 16, 2026-12-14): Loco waits `connect_timeout` plus SQLite's 5 s
+/// busy timeout for a SQLite connection (`db/connect.rs`, loco-rs 1.4.0),
+/// so 5 s makes 10, past a writer's hold and under the request's 15 s: a
+/// burst waits its turn instead of a 500. No `acquire_timeout`, which
+/// would replace the 5 s. Ten minutes idle, not Loco's half second, which
+/// reopened the connections at every burst.
+#[rstest]
+#[case::development(Environment::Development)]
+#[case::test_env(Environment::Test)]
+#[case::e2e(e2e())]
+#[case::dev_server(dev_server())]
+#[case::staging(staging())]
+#[case::production(Environment::Production)]
+fn the_pool_waits_for_a_connection_past_the_busy_timeout(#[case] env: Environment) {
+    let config: Config = serde_yaml::from_str(&render_defaults(&env))
+        .unwrap_or_else(|e| panic!("{}: not a Loco config: {e}", config_path(&env).display()));
+    assert_eq!(config.database.connect_timeout, 5_000, "{env}");
+    assert_eq!(config.database.acquire_timeout, None, "{env}");
+    assert_eq!(config.database.idle_timeout, 600_000, "{env}");
+}
+
 /// A deployed server mails over TLS (`STARTTLS`, or implicit on 465) and
 /// logs no SQL by default; staging and production log at info, the dev
 /// server's debug its own test's. `secure: false` or `DB_LOGGING=true` as a
@@ -1568,5 +1591,163 @@ fn both_two_week_rules_hold() {
         settings_in(".npmrc", None, "min-release-age"),
         ["14"],
         "npm's two weeks, .npmrc"
+    );
+    let manifest =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("package.json"))
+            .expect("package.json");
+    assert!(
+        !manifest.contains("\"overrides\""),
+        "no overrides in package.json: .npmrc's min-release-age is npm's one hold"
+    );
+}
+
+/// The server's release profile, and the dev-server's that inherits it,
+/// keep unwinding: Loco's `catch_panic` turns a handler's panic into a 500
+/// only by unwinding, where `panic = "abort"` would kill the process for
+/// every visitor. The browser's own profile aborts, which is no server's
+/// (a sister project's, `/alignment` guards policy 13, 2026-12-14).
+#[test]
+fn the_servers_release_profiles_keep_unwinding() {
+    let manifest = std::fs::read_to_string("Cargo.toml").expect("Cargo.toml");
+    let body = |profile: &str| {
+        manifest
+            .split_once(&format!("\n{profile}\n"))
+            .map(|(_, rest)| rest.split("\n[").next().unwrap_or_default().to_owned())
+            .unwrap_or_else(|| panic!("Cargo.toml: no {profile}"))
+    };
+    for profile in ["[profile.release]", "[profile.dev-server]"] {
+        let body = body(profile);
+        assert!(
+            !body
+                .lines()
+                .any(|line| line.trim_start().starts_with("panic")),
+            "{profile} sets a panic strategy:\n{body}"
+        );
+    }
+    assert!(
+        body("[profile.dev-server]")
+            .lines()
+            .any(|line| line.trim() == r#"inherits = "release""#),
+        "the dev-server's profile is no release's"
+    );
+}
+
+/// htmx's settings held key by key, by value: a key added, dropped or
+/// changed in the page's meta (`HTMX_CONFIG`) fails here, beside the
+/// timeouts' own test (`the_timeouts_are_in_order`): no indicator CSS of
+/// htmx's own beside the CSP's, no swap of a 204, a 304, a 4xx or a 5xx,
+/// the two extensions alone, no preload begun by a touch, Back and Forward
+/// in place, a morph leaving the islands alone, no view transition, no
+/// settle delay (`/alignment` guards policy 28, 2026-12-14).
+#[test]
+fn htmxs_config_is_held_key_by_key() {
+    let config: serde_json::Value =
+        serde_json::from_str(app::views::layout::HTMX_CONFIG).expect("htmx's config is JSON");
+    assert_eq!(
+        config,
+        serde_json::json!({
+            "includeIndicatorCSS": false,
+            "noSwap": [204, 304, "4xx", "5xx"],
+            "extensions": "alpine-compat,preload",
+            "preload": { "autoBoost": false },
+            "history": true,
+            "morphSkip": "[hx-morph-skip], leptos-island",
+            "transitions": false,
+            "defaultSettleDelay": 0
+        })
+    );
+}
+
+/// Every `@source` in the stylesheet names Rust that is there, and every
+/// file that draws with classes (a `view!` with a `class=`) is one it
+/// reads: Tailwind scans only those files, and a path left behind by a
+/// move scans nothing, its classes dropping out of the CSS without a word
+/// (a sister project's, `/alignment` guards policy 32, 2026-12-14). The
+/// mails are left out on purpose (inline styles).
+#[test]
+fn every_file_that_draws_is_a_tailwind_source() {
+    fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|entry| {
+                let path = entry.path();
+                if path.is_dir() {
+                    rust_files(&path)
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    vec![path]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect()
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let css = std::fs::read_to_string(root.join("style/tailwind.css")).expect("the stylesheet");
+    let sources: Vec<&str> = css
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("@source \"../"))
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert!(!sources.is_empty(), "no @source in style/tailwind.css");
+    for source in &sources {
+        let found = match source.split_once("/**") {
+            Some((folder, _)) => !rust_files(&root.join(folder)).is_empty(),
+            None => root.join(source).is_file(),
+        };
+        assert!(
+            found,
+            "@source \"../{source}\" in style/tailwind.css finds no Rust"
+        );
+    }
+    let read = |relative: &str| {
+        sources.iter().any(|source| match source.split_once("/**") {
+            Some((folder, _)) => relative.starts_with(&format!("{folder}/")),
+            None => relative == *source,
+        })
+    };
+    let mut unread = Vec::new();
+    for top in ["src", "src-tauri/src"] {
+        for file in rust_files(&root.join(top)) {
+            let relative = file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if relative.starts_with("src/mailers/") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).expect("a source");
+            let draws = text.lines().any(|line| {
+                let line = line.trim_start();
+                !line.starts_with("//") && line.contains(" class=")
+            }) && text.contains("view!");
+            if draws && !read(&relative) {
+                unread.push(relative);
+            }
+        }
+    }
+    assert!(
+        unread.is_empty(),
+        "drawn with classes, read by no @source in style/tailwind.css: {unread:?}"
+    );
+}
+
+/// lettre is built without its `tracing` feature: with it, every SMTP line
+/// would be logged at debug, the login (base64) and the whole mail with
+/// it. The lock is resolved with every feature of every member, so a crate
+/// turning it on shows here (a sister project's, `/alignment` guards
+/// policy 49, 2026-12-14).
+#[test]
+fn lettre_logs_no_mail() {
+    let lock = std::fs::read_to_string("Cargo.lock").expect("Cargo.lock");
+    let lettre = lock
+        .split("[[package]]")
+        .find(|block| block.contains("name = \"lettre\""))
+        .expect("lettre in the lock");
+    assert!(
+        !lettre.contains("\"tracing\""),
+        "lettre depends on tracing: its `tracing` feature is on\n{lettre}"
     );
 }

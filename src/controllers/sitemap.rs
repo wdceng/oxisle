@@ -8,6 +8,7 @@ use loco_rs::prelude::*;
 
 use crate::{
     controllers::public_pages::PUBLIC_PAGES,
+    settings::site_address,
     views::layout::{absolute, escaped},
 };
 
@@ -33,7 +34,7 @@ pub fn body_for(host: &str) -> String {
 
 #[debug_handler]
 async fn sitemap(State(ctx): State<AppContext>) -> Result<Response> {
-    let body = body_for(&ctx.config.server.host);
+    let body = body_for(site_address(&ctx));
     Ok(([(CONTENT_TYPE, "application/xml; charset=utf-8")], body).into_response())
 }
 

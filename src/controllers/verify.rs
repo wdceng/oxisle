@@ -16,7 +16,6 @@
 
 use axum::{
     Form,
-    body::Body,
     extract::{Query, Request},
     http::{StatusCode, request::Parts},
 };
@@ -31,7 +30,7 @@ use crate::{
     mailers::auth::AuthMailer,
     middleware::rate_limit::{self, auth_limited},
     models::users,
-    render::{render_private_page, render_token_page},
+    render::{RequestHead, render_private_page, render_token_page},
     sql,
     views::{
         layout::{LANG, PageMeta},
@@ -116,7 +115,7 @@ async fn resend(
     parts: Parts,
     Form(form): Form<Resend>,
 ) -> Result<Response> {
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     let owned = ctx.clone();
     after::answer_first(&ctx, "verify: the mail not sent again", async move {
         let unverified = users::Model::find_by_email_if_any(&owned.db, &form.email)
@@ -155,7 +154,7 @@ async fn submit(
     parts: Parts,
     Form(form): Form<Link>,
 ) -> Result<Response> {
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     // A database error is an error; any other refusal, the link run out.
     let user = match users::Model::find_by_verification_token(&ctx.db, &form.token).await {
         Ok(user) => user,

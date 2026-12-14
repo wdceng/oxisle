@@ -11,8 +11,10 @@
 //! same-origin` does not stand in the way: it governs loads without CORS,
 //! and this one is read with it. Never cached, so every check asks the app.
 
-use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL};
+use axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN;
 use loco_rs::prelude::*;
+
+use crate::render::no_store;
 
 /// The address the start page checks.
 pub const PATH: &str = "/up";
@@ -22,10 +24,11 @@ pub const BODY: &str = "ok";
 
 #[debug_handler]
 async fn up() -> Result<Response> {
-    format::render()
+    let mut res = format::render()
         .header(ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(CACHE_CONTROL, "no-store")
-        .text(BODY)
+        .text(BODY)?;
+    no_store(&mut res);
+    Ok(res)
 }
 
 pub fn routes() -> Routes {

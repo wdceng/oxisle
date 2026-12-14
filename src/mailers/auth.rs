@@ -16,7 +16,7 @@ use crate::{
     after,
     app::stored_with,
     models::users,
-    settings::Settings,
+    settings::{Settings, site_address},
     views::{
         layout::{APP_NAME, absolute},
         mail::{
@@ -95,7 +95,7 @@ impl AuthMailer {
     /// that port is not the public one; locally the host in the config
     /// carries the port itself.
     fn link(ctx: &AppContext, path: &str) -> String {
-        absolute(&ctx.config.server.host, path)
+        absolute(site_address(ctx), path)
     }
 
     /// One mail to `user`, from `settings.mail.from`, sent within

@@ -64,6 +64,7 @@ use tower_governor::{
 use crate::{
     app::stored,
     assets::Assets,
+    render::no_store,
     settings::{RateLimitSettings, Settings, is_local},
     views::{layout::seconds, too_many_requests},
 };
@@ -205,8 +206,7 @@ pub fn too_many_requests(page: &str, err: GovernorError) -> Response<Body> {
             let wait = HeaderValue::from(wait_secs);
             res.headers_mut().insert(header::RETRY_AFTER, wait.clone());
             res.headers_mut().insert("x-ratelimit-after", wait);
-            res.headers_mut()
-                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            no_store(&mut res);
             res
         }
         // `VisitorIp` never produces these; fall back to the crate's own text.

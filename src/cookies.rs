@@ -20,6 +20,8 @@ use std::sync::OnceLock;
 use axum::http::{HeaderMap, HeaderValue, header::SET_COOKIE};
 use loco_rs::prelude::{cookie::CookieJar, *};
 
+use crate::settings::site_address;
+
 /// The prefix a cookie's name carries where the site is served over HTTPS.
 const HOST_PREFIX: &str = "__Host-";
 
@@ -63,7 +65,7 @@ fn read(headers: &HeaderMap, name: &str, over_https: bool) -> Option<String> {
 /// https (`server.host`); the development server is plain HTTP.
 #[must_use]
 pub fn secure(ctx: &AppContext) -> bool {
-    ctx.config.server.host.starts_with("https://")
+    site_address(ctx).starts_with("https://")
 }
 
 /// A `Set-Cookie` value: `name` holding `value` for `max_age` seconds

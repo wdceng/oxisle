@@ -7,10 +7,11 @@
 #
 # Each pass fetches origin and starts ci/run.sh, from the hash's own copy,
 # on the oldest tip of a task's branch (e<N>t<M>…) or the instruction
-# files' (claude-…) that has no verdict, or one waiting for its lane
-# note's filter (a run by hand of another filter came first), that main
-# does not hold, and that
-# this watcher never started (target/ci/watch-tried.txt, so a start that
+# files' (claude-…) that has no verdict, one waiting for its lane
+# note's filter (a run by hand of another filter came first), or one red
+# for its lane not run alone whose lane note came after, that main
+# does not hold, and that this watcher never started
+# (target/ci/watch-tried.txt, by hash and its lane note, so a start that
 # fails is not tried again every pass). One run a pass, its output in
 # target/ci/watch-<hash>.txt; none while a run holds the checkout's lock,
 # none on battery where ci/lib.sh's ci_battery says wait, none on another
@@ -35,6 +36,7 @@ if ! git fetch -q --prune origin 2>/dev/null; then
   echo "ci/watch.sh: origin not fetched" >&2
   exit 1
 fi
+git fetch -q origin "+refs/notes/ci-lane:refs/notes/ci-lane" 2>/dev/null || true
 if ! lib=$(git show "$rev:ci/lib.sh" 2>/dev/null); then
   echo "ci/watch.sh: no ci/lib.sh at $rev" >&2
   exit 2
@@ -63,13 +65,18 @@ while read -r full ref; do
   branch=${ref#refs/remotes/origin/}
   [[ $branch =~ ^e[0-9]+t[0-9]+ || $branch =~ ^claude- ]] || continue
   hash=$(git rev-parse --short=8 "$full")
+  key=$hash
   case $(verdict_of "$hash") in
     "" | waiting:*) ;;
+    red:*)
+      lane_note_came "$hash" || continue
+      key="$hash $(git notes --ref=ci-lane show "$hash" | head -1)"
+      ;;
     *) continue ;;
   esac
   ! git merge-base --is-ancestor "$full" "origin/$ci_main" || continue
-  ! grep -qx "$hash" "$tried" || continue
-  echo "$hash" >>"$tried"
+  ! grep -qxF "$key" "$tried" || continue
+  echo "$key" >>"$tried"
   copy=${TMPDIR:-/tmp}/$(basename "$root")-run-$hash.sh
   if ! git show "$hash:ci/run.sh" >"$copy" 2>/dev/null; then
     echo "$(stamp) $hash $branch: no ci/run.sh at it, not started"

@@ -10,7 +10,7 @@ use crate::{
         login::{CODE, CODE_AGAIN, PATH},
         register, verify,
     },
-    models::sign_ins::CODE_MINUTES,
+    models::sign_ins::{CODE_MINUTES, DIGITS},
     views::{
         layout::{
             BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, ProblemLine, QUIET_BUTTON, SaidLine,
@@ -135,7 +135,7 @@ fn CodeField(wrong: bool) -> impl IntoView {
                 type="text"
                 inputmode="numeric"
                 autocomplete="one-time-code"
-                maxlength="6"
+                maxlength=DIGITS
                 autofocus
                 required
                 aria-invalid=wrong.then_some("true")

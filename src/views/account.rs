@@ -17,15 +17,12 @@ use crate::{
     views::{
         layout::{
             BUTTON, BusyForm, CLEARS, DANGER_BUTTON, FIELD, LABEL, LEAD, Notice, ProblemLine,
-            SaidLine, TITLE, UPLOAD_CONFIG,
+            SECTION_TITLE, SaidLine, TITLE, UPLOAD_CONFIG,
         },
         pages,
         parts::{Dialog, DialogCancel, opens},
     },
 };
-
-/// A section's heading on the page.
-const HEADING: &str = "mt-12 text-2xl font-bold tracking-tight";
 
 /// The `id` of the line saying why the picture was refused.
 const AVATAR_PROBLEM: &str = "avatar-problem";
@@ -117,7 +114,7 @@ pub fn AccountPage(
         <p class=LEAD>{format!("{name}, {email}.")}</p>
         <SaidLine said />
 
-        <h2 class=HEADING>"Your picture"</h2>
+        <h2 class=SECTION_TITLE>"Your picture"</h2>
         {avatar
             .map(|src| {
                 view! {
@@ -156,7 +153,7 @@ pub fn AccountPage(
             </button>
         </BusyForm>
 
-        <h2 class=HEADING>"Where you're signed in"</h2>
+        <h2 class=SECTION_TITLE>"Where you're signed in"</h2>
         // Above the list, so a long one doesn't hide it.
         {(others > 1)
             .then(|| {
@@ -230,7 +227,7 @@ pub fn AccountPage(
                 }
             })}
 
-        <h2 class=HEADING>"A new password"</h2>
+        <h2 class=SECTION_TITLE>"A new password"</h2>
         <p class=LEAD>
             {format!(
                 "{PASSWORD_MIN} to {PASSWORD_MAX} characters. Every other browser is signed out.",
@@ -285,7 +282,7 @@ pub fn AccountPage(
             </BusyForm>
         </div>
 
-        <h2 class=HEADING>"Delete the account"</h2>
+        <h2 class=SECTION_TITLE>"Delete the account"</h2>
         <p class=LEAD>
             "Your account and everything signed in with it are gone, at once and for good."
         </p>

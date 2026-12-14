@@ -17,9 +17,15 @@ pub const BODY: &str = "min-h-dvh bg-surface text-ink";
 /// A page's heading, its `<h1>`.
 pub const TITLE: &str = "text-4xl font-bold tracking-tight";
 
+/// A section's heading on a page, its `<h2>` (the account page's parts).
+pub const SECTION_TITLE: &str = "mt-12 text-2xl font-bold tracking-tight";
+
 /// The line under a page's heading. A typed value in it (an address)
 /// breaks inside a word rather than overflow.
 pub const LEAD: &str = "mt-4 text-lg text-ink-muted wrap-break-word";
+
+/// A small grey note: the footer's line.
+pub const NOTE: &str = "text-sm text-ink-muted";
 
 /// A field's label, over it. A label after another field adds its margin
 /// (`format!("mt-6 {LABEL}")`).

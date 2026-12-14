@@ -67,6 +67,54 @@ pub(crate) async fn tap_at(page: &Page, x: f64, y: f64) -> WebDriverResult<()> {
         .map(drop)
 }
 
+/// Two fingers spread apart around the screen's point `(x, y)`, a pinch
+/// that zooms in, as a person's; the session back on the webview after.
+pub(crate) async fn spread_at(page: &Page, x: f64, y: f64) -> WebDriverResult<()> {
+    use thirtyfour::common::command::{Actions, Command as Driven};
+    page.to_native().await?;
+    let finger = |id: &str, from: f64, to: f64| {
+        json!({
+            "type": "pointer",
+            "id": id,
+            "parameters": { "pointerType": "touch" },
+            "actions": [
+                { "type": "pointerMove", "duration": 0, "origin": "viewport", "x": x.round(), "y": (y + from).round() },
+                { "type": "pointerDown", "button": 0 },
+                { "type": "pointerMove", "duration": 400, "origin": "viewport", "x": x.round(), "y": (y + to).round() },
+                { "type": "pointerUp", "button": 0 },
+            ],
+        })
+    };
+    let spread = json!([finger("one", -30.0, -150.0), finger("two", 30.0, 150.0)]);
+    page.driver
+        .handle()
+        .cmd(Driven::PerformActions(Actions::from(spread)))
+        .await?;
+    page.to_webview().await
+}
+
+/// The Simulator's text size (Dynamic Type) set to `size`, as Settings
+/// does: `large` is iOS's own, `extra-extra-large` larger.
+pub(crate) async fn text_size(page: &Page, size: &str) -> WebDriverResult<()> {
+    let (device, size) = (page.device.clone(), size.to_owned());
+    let set = tokio::task::spawn_blocking(move || {
+        Command::new("xcrun")
+            .args(["simctl", "ui", &device, "content_size", &size])
+            .output()
+    })
+    .await
+    .map_err(|e| WebDriverError::RequestFailed(e.to_string()))?
+    .map_err(|e| WebDriverError::RequestFailed(format!("simctl ui: {e}")))?;
+    if set.status.success() {
+        Ok(())
+    } else {
+        Err(WebDriverError::RequestFailed(format!(
+            "simctl ui content_size: {}",
+            String::from_utf8_lossy(&set.stderr).trim()
+        )))
+    }
+}
+
 /// The page's button `label` tapped as a finger does, found on the native
 /// side by its label: the start page leaves the safe area's margins (no
 /// `viewport-fit=cover`), so its points are not the screen's. The session

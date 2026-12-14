@@ -1611,6 +1611,264 @@ fn a_full_runs_half_logs_each_lane_and_round() {
     );
 }
 
+/// The full run shows its bar's output as it comes, and a TERM to it stops
+/// the bar, never left running alone, exit 130: a stand-in run.sh in a
+/// checkout of its own, the dev half (a sister project's, `/alignment`
+/// e2e web 48, 2026-12-14).
+#[test]
+fn a_full_run_shows_its_bar_live_and_stops_it_on_term() {
+    let scratch = Scratch::new("full-stop");
+    let checkout = scratch.path().join("checkout");
+    scratch.write("checkout/e2e/full.sh", &read("e2e/full.sh"));
+    scratch.write("checkout/ci/lib.sh", &read("ci/lib.sh"));
+    scratch.executable(
+        "checkout/e2e/run.sh",
+        "#!/bin/bash\nsleep 30 &\nchild=$!\ntrap 'kill $child; echo stopped >\"$HOME/bar.stopped\"; exit 143' TERM\necho \"the bar's first line\"\ntouch \"$HOME/bar.started\"\nwait\n",
+    );
+    committed(&checkout);
+    let path = stand_ins(
+        &scratch,
+        &[("sysctl", "echo 'Apple M1 Max'"), ("osascript", "exit 0")],
+    );
+    let script = format!(
+        r#"{bash} '{full}' dev >full.txt 2>&1 &
+run=$!
+waited=0
+until [[ -f bar.started ]]; do
+  ((waited++ < 100)) || {{ echo "the bar never started"; kill "$run"; exit 1; }}
+  sleep 0.1
+done
+sleep 0.5
+kill -TERM "$run"
+wait "$run" || echo "ended $?""#,
+        bash = bash(),
+        full = checkout.join("e2e/full.sh").display()
+    );
+    let output = Command::new(bash())
+        .args(["-c", &script])
+        .current_dir(scratch.path())
+        .env("PATH", &path)
+        .env("HOME", scratch.path())
+        .env("E2E_RESULTS_LOG", "results.log")
+        .env("CI_BRANCH", "e9t1-words")
+        .env("CARGO_TARGET_DIR", CALLERS_TARGET)
+        .env_remove("E2E_HALF")
+        .stdin(Stdio::null())
+        .output()
+        .expect("bash runs");
+    assert!(
+        stdout(&output).contains("ended 130"),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        scratch.path().join("bar.stopped").exists(),
+        "the bar ran on after the full run was stopped"
+    );
+    assert!(
+        read(scratch.path().join("full.txt").to_str().expect("UTF-8"))
+            .contains("the bar's first line"),
+        "the bar's output was not shown as it came"
+    );
+}
+
+/// The full run quits Safari and its Technology Preview only where one
+/// runs (AppleScript may start an app to quit it), and only where no other
+/// run of the browser tests drives them, read by the lanes' own pattern: a
+/// bash running e2e/run.sh, never a shell naming it (`/alignment` e2e web
+/// 50, 2026-12-14).
+#[test]
+fn a_full_run_quits_safari_only_where_it_runs_and_no_lane_drives_it() {
+    let full = read("e2e/full.sh");
+    assert!(
+        full.contains("! pgrep -f '^([^ ]*/)?bash ([^ ]*/)?e2e/run\\.sh ' >/dev/null; then"),
+        "full.sh reads another run by a looser pattern than a lane's"
+    );
+    let quit = full
+        .split_once("for app in Safari \"Safari Technology Preview\"; do")
+        .and_then(|(_, rest)| rest.split_once("\n  done\n"))
+        .map(|(body, _)| body)
+        .expect("full.sh quits Safari");
+    let asked = quit.find("if pgrep -xq \"$app\"; then");
+    let quits = quit.find("osascript -e \"quit app \\\"$app\\\"\"");
+    assert!(
+        matches!((asked, quits), (Some(asked), Some(quits)) if asked < quits),
+        "Safari asked to quit where it does not run: {quit}"
+    );
+}
+
+/// A missing chromedriver is fetched for its Chrome's major version: the
+/// version Chrome for Testing names for that milestone, its zip unzipped
+/// into the folder given. `curl` a stand-in serving both (a sister
+/// project's, `/alignment` e2e web 49, 2026-12-14).
+#[test]
+fn a_missing_chromedriver_is_fetched_for_its_chromes_version() {
+    let scratch = Scratch::new("fetch-driver");
+    let zip = scratch.path().join("served.zip");
+    let zip_at = zip.to_str().expect("UTF-8");
+    let made = python(
+        "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w') as z: z.writestr('chromedriver-mac-arm64/chromedriver', 'driver')",
+        &[zip_at],
+    );
+    assert!(made.status.success(), "{}", stderr(&made));
+    let asked = scratch.path().join("asked.txt");
+    let path = stand_ins(
+        &scratch,
+        &[(
+            "curl",
+            &format!(
+                r#"url= out=
+while [ $# -gt 0 ]; do
+  case $1 in -o) out=$2; shift ;; -*) ;; *) url=$1 ;; esac
+  shift
+done
+echo "$url" >>'{asked}'
+case $url in
+  *latest-versions-per-milestone.json) echo '{{"milestones":{{"124":{{"version":"124.0.6367.207"}}}}}}' ;;
+  *chromedriver-mac-arm64.zip) cp '{zip_at}' "$out" ;;
+  *) exit 22 ;;
+esac"#,
+                asked = asked.display(),
+            ),
+        )],
+    );
+    let into = scratch.path().join("chromedriver-android/124");
+    let fetched = run(
+        &format!(
+            "{}{}fetch_chromedriver 124 \"$1\"",
+            function("e2e/run.sh", "fetch_driver"),
+            function("e2e/run.sh", "fetch_chromedriver"),
+        ),
+        &[into.to_str().expect("UTF-8")],
+        &[("PATH", &path)],
+    );
+    assert!(fetched.status.success(), "{}", stderr(&fetched));
+    assert_eq!(
+        fs::read_to_string(into.join("chromedriver-mac-arm64/chromedriver")).unwrap_or_default(),
+        "driver"
+    );
+    let urls = fs::read_to_string(&asked).unwrap_or_default();
+    assert!(
+        urls.contains(
+            "chrome-for-testing-public/124.0.6367.207/mac-arm64/chromedriver-mac-arm64.zip"
+        ),
+        "{urls}"
+    );
+}
+
+/// An echo's words with each expansion (`$name`, `${…}`, `$(…)`) as `x`,
+/// `$safari_app` as `app`.
+fn rendered(words: &str, app: &str) -> String {
+    let words = words.replace("$safari_app", app);
+    let mut out = String::new();
+    let mut chars = words.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '$' {
+            out.push(c);
+            continue;
+        }
+        out.push('x');
+        match chars.peek() {
+            Some(&open @ ('{' | '(')) => {
+                let close = if open == '{' { '}' } else { ')' };
+                let mut depth = 0;
+                for inner in chars.by_ref() {
+                    if inner == open {
+                        depth += 1;
+                    } else if inner == close {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                }
+            }
+            _ => {
+                while chars
+                    .next_if(|c| c.is_alphanumeric() || *c == '_')
+                    .is_some()
+                {}
+            }
+        }
+    }
+    out
+}
+
+/// Every refusal a lane makes before its tests, an `echo "…" >&2` and then
+/// `exit 1` in run.sh or the site's file, is one the bar's boot line gives
+/// its reason for (`stopped_because`), never "see boot-run.txt" (a sister
+/// project's, `/alignment` e2e web 47, 2026-12-14).
+#[test]
+fn the_bar_names_the_reason_for_every_refusal_of_a_lane() {
+    let run_sh = read("e2e/run.sh");
+    let pattern = run_sh
+        .lines()
+        .find_map(|line| line.strip_prefix("stopped_because='")?.strip_suffix('\''))
+        .expect("run.sh: the line stopped_because='…'");
+    let mut said = Vec::new();
+    for path in ["e2e/run.sh", "e2e/lib/site.sh"] {
+        let text = read(path);
+        let lines: Vec<&str> = text.lines().collect();
+        for pair in lines.windows(2) {
+            let Some(words) = pair[0]
+                .trim()
+                .strip_prefix("echo \"")
+                .and_then(|rest| rest.strip_suffix("\" >&2"))
+            else {
+                continue;
+            };
+            if pair[1].trim() != "exit 1" {
+                continue;
+            }
+            for app in ["Safari", "Safari Technology Preview"] {
+                said.push(rendered(words, app));
+            }
+        }
+    }
+    assert!(said.len() >= 20, "the refusals not found: {said:?}");
+    let checked = run(
+        r#"pattern=$1
+shift
+for line in "$@"; do [[ $line =~ $pattern ]] || echo "$line"; done"#,
+        &std::iter::once(pattern)
+            .chain(said.iter().map(String::as_str))
+            .collect::<Vec<_>>(),
+        &[],
+    );
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(
+        stdout(&checked),
+        "",
+        "refusals the bar's boot line gives no reason for"
+    );
+}
+
+/// The apps' bar with a checkout beside: each of its lanes' last results
+/// cleared here before it starts, and its boot.txt and nextest.txt copied
+/// here once it ends, where full.sh reads every lane's (`/alignment` e2e
+/// apps 26, 2026-12-14).
+#[test]
+fn a_lane_beside_leaves_its_results_where_the_full_run_reads_them() {
+    let run_sh = read("e2e/run.sh");
+    let beside = run_sh
+        .split("for each in \"${apps[@]:1}\"; do\n    # Its last results gone here first")
+        .nth(1)
+        .and_then(|rest| rest.split("\n  done\n").next())
+        .expect("run.sh's lanes beside");
+    let cleared = beside
+        .find("rm -f \"$e2e/$each/boot.txt\" \"$e2e/$each/nextest.txt\"")
+        .expect("each lane's last results cleared");
+    let started = beside
+        .find("exec \"$beside/e2e/run.sh\" \"$each\"")
+        .expect("the lane started beside");
+    let copied = beside
+        .find("cp \"$beside/target/e2e/$each/$kept\" \"$e2e/$each/$kept\"")
+        .expect("the lane's results copied here");
+    assert!(cleared < started && started < copied, "{beside}");
+    assert!(beside.contains("for kept in boot.txt nextest.txt; do"));
+}
+
 /// The results log lives on one Mac: there a line is appended to it,
 /// from any other it goes over ssh to that Mac's log, and never into a
 /// log of the other Mac's own; each line names its Mac by the chip
@@ -2501,6 +2759,100 @@ fn a_lane_sent_term_runs_its_cleanup() {
     assert_eq!(stdout(&said).trim(), "cleaned");
 }
 
+/// A TERM to a script stops the step it runs (`step`, ci/lib.sh): its exit
+/// trap stops the step's process and the pipeline under it, a lane's tests
+/// and their `tee`. A step that ends keeps its own status (a sister
+/// project's, `/alignment` ci 45, 2026-12-14).
+#[test]
+fn a_term_stops_the_running_step() {
+    let lib = ["stop_tree", "step", "stop_step"]
+        .map(|name| function("ci/lib.sh", name))
+        .join("\n");
+    let scratch = Scratch::new("step-term");
+    let pids = scratch.path().join("pids");
+    let pids_at = pids.to_str().expect("UTF-8");
+    let script = format!(
+        r#"stepping=
+{lib}
+step false || echo "own $?" >&2
+trap stop_step EXIT
+tests() {{ sh -c 'echo $$ >>"$1"; exec sleep 30' _ "$1" | sh -c 'echo $$ >>"$1"; exec cat' _ "$1"; }}
+(sleep 1; kill -TERM $$) &
+step tests "$1""#
+    );
+    let started = std::time::Instant::now();
+    let output = run(&script, &[pids_at], &[]);
+    // Ended by the TERM, its trap run first: bash raises the signal again.
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&output.status),
+        Some(15),
+        "{}",
+        stderr(&output)
+    );
+    assert!(stderr(&output).contains("own 1"), "{}", stderr(&output));
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "the run waited for its step"
+    );
+    let started_steps = read(pids_at);
+    assert_eq!(started_steps.lines().count(), 2, "{started_steps}");
+    for pid in started_steps.lines() {
+        let alive = Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(!alive, "{pid} still runs after the TERM");
+    }
+}
+
+/// Both runners put their long commands through `step` and stop it on
+/// exit: the lane's boot and tests (e2e/run.sh) and npm's packages, the
+/// suite, the lint, the app's tests and the lane (ci/run.sh; a sister
+/// project's, `/alignment` ci 45).
+#[test]
+fn the_runners_stop_their_step_on_exit() {
+    let lane = read("e2e/run.sh");
+    assert!(
+        lane.contains("step lane_tests")
+            && lane.contains(
+                "  step cargo nextest run --manifest-path e2e/Cargo.toml --profile \"$browser\" \"$@\" \\\n    -E 'test(=boot::",
+            )
+            && function("e2e/run.sh", "stop").contains("stop_step"),
+        "e2e/run.sh: the lane's tests outside `step`, or `stop` not stopping it"
+    );
+    let ci = read("ci/run.sh");
+    assert!(
+        ci.contains(r#"trap 'stop_step; rm -f "$lock"' EXIT"#),
+        "ci/run.sh: its exit trap leaves the step running"
+    );
+    for (what, call) in [
+        ("npm's packages", "npm ci --no-audit"),
+        ("the suite", "cargo nextest run --workspace"),
+        ("the lint", "npm run lint"),
+        ("the app's tests", "app_tests >"),
+        ("the lane", r#"e2e/run.sh "$ci_lane""#),
+    ] {
+        // The call's line, or the line it continues (`\`), starts the step.
+        let lines: Vec<&str> = ci.lines().collect();
+        let calls: Vec<usize> = (0..lines.len())
+            .filter(|&at| lines[at].contains(call) && !lines[at].trim_start().starts_with('#'))
+            .collect();
+        assert!(!calls.is_empty(), "ci/run.sh: no {what}");
+        for at in calls {
+            let started = lines[at].contains("step ")
+                || (at > 0
+                    && lines[at - 1].trim_end().ends_with('\\')
+                    && lines[at - 1].contains("step "));
+            assert!(
+                started,
+                "ci/run.sh: {what} outside `step`: {}",
+                lines[at].trim()
+            );
+        }
+    }
+}
+
 /// A TERM in the middle of a run stops its step before the lock goes,
 /// never left running beside the next run, and leaves the hash unmarked
 /// (exit 130; the review of 2026-12-11).
@@ -3059,6 +3411,157 @@ fn a_push_starts_its_run_once() {
     let ran = said(&watch_sh(&scratch, &on_m1, ac));
     assert!(ran.contains("the runs are on M5: nothing started"), "{ran}");
     assert!(!ran.contains(&third), "{ran}");
+}
+
+/// The watcher's other tips: a task's tip main already holds is never
+/// started; the instruction files' branch (`claude-…`) is, as a task's; a
+/// tip with no ci/run.sh is said once, never tried again (a sister
+/// project's, `/alignment` ci 53, 2026-12-14).
+#[test]
+fn the_watcher_starts_the_rules_branch_and_passes_a_merged_tip_and_one_with_no_run_script() {
+    let scratch = Scratch::new("ci-watch-kinds");
+    ci_checkout(&scratch);
+    let upstream = scratch.path().join("upstream");
+    scratch.write("checkout/target/ci/advisories-day.txt", &today());
+    let path = ci_path(&scratch, GREEN_CARGO, GREEN_NPM);
+    let ac = "Now drawing from 'AC Power'";
+    let said = |ran: &Output| {
+        assert!(ran.status.success(), "{}", stderr(ran));
+        stdout(ran)
+    };
+
+    git(&upstream, &["switch", "-q", "--detach"]);
+    git(&upstream, &["branch", "-q", "-f", "main", "e9t1-words"]);
+    assert_eq!(
+        said(&watch_sh(&scratch, &path, ac)),
+        "",
+        "a tip main holds started"
+    );
+
+    git(&upstream, &["switch", "-q", "-c", "claude-words", "main"]);
+    scratch.write("upstream/CLAUDE.md", "# Rules\n");
+    git(&upstream, &["add", "CLAUDE.md"]);
+    git(&upstream, &["commit", "-q", "-m", "Shorter rules"]);
+    let rules = short(&upstream, "HEAD");
+    let ran = said(&watch_sh(&scratch, &path, ac));
+    assert!(
+        ran.contains(&format!("{rules} claude-words: run started"))
+            && ran.contains(&format!("{rules} claude-words: run ended, exit 0")),
+        "{ran}"
+    );
+
+    git(&upstream, &["switch", "-q", "-c", "e9t2-words", "main"]);
+    git(&upstream, &["rm", "-q", "ci/run.sh"]);
+    git(&upstream, &["commit", "-q", "-m", "no run script"]);
+    let bare = short(&upstream, "HEAD");
+    let ran = said(&watch_sh(&scratch, &path, ac));
+    assert!(
+        ran.contains(&format!(
+            "{bare} e9t2-words: no ci/run.sh at it, not started"
+        )) && !ran.contains("run started"),
+        "{ran}"
+    );
+    assert_eq!(
+        said(&watch_sh(&scratch, &path, ac)),
+        "",
+        "a tip with no ci/run.sh tried again"
+    );
+}
+
+/// A browser change marked red for its lane not run is run again once a
+/// lane note comes, once a note; a hash red for anything else is not
+/// (a sister project's, `/alignment` ci 46, 2026-12-14).
+#[test]
+fn a_lane_note_after_a_red_mark_is_run() {
+    let scratch = Scratch::new("ci-note-after-red");
+    ci_checkout(&scratch);
+    let upstream = scratch.path().join("upstream");
+    let checkout = scratch.path().join("checkout");
+    // Main's daily audit done today: the watcher runs the task alone.
+    scratch.write("checkout/target/ci/advisories-day.txt", &today());
+    let failing = scratch.path().join("failing");
+    stand_ins(
+        &scratch,
+        &[(
+            "e2e-run",
+            &format!(
+                "mkdir -p target/e2e/chrome\necho 'booted chrome in 3 s' > target/e2e/chrome/boot.txt\nif grep -qx \"$2\" '{}' 2>/dev/null; then echo '== chrome: 0 passed, 0 flaky, 1 failed, 0 skipped'; else echo '== chrome: 1 passed, 0 flaky, 0 failed, 0 skipped'; fi",
+                failing.display()
+            ),
+        )],
+    );
+    let path = ci_path(&scratch, GREEN_CARGO, GREEN_NPM);
+    let ac = "Now drawing from 'AC Power'";
+    let watch = || {
+        let ran = watch_sh(&scratch, &path, ac);
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        stdout(&ran)
+    };
+
+    let hash = one_more_commit(&scratch, "e9t1-words", "style/site.css");
+    assert!(watch().contains(&format!("{hash} e9t1-words: run ended, exit 1")));
+    assert!(verdict(&checkout, &hash).starts_with("red: "));
+    assert_eq!(watch(), "", "a red hash with no lane note run again");
+
+    git(
+        &upstream,
+        &["notes", "--ref=ci-lane", "add", "-m", "alpha", &hash],
+    );
+    let ran = watch();
+    assert!(
+        ran.contains(&format!("{hash} e9t1-words: run ended, exit 0")),
+        "the lane note that came after not run: {ran}"
+    );
+    assert_eq!(
+        verdict(&checkout, &hash),
+        "green: suite, lint, app, advisories, chrome (alpha)"
+    );
+    assert_eq!(watch(), "", "a green hash run again");
+
+    fs::write(&failing, "beta\n").expect("beta set to fail");
+    let next = one_more_commit(&scratch, "e9t1-words", "style/next.css");
+    git(
+        &upstream,
+        &["notes", "--ref=ci-lane", "add", "-m", "beta", &next],
+    );
+    assert!(watch().contains(&format!("{next} e9t1-words: run ended, exit 1")));
+    assert_eq!(watch(), "", "a hash red for its lane's failure run again");
+}
+
+/// ci/merge.sh refuses a green tip that conflicts with main (exit 1, one
+/// line why), main and the task's branch left as they were (a sister
+/// project's, `/alignment` ci 53).
+#[test]
+fn a_merge_refuses_a_branch_that_does_not_merge_cleanly() {
+    let scratch = Scratch::new("ci-merge-conflict");
+    let hash = merge_world(&scratch);
+    let upstream = scratch.path().join("upstream");
+    let checkout = scratch.path().join("checkout");
+    let project = scratch.path().join("project");
+    git(&upstream, &["switch", "-q", "main"]);
+    scratch.write("upstream/src-tauri/.keep", "changed on main\n");
+    git(&upstream, &["commit", "-q", "-am", "a change on main"]);
+    git(&upstream, &["switch", "-q", "--detach"]);
+    let main = short(&upstream, "main");
+    git(&checkout, &["fetch", "-q", "origin"]);
+    let ran = ci_launch(
+        &scratch,
+        &[&hash, "e9t1-words", "--no-app"],
+        &ci_path(&scratch, GREEN_CARGO, GREEN_NPM),
+    );
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    git(&project, &["fetch", "-q", "origin"]);
+
+    let refused = merge_sh(&scratch, &[&hash, "e9t1-words", "main"]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("it does not merge cleanly into main"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(short(&upstream, "main"), main, "a refused merge moved main");
+    assert_eq!(short(&upstream, "e9t1-words"), hash, "the branch moved");
+    assert_eq!(git(&project, &["worktree", "list"]).lines().count(), 1);
 }
 
 /// Today's date as `date` writes the daily audit's day.
@@ -3694,13 +4197,49 @@ fn stand_ins(scratch: &Scratch, programs: &[(&str, &str)]) -> String {
     )
 }
 
-/// scan.sh copied in as `security/scan.sh`, with the site's file it
-/// sources, so its root is this folder.
+/// scan.sh copied in as `security/scan.sh`, with the two files it sources,
+/// so its root is this folder.
 fn with_scan_sh(name: &str) -> Scratch {
     let scratch = Scratch::new(name);
     scratch.write("security/scan.sh", &read("security/scan.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
+    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
     scratch
+}
+
+/// scan.sh started from its own folder (`./scan.sh`) starts again by its
+/// full path, so `lanes_running` sees it; the copy stops at the line after
+/// its restart and says how it runs.
+#[test]
+fn a_scan_started_by_another_path_starts_again_by_its_own() {
+    let restart =
+        "[[ $0 == *security/scan.sh ]] || exec \"$BASH\" \"$root/security/scan.sh\" \"$@\"\n";
+    let source = read("security/scan.sh");
+    assert!(source.contains(restart), "scan.sh: its restart");
+    let scratch = with_scan_sh("scan-restart");
+    scratch.write(
+        "security/scan.sh",
+        &source.replacen(
+            restart,
+            &format!("{restart}echo \"ran as $0 $*\"; exit 0\n"),
+            1,
+        ),
+    );
+    let full = fs::canonicalize(scratch.path())
+        .expect("the scratch folder")
+        .join("security/scan.sh");
+    let output = Command::new(bash())
+        .arg("./scan.sh")
+        .current_dir(scratch.path().join("security"))
+        .stdin(Stdio::null())
+        .output()
+        .expect("the copy runs");
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("ran as {}", full.display()),
+        "{}",
+        stderr(&output)
+    );
 }
 
 /// The copy's scan.sh run by `shell`, `docker` a stand-in of its body,
@@ -4035,11 +4574,178 @@ fn the_scan_counts_the_requests_nuclei_lost_on_the_site() {
     assert_eq!(stdout(&said).trim(), "0");
 }
 
+/// Nuclei's own exit kept and judged: any but 0 fails the run.
+#[test]
+fn the_scan_fails_where_nuclei_did() {
+    let scan = read("security/scan.sh");
+    let call = scan
+        .split_once("docker run --rm --name \"$nuclei_box\"")
+        .and_then(|(_, rest)| rest.split_once("\n\n"))
+        .map(|(call, _)| call)
+        .expect("Nuclei's run");
+    assert!(
+        call.trim_end().ends_with("|| nuclei_exit=$?"),
+        "Nuclei's exit dropped: {call}"
+    );
+    let judged = scan
+        .split_once("if ((nuclei_exit != 0)); then")
+        .and_then(|(_, rest)| rest.split_once("\nfi\n"))
+        .map(|(body, _)| body)
+        .expect("Nuclei's exit judged");
+    assert!(judged.contains("failed=1"), "{judged}");
+}
+
+/// The scan's line in the results log on every way out once its site is
+/// started: red with the exit it stopped on, none from the trap once its
+/// verdict was said, which is the scan's last word before its exit; both
+/// scanners' containers removed either way.
+#[test]
+fn a_scan_that_stops_midway_is_logged_red() {
+    let ended = function("security/scan.sh", "scan_ended");
+    let said = run(
+        &format!(
+            "exec 3>&2\nzap_box=z nuclei_box=n\ndocker() {{ echo \"docker $*\" >&3; }}\nstop_site() {{ :; }}\nline() {{ echo \"$1 $2: $3\"; }}\n{ended}\nverdict_said=\n(trap scan_ended EXIT; exit 3) || true\nverdict_said=1\n(trap scan_ended EXIT; exit 0)\necho end"
+        ),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        stdout(&said).lines().collect::<Vec<_>>(),
+        ["scan red: did not finish, exit 3 (target/security/)", "end"],
+        "{}",
+        stderr(&said)
+    );
+    assert_eq!(
+        stderr(&said).lines().collect::<Vec<_>>(),
+        ["docker rm -f z n", "docker rm -f z n"],
+        "both containers removed on both ways out"
+    );
+    let scan = read("security/scan.sh");
+    assert!(scan.contains("trap scan_ended EXIT\n"), "the trap set");
+    for (name, box_name) in [("zap_box", "ZAP"), ("nuclei_box", "Nuclei")] {
+        assert!(
+            scan.contains(&format!("--name \"${name}\"")),
+            "{box_name}'s container runs under ${name}, the name the trap removes"
+        );
+    }
+    let last = scan
+        .rsplit_once("verdict_said=1\n")
+        .map(|(_, rest)| rest)
+        .expect("the verdict said");
+    assert!(
+        last.starts_with("line scan \"$verdict\" ") && last.ends_with("\nexit \"$failed\"\n"),
+        "the verdict's line the scan's last word: {last}"
+    );
+}
+
+/// The ZAP plan's own exit: 0 passes quietly, 2 a job's warning passes and
+/// says so, anything else fails the run and says so.
+#[test]
+fn the_scan_judges_zaps_own_exit() {
+    let judged = function("security/scan.sh", "zap_exit_judged");
+    let exit = |code: &str| run(&format!("{judged}zap_exit_judged \"$1\""), &[code], &[]);
+    let done = exit("0");
+    assert!(done.status.success(), "{}", stderr(&done));
+    assert_eq!(stderr(&done), "");
+    let warned = exit("2");
+    assert!(warned.status.success(), "{}", stderr(&warned));
+    assert!(
+        stderr(&warned).contains("ZAP's plan ended with a warning"),
+        "{}",
+        stderr(&warned)
+    );
+    for code in ["1", "3", "137"] {
+        let failed = exit(code);
+        assert_eq!(failed.status.code(), Some(1), "exit {code}");
+        assert!(
+            stderr(&failed).contains(&format!("ZAP failed (exit {code})")),
+            "{}",
+            stderr(&failed)
+        );
+    }
+}
+
+/// The scan counts the site's refusals by the line the cross-site layer
+/// logs: the words it greps are the words the layer writes.
+#[test]
+fn the_scan_counts_the_refusals_by_the_layers_own_line() {
+    let line = "\"cross-site post refused\"";
+    let scan = read("security/scan.sh");
+    assert_eq!(
+        scan.matches(&format!("grep -cF {line}")).count(),
+        2,
+        "the scan's count before and after its posts"
+    );
+    assert!(
+        read("src/middleware/cross_site.rs").contains(&format!("{line});")),
+        "the layer logs another line than the scan counts"
+    );
+}
+
+/// The scanners' pins written again in the docs, each the same as scan.sh's:
+/// docs/prerequisites.md's pulls, image ids and templates' tag, and
+/// security/README.md's versions.
+#[test]
+fn the_docs_name_the_scanners_scan_sh_pins() {
+    let scan_sh = read("security/scan.sh");
+    let pin = |name: &str| -> String {
+        scan_sh
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=")))
+            .unwrap_or_else(|| panic!("scan.sh pins {name}"))
+            .to_string()
+    };
+    let (zap, nuclei) = (pin("zap_image"), pin("nuclei_image"));
+    let tag = pin("templates")
+        .split_once("nuclei-templates-")
+        .and_then(|(_, rest)| rest.strip_suffix('}'))
+        .expect("the templates' tag")
+        .to_string();
+    let prerequisites = read("docs/prerequisites.md");
+    for image in [&zap, &nuclei] {
+        let pull = format!("docker pull {image} ");
+        assert!(
+            prerequisites.contains(&pull),
+            "docs/prerequisites.md: {pull}"
+        );
+        let digest = image.split_once("@sha256:").expect("a digest").1;
+        let id = format!("`{}`", &digest[..12]);
+        assert!(prerequisites.contains(&id), "docs/prerequisites.md: {id}");
+    }
+    for said in [
+        format!("--branch {tag} "),
+        format!("~/nuclei-templates-{tag} "),
+        format!("prints `{tag}`"),
+    ] {
+        assert!(
+            prerequisites.contains(&said),
+            "docs/prerequisites.md: {said}"
+        );
+    }
+    let version = |image: &str| -> String {
+        image
+            .split_once(':')
+            .and_then(|(_, rest)| rest.split_once('@'))
+            .expect("a tag before the digest")
+            .0
+            .to_string()
+    };
+    let said = format!(
+        "ZAP {}, Nuclei {}, each by its digest, templates {tag},",
+        version(&zap),
+        version(&nuclei)
+    );
+    assert!(
+        read("security/README.md").contains(&said),
+        "security/README.md: {said}"
+    );
+}
+
 /// A forged post judged by what it wants: a refusal a 403 alone, one let
-/// through any answer of the form's own, never a 403 or a 5xx; no answer
-/// at all fails the run, said so, and is no refusal to find in the log.
-/// `curl` a stand-in printing `answer`, failing as curl does where it is
-/// `000`.
+/// through the form's own 200 alone, never a 403, a 5xx or another status;
+/// no answer at all fails the run, said so, and is no refusal to find in
+/// the log. Each as expected counted. `curl` a stand-in printing `answer`,
+/// failing as curl does where it is `000`.
 #[test]
 fn a_forged_posts_answer_is_judged_by_what_it_wants() {
     let post = function("security/scan.sh", "post");
@@ -4048,6 +4754,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         ("refused", "200", false),
         ("passed", "200", true),
         ("passed", "403", false),
+        ("passed", "422", false),
         ("passed", "500", false),
         ("passed", "000", false),
         ("refused", "000", false),
@@ -4061,7 +4768,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         let path = stand_ins(&scratch, &[("curl", &curl)]);
         let said = run(
             &format!(
-                "own=http://127.0.0.1:5181 refusals=0 failed=0\n{post}\npost \"$1\" \"a forged post\"\necho \"$failed $refusals\""
+                "own=http://127.0.0.1:5181 refusals=0 as_expected=0 failed=0\n{post}\npost \"$1\" \"a forged post\"\necho \"$failed $refusals $as_expected\""
             ),
             &[want],
             &[("PATH", &path)],
@@ -4071,7 +4778,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         let refusals = u8::from(want == "refused" && answer != "000");
         assert_eq!(
             stdout(&said).lines().last(),
-            Some(format!("{} {refusals}", u8::from(!passes)).as_str()),
+            Some(format!("{} {refusals} {}", u8::from(!passes), u8::from(passes)).as_str()),
             "{case}: {}",
             stderr(&said)
         );
@@ -4135,4 +4842,15 @@ fn zaps_alerts_fail_the_run_on_a_high_or_a_failed_rule_alone() {
     assert_eq!(line("a low"), Some("   Low: a low [10021] (1)"));
     assert_eq!(line("an ignored rule"), None);
     assert_eq!(line("a false positive"), None);
+    // The real plan's every rule written as the scan reads it, so none is
+    // missed: a FAIL or an IGNORE, `{id: <n>, action: <it>}`.
+    let real = read("security/zap.yaml");
+    let rules = real.matches("- {id: ").count();
+    let read_as =
+        real.matches(", action: FAIL}").count() + real.matches(", action: IGNORE}").count();
+    assert!(rules > 0, "security/zap.yaml decides no rule");
+    assert_eq!(
+        read_as, rules,
+        "a rule of security/zap.yaml the scan does not read"
+    );
 }

@@ -168,6 +168,122 @@ fn every_migration_runs_in_one_transaction() {
     );
 }
 
+/// Every query is a checked macro, its values bound (`query!`, src/sql.rs):
+/// no SQL built from text, the ways a `format!` reaches SQLite past sqlx's
+/// `SqlSafeStr` and Sea-ORM's builder, and no unchecked `sqlx::query(…)`.
+/// The migrations' raw SQL is `migration/`'s, outside the scan (a sister
+/// project's, `/alignment` guards 152, 2026-12-14).
+#[test]
+fn every_query_is_bound_and_checked() {
+    for pattern in [
+        "AssertSqlSafe",
+        "QueryBuilder",
+        ".push_unseparated(",
+        "Statement::from_string(",
+        "Statement::from_sql_and_values(",
+        "execute_unprepared(",
+        "raw_sql(",
+        "sqlx::query(",
+        "sqlx::query_as(",
+        "sqlx::query_scalar(",
+        "sqlx::query_with(",
+        "sqlx::query_as_with(",
+        "sqlx::query_scalar_with(",
+    ] {
+        assert_one_home(pattern, &[], "`sqlx::query!` on `sql::pool` (src/sql.rs)");
+    }
+}
+
+/// No SQL of SQLite's own for case or accents (`lower`, `upper`, `LIKE`,
+/// `COLLATE`, `NOCASE`), which know A to Z alone: text is compared as it
+/// is stored, normalized once (`normalized_email`, `composed`) (a sister
+/// project's, `/alignment` guards 11, 2026-12-14). ` LIKE ` stays as
+/// written, the word in Rust's prose.
+#[test]
+fn no_sql_folds_or_sorts_text_by_case() {
+    assert_one_home(
+        " LIKE ",
+        &[],
+        "the text as stored, normalized once (docs/one-job.md)",
+    );
+    for pattern in ["lower(", "upper(", "collate ", "nocase"] {
+        assert_one_home_any_case(
+            pattern,
+            &[],
+            "the text as stored, normalized once (docs/one-job.md)",
+        );
+    }
+}
+
+/// Reduce Motion is the one rule in the stylesheet: never `motion-reduce:`
+/// on a class, nor a second media query for it (a sister project's,
+/// `/alignment` guards 47, 2026-12-14).
+#[test]
+fn reduce_motion_is_one_rule() {
+    let row = "the one Reduce Motion rule in style/tailwind.css";
+    assert_one_home("motion-reduce:", &[], row);
+    let css = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("style/tailwind.css"))
+        .unwrap_or_else(|e| panic!("style/tailwind.css: {e}"));
+    assert_eq!(
+        css.matches("@media (prefers-reduced-motion").count(),
+        1,
+        "{row}, docs/one-job.md"
+    );
+}
+
+/// An arrow is an icon, never a typed sign (a sister project's paging said
+/// "‹ Prethodna" until 2026-10-21; `/alignment` guards 73, 2026-12-14).
+#[test]
+fn every_arrow_is_an_icon() {
+    for sign in ["‹", "›", "←", "→", "↑", "↓", "«", "»"] {
+        assert_one_home(sign, &[], "an icon, never a typed sign (docs/one-job.md)");
+    }
+}
+
+/// A fill under the pointer eases one way: none in the template yet, so
+/// `hover:bg-` and `transition-colors` are refused until the first brings
+/// its one easing to style/tailwind.css (a sister project's, `/alignment`
+/// guards 157, 2026-12-14).
+#[test]
+fn a_hover_fill_eases_one_way() {
+    for pattern in ["hover:bg-", "transition-colors"] {
+        assert_one_home(
+            pattern,
+            &[],
+            "a hover fill's one easing, first written in style/tailwind.css (docs/one-job.md)",
+        );
+    }
+}
+
+/// A browser test's reload is `Page::reload` (e2e/src/page.rs), never the
+/// driver's own `refresh` nor a `location.reload` of its own: a driver's
+/// refresh can answer before the load begins, and a check after it read
+/// the old page (a sister project's, 2026-12-11; `/alignment` guards 154,
+/// 2026-12-14).
+#[test]
+fn every_browser_tests_reload_is_page_reload() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = root.join("e2e/src/page.rs");
+    let found: Vec<String> = ["e2e/src", "e2e/tests"]
+        .iter()
+        .flat_map(|dir| sources(&root.join(dir)))
+        .filter(|path| *path != home)
+        .flat_map(|path| {
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            code_lines(&text)
+                .filter(|(_, line)| line.contains(".refresh()") || line.contains("location.reload"))
+                .map(|(number, line)| format!("{}:{number}: {}", path.display(), line.trim()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "a page reloaded outside `Page::reload` (e2e/src/page.rs):\n{}",
+        found.join("\n")
+    );
+}
+
 /// An island lives in `src/islands.rs` or its folder, the one module both
 /// halves compile: one marked anywhere else renders but never runs
 /// (CLAUDE.md, Islands, htmx and Alpine; a guard since 2026-12-10).
@@ -354,17 +470,125 @@ fn a_route_is_logged_one_way() {
     );
 }
 
+/// The site's public origin is read in one place, `site_address`: seven
+/// files read `server.host` themselves until 2026-12-14 (a sister
+/// project's guard, `/alignment` guards 28).
+#[test]
+fn every_address_the_site_gives_out_starts_from_one_base() {
+    assert_one_home(
+        "config.server.host",
+        &["settings.rs"],
+        "`settings::site_address` (src/settings.rs)",
+    );
+}
+
+/// An upload's body limit is set in one place, `upload_route`, beside
+/// `MAX_BYTES` (a sister project's guard, `/alignment` guards 68,
+/// 2026-12-14).
+#[test]
+fn every_upload_route_is_upload_route() {
+    assert_one_home(
+        "DefaultBodyLimit",
+        &["uploads.rs"],
+        "`uploads::upload_route` (src/uploads.rs)",
+    );
+}
+
+/// A page's request made again from the parts a handler kept is
+/// `RequestHead`'s, and `no-store` is `no_store`'s (render.rs): two
+/// handlers and five answers wrote them by hand until 2026-12-14 (a sister
+/// project's guard, `/alignment` guards 155). The files' fallback
+/// (controllers/not_found.rs) keeps a body-less copy of a request it still
+/// sends on whole.
+#[test]
+fn a_requests_head_and_no_store_are_written_once() {
+    let rebuilt = outside_home_by(&["render.rs", "controllers/not_found.rs"], |line| {
+        line.contains("Request::from_parts(") && line.contains("Body::empty()")
+    });
+    assert!(
+        rebuilt.is_empty(),
+        "a request's head built by hand; build it from `RequestHead` (src/render.rs):\n{}",
+        rebuilt.join("\n")
+    );
+    let no_store = outside_home_by(&["render.rs"], |line| {
+        line.contains("\"no-store\"") && !line.contains("assert")
+    });
+    assert!(
+        no_store.is_empty(),
+        "`no-store` written by hand; build it from `no_store` (src/render.rs):\n{}",
+        no_store.join("\n")
+    );
+}
+
+/// Where `pattern` stands in `text`'s code lines, read with no white space,
+/// so a call split over lines is read whole: each finding's line number,
+/// in any case.
+fn found_across_lines(text: &str, pattern: &str) -> Vec<usize> {
+    let pattern: String = pattern
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let (code, lines): (String, Vec<usize>) = code_lines(text)
+        .flat_map(|(number, line)| {
+            line.chars()
+                .filter(|c| !c.is_whitespace())
+                .flat_map(char::to_lowercase)
+                .map(move |c| (c, number))
+        })
+        .unzip();
+    code.match_indices(&pattern)
+        .map(|(at, _)| lines[code[..at].chars().count()])
+        .collect()
+}
+
+/// The check's own reading: a literal on the line after its call is found.
+#[test]
+fn the_redirect_check_reads_across_lines() {
+    assert_eq!(found_across_lines("(LOCATION, \"/\")", "LOCATION, \""), [1]);
+    assert_eq!(
+        found_across_lines("x;\nRedirect::to(\n    \"/a\",\n)", "Redirect::to(\""),
+        [2]
+    );
+    assert_eq!(
+        found_across_lines(
+            "// Redirect::to(\"/\")\nRedirect::to(PATH)",
+            "Redirect::to(\""
+        ),
+        Vec::<usize>::new()
+    );
+}
+
 /// A redirect goes to an address constant, which `links.rs` checks is a
 /// mounted route: the sign-in landed on a bare `"/"` until 2026-12-08.
-/// Read a line at a time: a literal on the line after its header is not
-/// seen.
+/// Read across lines, so a literal on the line after its call is seen
+/// too; axum's `Redirect` as Loco's (`/alignment` guards 69, 2026-12-14).
 #[test]
 fn a_redirect_goes_to_an_address_constant() {
     let row = "an address constant (`PATH` and its siblings in the controllers)";
-    assert_one_home("LOCATION, \"", &[], row);
-    assert_one_home("redirect(\"", &[], row);
-    assert_one_home_any_case("\"hx-redirect\", \"", &[], row);
-    assert_one_home_any_case("\"hx-location\", \"", &[], row);
+    let found: Vec<String> = files()
+        .into_iter()
+        .flat_map(|(relative, text)| {
+            [
+                "LOCATION, \"",
+                "redirect(\"",
+                "Redirect::to(\"",
+                "Redirect::permanent(\"",
+                "Redirect::temporary(\"",
+                "\"hx-redirect\", \"",
+                "\"hx-location\", \"",
+            ]
+            .iter()
+            .flat_map(|pattern| found_across_lines(&text, pattern))
+            .map(|line| format!("src/{relative}:{line}"))
+            .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "a redirect to a literal; build it from {row}:\n{}",
+        found.join("\n")
+    );
 }
 
 /// A field's label is `LABEL`: its look was written out in thirteen labels
@@ -401,6 +625,8 @@ fn colours_are_roles() {
     ];
     let off_role = |line: &str| {
         line.split(|c: char| c.is_whitespace() || c == '"')
+            // An opacity read with its colour: `bg-black/50` is black.
+            .map(|class| class.split('/').next().unwrap_or(class))
             .any(|class| {
                 class.ends_with("-white")
                     || class.ends_with("-black")
@@ -546,6 +772,40 @@ fn the_start_pages_colours_are_the_sites() {
                 "style/tailwind.css no longer holds `{line}`: give its new hex to the start page and here"
             );
         }
+    }
+}
+
+/// The start page's Try again moves as the site's buttons do: the site
+/// has no press, so the start page draws none either, no `:active`, no
+/// scale, no tap highlight, its label not selectable (`/alignment` apps 5,
+/// 2026-12-14). A press given to the site fails here, to be given to the
+/// start page too.
+#[test]
+fn the_start_pages_button_moves_as_the_sites() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let page = fs::read_to_string(root.join("src-tauri/offline/index.html"))
+        .unwrap_or_else(|e| panic!("the start page: {e}"));
+    let pressed = outside_home_by(&[], |line| line.contains("active:"));
+    assert!(
+        pressed.is_empty(),
+        "the site has a press now: give the start page the same, and change this test:\n{}",
+        pressed.join("\n")
+    );
+    for drawn in [":active", "scale(", "scale:"] {
+        assert!(
+            !page.contains(drawn),
+            "src-tauri/offline/index.html: `{drawn}`, a press the site has not"
+        );
+    }
+    for wanted in [
+        "-webkit-tap-highlight-color: transparent;",
+        "-webkit-user-select: none;",
+        "user-select: none;",
+    ] {
+        assert!(
+            page.contains(wanted),
+            "src-tauri/offline/index.html: `{wanted}` missing"
+        );
     }
 }
 
@@ -790,6 +1050,169 @@ fn every_heading_is_the_title_and_every_notice_the_notice() {
             "`TITLE` and `LEAD` (views/classes.rs), or `Notice` (views/layout.rs)",
         );
     }
+    // Every other heading's size its constant too: a section's, a
+    // dialog's (`/alignment` guards 38, 2026-12-14).
+    for (pattern, home) in [
+        ("text-2xl", "views/classes.rs"),
+        ("text-xl", "views/parts.rs"),
+    ] {
+        assert_one_home(
+            pattern,
+            &[home],
+            "`SECTION_TITLE` (views/classes.rs) or `DIALOG_TITLE` (views/parts.rs)",
+        );
+    }
+}
+
+/// One look a constant (views/classes.rs, `/alignment` guards 40, 41, 45,
+/// 2026-12-14): a small grey note `NOTE`, a filled button `BUTTON`, a
+/// link's look `LINK`. The island's note keeps its own: an island cannot
+/// reach the views' constants, which the server half alone compiles. A
+/// corner stays Tailwind's own `rounded-*`: the template keeps Tailwind's
+/// default look, no shape roles (decisions.md, 2026-10-04).
+#[test]
+fn every_look_is_its_constant() {
+    assert_one_home(
+        "text-sm text-ink-muted",
+        &["views/classes.rs", "islands.rs"],
+        "`NOTE` (views/classes.rs)",
+    );
+    assert_one_home(
+        "bg-primary text-on-primary",
+        &["views/classes.rs"],
+        "`BUTTON` (views/classes.rs)",
+    );
+    for pattern in ["underline", "hover:text-primary"] {
+        assert_one_home(pattern, &["views/classes.rs"], "`LINK` (views/classes.rs)");
+    }
+}
+
+/// Whether `line` gives an element an `autofocus` with no condition, bare
+/// or a literal (`autofocus=true`, `autofocus=""`, a raw string): not a
+/// Rust `let`, not a component's prop (its tag a capital's), which carries
+/// its own condition.
+fn bare_autofocus(line: &str) -> bool {
+    let trimmed = line.trim();
+    let alone = trimmed == "autofocus" || trimmed == "autofocus=true";
+    alone
+        || line.match_indices(" autofocus").any(|(at, word)| {
+            let after = &line[at + word.len()..];
+            let element = line[..at].rfind('<').is_none_or(|tag| {
+                line[tag + 1..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_lowercase)
+            });
+            let bare = matches!(after.chars().next(), None | Some(' ' | '>' | '/'))
+                && !after.trim_start().starts_with('=');
+            let literal = after.strip_prefix('=').is_some_and(|value| {
+                value.starts_with('"')
+                    || value.starts_with("r#\"")
+                    || value.starts_with('{') && value[1..].trim_start().starts_with("true")
+                    || value.starts_with("true")
+                        && !value[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            });
+            element && (bare || literal)
+        })
+}
+
+/// A view focuses a field as its page opens only on a condition
+/// (`autofocus=refused`), never always: htmx focuses the first
+/// `[autofocus]` a swap brings, and a bare one would take the focus from
+/// the field a refused form opens with (a sister project's review of
+/// 2026-11-14; `/alignment` guards 32, 2026-12-14). The code page's one
+/// field alone is always focused: the page is there to take the code.
+#[test]
+fn every_autofocus_is_on_a_condition() {
+    let found: Vec<String> = outside_home_by(&[], bare_autofocus)
+        .into_iter()
+        .filter(|line| !line.starts_with("src/views/login.rs:"))
+        .collect();
+    assert!(
+        found.is_empty(),
+        "an `autofocus` with no condition, which htmx would take over a page's own:\n{}",
+        found.join("\n")
+    );
+    let code_page = outside_home_by(&[], bare_autofocus)
+        .into_iter()
+        .filter(|line| line.starts_with("src/views/login.rs:"))
+        .count();
+    assert_eq!(code_page, 1, "the code page's field alone always focused");
+}
+
+/// The autofocus check's own reading.
+#[test]
+fn the_autofocus_check_finds_a_bare_one() {
+    assert!(bare_autofocus("<input id=name autofocus class=FIELD/>"));
+    assert!(bare_autofocus("<input autofocus/>"));
+    assert!(bare_autofocus("<input autofocus=true/>"));
+    assert!(bare_autofocus("<input autofocus=\"\"/>"));
+    assert!(bare_autofocus("<input autofocus={true}/>"));
+    assert!(bare_autofocus("                autofocus"));
+    assert!(!bare_autofocus("<input autofocus=name.focus/>"));
+    assert!(!bare_autofocus("                autofocus=refused"));
+    assert!(!bare_autofocus("<input autofocus=true_when_refused/>"));
+    assert!(!bare_autofocus("<Field autofocus />"));
+}
+
+/// The lines in `text` where a `scrollIntoView(` call asks for the
+/// centre, the call read to its closing `)` however many lines it takes,
+/// its quotes plain or escaped.
+fn centred_by_hand(text: &str) -> Vec<usize> {
+    text.match_indices("scrollIntoView(")
+        .filter(|(at, _)| {
+            let call = &text[at + "scrollIntoView(".len()..];
+            let call = &call[..call.find(')').unwrap_or(call.len())];
+            call.split("block").skip(1).any(|rest| {
+                rest.trim_start_matches([':', ' ', '\n', '\t', '\'', '"', '\\'])
+                    .starts_with("center")
+            })
+        })
+        .map(|(at, _)| text[..at].matches('\n').count() + 1)
+        .collect()
+}
+
+/// The centring check's own reading.
+#[test]
+fn the_centring_check_reads_the_whole_call() {
+    assert_eq!(centred_by_hand("el.scrollIntoView({block: 'center'})"), [1]);
+    assert_eq!(
+        centred_by_hand(r#"page.eval("el.scrollIntoView({ block: \"center\" })")"#),
+        [1]
+    );
+    assert_eq!(
+        centred_by_hand("x;\nel.scrollIntoView({\n  block: 'center',\n})"),
+        [2]
+    );
+    assert!(centred_by_hand("el.scrollIntoView({ block: 'start' })").is_empty());
+    assert!(centred_by_hand("toMiddle(a)").is_empty());
+}
+
+/// A browser test's element centred at once is `TO_MIDDLE`
+/// (e2e/src/page.rs), never its own `scrollIntoView`: one centring for
+/// every test (a sister project's, `/alignment` guards 37, 2026-12-14).
+#[test]
+fn every_browser_tests_centring_is_to_middle() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = root.join("e2e/src/page.rs");
+    let found: Vec<String> = ["e2e/src", "e2e/tests"]
+        .iter()
+        .flat_map(|dir| sources(&root.join(dir)))
+        .filter(|path| *path != home)
+        .flat_map(|path| {
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            centred_by_hand(&text)
+                .into_iter()
+                .map(|line| format!("{}:{line}", path.display()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "an element centred by its own scrollIntoView; build it from `TO_MIDDLE` (e2e/src/page.rs):\n{}",
+        found.join("\n")
+    );
 }
 
 /// A form while it is sent is `aria-busy`, its button's look the `busy:`
@@ -905,23 +1328,105 @@ fn every_grid_column_can_shrink() {
 /// shell's region sends every form through htmx, and htmx 4's default
 /// queues a second submit, which Enter in a field sends whatever the button
 /// shows: a second post, with a reset token the first one used up. A
-/// search as you type names `replace` instead.
+/// search as you type names `replace` instead. Every other element htmx
+/// sends with too (`hx-get`, `hx-post`…), and none set by `.attr(…)`,
+/// outside its tag, where this reading would miss it (a sister project's,
+/// `/alignment` guards 52, 2026-12-14).
 #[test]
 fn every_form_names_its_hx_sync() {
+    const SENDERS: [&str; 5] = ["hx-get=", "hx-post=", "hx-put=", "hx-patch=", "hx-delete="];
     let mut forms = 0;
     for (relative, text) in files() {
         let code: Vec<&str> = code_lines(&text).map(|(_, line)| line).collect();
         let code = code.join("\n");
-        for (at, _) in code.match_indices("<form") {
+        let senders = SENDERS.iter().flat_map(|sender| {
+            code.match_indices(sender)
+                .filter_map(|(at, _)| code[..at].rfind('<'))
+        });
+        for at in code.match_indices("<form").map(|(at, _)| at).chain(senders) {
             let tag = &code[at..code[at..].find('>').map_or(code.len(), |end| at + end)];
             assert!(
                 tag.contains("hx-sync="),
-                "src/{relative}: a <form> without hx-sync:\n{tag}"
+                "src/{relative}: a <form> or an htmx sender without hx-sync:\n{tag}"
             );
             forms += 1;
         }
+        for sender in SENDERS {
+            let name = sender.trim_end_matches('=');
+            assert!(
+                !code.contains(&format!(".attr(\"{name}\"")),
+                "src/{relative}: `{name}` set with .attr(…): write it in its tag, beside its hx-sync"
+            );
+        }
     }
     assert!(forms > 0, "no <form> found: has BusyForm moved?");
+}
+
+/// Every post is `BusyForm`'s: its `hx-sync`, its sending state and its
+/// failure said; never a plain `<form method="post">` beside it (a sister
+/// project's, `/alignment` guards 51, 2026-12-14). The parts page's dialog
+/// held one until then, with nothing to send.
+#[test]
+fn every_post_is_the_busy_form() {
+    assert_one_home(
+        "method=\"post\"",
+        &["views/layout.rs"],
+        "`BusyForm` (views/layout.rs)",
+    );
+}
+
+/// The one file field, the account's picture: a second would need the
+/// upload's limits, its shrinking island and its time limit again (a
+/// sister project's, `/alignment` guards 67, 2026-12-14).
+#[test]
+fn the_file_field_is_the_pictures() {
+    assert_one_home(
+        "type=\"file\"",
+        &["views/account.rs"],
+        "the account's picture field (views/account.rs), its limits in src/uploads.rs",
+    );
+}
+
+/// A field's length limit is its constant, beside the rule that checks it:
+/// a number in a `maxlength` or a `minlength` fails, as the code field's
+/// `"6"` did beside the codes' `DIGITS` until 2026-12-14 (a sister
+/// project's, `/alignment` guards 63). The `#[validate]` limits are
+/// `NAME_MIN`, `NAME_MAX` already.
+#[test]
+fn every_field_limit_is_its_constant() {
+    let mut found = Vec::new();
+    for digit in '0'..='9' {
+        for attribute in ["maxlength=", "minlength="] {
+            for value in [
+                format!("\"{digit}"),
+                format!("{digit}"),
+                format!("{{{digit}"),
+                format!("{{ {digit}"),
+                format!("{{\"{digit}"),
+            ] {
+                found.extend(outside_home(&format!("{attribute}{value}"), &[]));
+            }
+        }
+    }
+    found.extend(outside_home_by(&[], |line| {
+        let tight: String = line.split_whitespace().collect();
+        tight.contains("length(")
+            && ["min=", "max="].into_iter().any(|key| {
+                tight.match_indices(key).any(|(at, _)| {
+                    tight[at + key.len()..].starts_with(|c: char| c.is_ascii_digit())
+                })
+            })
+    }));
+    found.extend(outside_home_by(&[], |line| {
+        let tight: String = line.split_whitespace().collect();
+        (tight.starts_with("min=") || tight.starts_with("max="))
+            && tight[4..].starts_with(|c: char| c.is_ascii_digit())
+    }));
+    assert!(
+        found.is_empty(),
+        "a field's limit written by hand; read its constant (`PASSWORD_MAX`, `NAME_MAX`, `DIGITS`):\n{}",
+        found.join("\n")
+    );
 }
 
 /// Whether a request asks for a page is read in one place: the not-found
@@ -1328,9 +1833,33 @@ fn the_check_finds_code_and_leaves_comments_and_the_home() {
     );
 }
 
-/// The Rust the long files' guard reads: the server's, the migrations' and
-/// the app's own; the browser tests' harness, test code, stays outside it.
-const RUST_ROOTS: [&str; 3] = ["src", "migration/src", "src-tauri/src"];
+/// The Rust the long files' guard reads: the server's, the migrations',
+/// the app's own and the browser tests' harness; every plugin crate of the
+/// app's (`src-tauri/<plugin>/src`) is found by itself (a sister project's,
+/// `/alignment` guards 14, 2026-12-14).
+const RUST_ROOTS: [&str; 4] = ["src", "migration/src", "src-tauri/src", "e2e/src"];
+
+/// [`RUST_ROOTS`] and every plugin crate's `src` under `src-tauri/`.
+fn rust_roots(root: &Path) -> Vec<String> {
+    let mut plugins: Vec<String> = fs::read_dir(root.join("src-tauri"))
+        .unwrap_or_else(|e| panic!("src-tauri: {e}"))
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry.path().join("Cargo.toml").is_file() && entry.path().join("src").is_dir()
+        })
+        .map(|entry| format!("src-tauri/{}/src", entry.file_name().to_string_lossy()))
+        .collect();
+    plugins.sort();
+    assert!(
+        !plugins.is_empty(),
+        "no plugin crate under src-tauri/: has app-mark moved?"
+    );
+    RUST_ROOTS
+        .iter()
+        .map(|top| (*top).to_owned())
+        .chain(plugins)
+        .collect()
+}
 
 /// How many lines a file may hold before its tests.
 const LINES_BEFORE_TESTS: usize = 800;
@@ -1352,8 +1881,8 @@ fn every_long_file_has_answered_whether_it_holds_two_jobs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let excused: Vec<&str> = LONG_ON_PURPOSE.iter().map(|(file, _)| *file).collect();
     let mut long = Vec::new();
-    for top in RUST_ROOTS {
-        let files = sources(&root.join(top));
+    for top in rust_roots(root) {
+        let files = sources(&root.join(&top));
         assert!(!files.is_empty(), "no Rust read under {top}");
         for path in files {
             let shown = path

@@ -34,7 +34,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A link preview (Open Graph, X's card): every page's, from the shell | `shell` with `Address`; the picture `OG_IMAGE`, the language `OG_LOCALE` | `src/views/layout.rs` |
 | A value each app fills in: `TODO` in it, its file on the checklist. Guarded | "Start a new project"; production refuses a name or description still `TODO` (`still_todo`) | `docs/development.md`, `src/deploy_checks.rs`, `tests/config.rs` |
 | The browser tab's title: the page's name, then the app's. `PageMeta::title` holds the page's name alone, the tagline for home. Guarded | `full_title` | `src/views/layout.rs` |
-| A page's heading and the line under it. Guarded | `TITLE`, `LEAD` | `src/views/classes.rs` |
+| A page's heading and the line under it; a section's heading; a dialog's. Guarded | `TITLE`, `LEAD`; `SECTION_TITLE`; `DIALOG_TITLE` | `src/views/classes.rs`, `src/views/parts.rs` |
 | A page's name: its title, its heading and a link to it. A button's words stay the button's. Guarded | `pages` (`SIGN_IN`, `SIGN_IN_CODE`, `SIGN_UP`, `FORGOT_PASSWORD`, `VERIFY_EMAIL`, `ACCOUNT`, `NOT_FOUND`, `TOO_MANY_REQUESTS`, `PARTS`) | `src/views/pages.rs` |
 | A page that only tells something: heading, one line, the way home (not found, errors, 429, the reset and verify links' answers, "check your mail"). Guarded | `Notice`; an error's words `wording` | `src/views/layout.rs`, `src/views/error.rs` |
 | A dialog over the page, and the step it asks; its Cancel; a step beside a form, never a new tab (`no_page_opens_a_new_tab`) | `Dialog`, `DialogCancel`, opened and closed only by `opens` and `closes` (a modal `<dialog>`, its buttons' command taken over by `Navigation`'s `dialogs`; guarded by `every_dialog_opens_by_the_one_command`), and opened again after its form was refused by `Dialog`'s `opened` (`data-reopen`, the same `dialogs`), `DANGER_BUTTON`, `QUIET_BUTTON` (`src/views/layout.rs`, `BUTTON`'s shape), as the account's deletion | `src/views/parts.rs`, `src/islands/dialogs.rs` |
@@ -51,6 +51,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The 429 page, with the wait filled in | `too_many_requests::document`, `WAIT` | `src/views/too_many_requests.rs` |
 | A page a mail's link opens with a token in its address: `no-referrer`, `no-store` | `render_token_page` | `src/render.rs` |
 | A page no copy is kept of (`no-store`): one that names who is signed in | `render_private_page` | `src/render.rs` |
+| An answer no copy is kept of (`no-store`): an error's, a miss's, the 429, `/up`; a page rendered from the parts a handler kept. Guarded | `no_store`; `RequestHead` (`parts.head()`) | `src/render.rs` |
+| The site's public origin, `server.host`, read. Guarded | `settings::site_address` | `src/settings.rs` |
 | A password set through a one-time link, the forgot mail's or the one `user:create` prints for the first admin: the form, done, expired | `ResetForm`, `ResetDone`, `ResetExpired`; the address `reset::PATH`, the link `AuthMailer::reset_link` | `src/views/reset.rs`, `src/controllers/reset.rs`, `src/mailers/auth.rs` |
 | Email verification from the welcome mail's link: the button, done, no longer works | `VerifyForm`, `VerifyDone`, `VerifyExpired`; the address `verify::PATH` | `src/views/verify.rs`, `src/controllers/verify.rs` |
 | The welcome mail again, with a fresh link: `/verify` without a token | `ResendForm`, `ResendSent`; the post `verify::RESEND` | `src/views/verify.rs`, `src/controllers/verify.rs` |
@@ -69,13 +71,14 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | Sign up: the form, "check your mail" | `RegisterForm`, `RegisterSent`; the address `register::PATH` | `src/views/register.rs`, `src/controllers/register.rs` |
 | A forgotten password: the form that mails the reset link | `ForgotForm`, `ForgotSent`; the address `forgot::PATH` | `src/views/forgot.rs`, `src/controllers/forgot.rs` |
 | A link's 44px tap target, the shell's own links too. Guarded (`every_small_link_is_a_tap_target`) | `tap_target!` | `src/views/classes.rs` |
-| A link on its own line, the next step from a page; an auth form's ways on, under it | `LINK`; `NextSteps` | `src/views/classes.rs`, `src/views/layout.rs` |
+| A link on its own line, the next step from a page; an auth form's ways on, under it. Guarded (`underline`, `hover:text-primary`) | `LINK`; `NextSteps` | `src/views/classes.rs`, `src/views/layout.rs` |
 | A password's rule (8 to 128 characters), anywhere one is set | `password_problem` | `src/models/users.rs` |
+| A field's length limit, in its `maxlength`, `minlength` or `#[validate]`. Guarded (no number typed) | its rule's constant: `PASSWORD_MIN`, `PASSWORD_MAX`, `NAME_MIN`, `NAME_MAX`, the codes' `DIGITS` | `src/models/users.rs`, `src/models/sign_ins.rs` |
 | A new account's name (2 to 100 characters, one line) and email, checked before anything else; a typed or pasted name made one line and composed before the check and the save | `name_or_email_problem`, from `Validator` (`one_line`); `one_line_text` | `src/models/users.rs` |
 | An email address as it is stored and looked up: lowercase, its domain in ASCII (UTS-46). Guarded | `normalized_email` | `src/models/users.rs` |
 | A name in one Unicode form (NFC), so a letter pasted decomposed is stored as the one typed. Guarded | `composed` | `src/models/users.rs` |
 | A request's line in the log: its route's pattern or its path, never a query | `RequestLog`, `logged_path` | `src/middleware/request_log.rs` |
-| A request's time limit, an upload's its own; the upload form's wait in the browser | `TimeLimit`, `is_upload`; `UPLOAD_CONFIG` on `BusyForm`'s `config` | `src/middleware/timeout.rs`, `src/views/layout.rs` |
+| A request's time limit, an upload's its own; an upload's body limit (guarded); the upload form's wait in the browser | `TimeLimit`, `is_upload`; `uploads::upload_route`; `UPLOAD_CONFIG` on `BusyForm`'s `config` | `src/middleware/timeout.rs`, `src/views/layout.rs` |
 | Hash or check a password | `hashing::hash`, `verify`, `verify_dummy` | `src/hashing.rs` |
 | A typed password, from the form on: never printed or serialised, read as text by its hash and its rules alone. Guarded | `hashing::Password` | `src/hashing.rs` |
 | A secret in a struct: its own `Debug` leaves it out (a token, a code, a user's row). Guarded, a test each | a hand-written `Debug`, `finish_non_exhaustive` | `tests/printed.rs` |
@@ -88,7 +91,9 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
-| A colour in a view | the role tokens `primary`, `surface`, `ink`, `ink-muted`, `danger`, never a scale step | `style/tailwind.css` |
+| A colour in a view | the role tokens `primary`, `surface`, `ink`, `ink-muted`, `danger`, never a scale step, white or black (an opacity too) | `style/tailwind.css` |
+| A small grey note (the footer, a row's detail). Guarded | `NOTE`; the island's own, which cannot reach the views | `src/views/classes.rs`, `src/islands.rs` |
+| A filled button. Guarded (`bg-primary text-on-primary`) | `BUTTON` | `src/views/classes.rs` |
 | A text field, and its refused look. Guarded | `FIELD`, red from its own `aria-invalid` | `src/views/classes.rs` |
 | A field's label. Guarded | `LABEL`; one after another field `format!("mt-6 {LABEL}")` | `src/views/classes.rs` |
 | A wait in words ("1 second"), and a wait in whole seconds, rounded up | `seconds`; `auth_events::seconds_left` | `src/views/layout.rs`, `src/models/auth_events.rs` |
@@ -96,15 +101,17 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A value the boot parked in the shared store: cloned out, or one field read where it lies on a request's path | `stored`, `stored_with` | `src/app.rs` |
 | Every page the app draws, for a check over all of them (an id twice, a click that flips, Alpine, the links) | `every_page`, over `page_server` | `tests/requests/prepare_data.rs` |
 | A fingerprint of files or the build (FNV-1a), never a secret's | `Fnv`, pulled into `build.rs` by its path | `src/fnv.rs` |
-| A refused form: its title, its line, the refused field `aria-invalid` and pointing at the line, marked as it's left. Guarded | `PageMeta::refused`, `ProblemLine` (`PROBLEM`), `aria-invalid`, `aria-describedby` and `autofocus` on that field, Alpine's `x-on:change=CLEARS` with `shown="invalid"`, as `ResetForm`, `RegisterForm` and the account's password | `src/views/layout.rs`, `src/views/classes.rs`, `src/views/reset.rs` |
+| A refused form: its title, its line, the refused field `aria-invalid` and pointing at the line, marked as it's left. Guarded | `PageMeta::refused`, `ProblemLine` (`PROBLEM`), `aria-invalid`, `aria-describedby` and `autofocus` on that field, never a bare one (guarded; the code page's one field alone), Alpine's `x-on:change=CLEARS` with `shown="invalid"`, as `ResetForm`, `RegisterForm` and the account's password | `src/views/layout.rs`, `src/views/classes.rs`, `src/views/reset.rs` |
 | A refused form tested: the field alone marked, focused and pointing at its line; or nothing refused | `assert_field_refused`, `assert_none_refused` | `tests/requests/html.rs` |
 | A step just done, said above the form | `SaidLine` (`SAID`, `role="status"`), never the refusal's line, as the account page and the code's "a new code" | `src/views/layout.rs`, `src/views/classes.rs` |
 | A grid's columns. Guarded | `grid-cols-N` or `minmax(0,1fr)`, never a plain `1fr` | `tests/one_job.rs` |
 | A colour where CSS can't reach (`theme-color`, the manifest). The Android app reads the `theme-color` tag for its status bar, never a copy of its own. Each the hex of its role in `style/tailwind.css`; guarded, the pair changed together | `SURFACE_HEX`, `BRAND_HEX` | `src/views/layout.rs` |
-| A form, and its submit button while htmx sends it. Guarded (no `disabled`, every form's `hx-sync`, the sending state in `BusyForm` alone) | `BusyForm`: `hx-sync="this:drop"` and `aria-busy` through Alpine; a failure a second try may cure keeps the form and says `NOT_SENT` under it; `BUTTON`: the `busy:` variant, delayed 200 ms (`busy:delay-200`), never `disabled` | `src/views/layout.rs`, `src/views/classes.rs`, `style/tailwind.css` |
+| A form, and its submit button while htmx sends it. Guarded (no `disabled`, every form's and htmx sender's `hx-sync`, the sending state and every `method="post"` in `BusyForm` alone) | `BusyForm`: `hx-sync="this:drop"` and `aria-busy` through Alpine; a failure a second try may cure keeps the form and says `NOT_SENT` under it; `BUTTON`: the `busy:` variant, delayed 200 ms (`busy:delay-200`), never `disabled` | `src/views/layout.rs`, `src/views/classes.rs`, `style/tailwind.css` |
 | A click on what loads a page sets Alpine's state, never flips it. Guarded | `open = true`, never `open = !open` | `tests/requests/races.rs` |
 | A tap outside closes at its end. Guarded | `pointerup` on the window, `$el.contains($event.target)` tested; never `pointerdown`, never Alpine's `.outside` | `tests/one_job.rs` |
-| Less motion when the visitor asks | the one Reduce Motion rule, never `motion-reduce:` per class | `style/tailwind.css` |
+| Less motion when the visitor asks. Guarded | the one Reduce Motion rule, never `motion-reduce:` per class | `style/tailwind.css` |
+| An arrow. Guarded | an icon, never a typed sign (`‹`, `→`…); none yet | the first icon's home |
+| A fill under the pointer. Guarded | none yet: the first brings its one easing to the stylesheet; `hover:bg-` and `transition-colors` refused until then | `style/tailwind.css` |
 | A control a finger taps | at least 44px tall (`min-h-11`), as `ResetForm`'s field and button | `e2e/tests/health.rs` checks |
 | Room at the top in the home-screen app (a control under the clock) | the `standalone:` variant, on a phone: `standalone:max-md:pt-6` | `style/tailwind.css` |
 | A gap at the page's foot, clear of the home indicator or gesture bar (anything floating there). Guarded | `calc(0.75rem + var(--safe-area-bottom))`; never `standalone:`, which misses the app's webview | `style/tailwind.css` |
@@ -154,6 +161,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | Which browser a lane drives, and what it can do (DevTools or not) | `Browser` (`has_devtools`) | `e2e/src/browser.rs` |
 | An app test: the app started afresh, its page, the system's side (what is in front, back to the app from another, a link followed out of it, the way to the site cut and put back), one call for both apps | `browse_app`, `browse_app_offline`, `Page::app_arrives`, `Page::app_online`, `Page::app_back`, `Page::app_follows_out`, `Page::on_top`; Android's through adb, the iOS app's through Appium (`appium.rs`, `device_ios.rs`) | `e2e/src/device.rs` |
 | A browser test that doesn't apply to this browser, said and counted | `Page::skip` | `e2e/src/page.rs` |
+| An element centred at once in a browser test. Guarded | `TO_MIDDLE` | `e2e/src/page.rs` |
 | A press in a browser test: a mouse's, held for the preload, never the driver's element; its hover and its held button alone | `Page::press`, `Page::hover`, `Page::hold`, `Page::let_go` | `e2e/src/page.rs` |
 | One of the site's scripts refused in a browser test, its dependants' errors expected | `Page::block`, `Page::allow_errors` | `e2e/src/devtools.rs` |
 | The visitor's settings in a browser test (Reduce Motion) | `Page::emulate` | `e2e/src/devtools.rs` |
@@ -166,9 +174,10 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
-| A query of the app's own | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
+| A query of the app's own, its values bound; never `sqlx::query(…)` or SQL built from text. Guarded | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
+| Text compared in SQL: as stored, normalized once; never SQLite's `lower`, `upper`, `LIKE`, `COLLATE` or `NOCASE`, which know A to Z alone. Guarded | `normalized_email`, `composed` | `src/models/users.rs` |
 | A transaction of the app's own, and every write that hands rows back (`RETURNING`, sqlx #4563). Guarded | `sql::write`: `BEGIN IMMEDIATE` | `src/sql.rs` |
-| A picture someone uploads: checked, made with fixed settings, kept outside the site's folder, named by its hash, served for a year | `uploads::avatar`, `make_avatar` (off the async threads, a `Place` among `AT_ONCE`), `keep`, `forget`, `name_of`; `settings.uploads.path`; served by `controllers::uploads` | `src/uploads.rs`, `src/controllers/uploads.rs` |
+| A picture someone uploads, through the one file field, the account's (guarded): checked, made with fixed settings, kept outside the site's folder, named by its hash, served for a year | `uploads::avatar`, `make_avatar` (off the async threads, a `Place` among `AT_ONCE`), `keep`, `forget`, `name_of`; `settings.uploads.path`; served by `controllers::uploads` | `src/uploads.rs`, `src/controllers/uploads.rs` |
 | An element focused without scrolling the page | `focus_quietly` | `src/islands.rs` |
 | A photo shrunk in the browser before it goes | a file field's `data-shrink` and `data-shrink-under`, the `shrink` the `Navigation` island arms | `src/islands/shrink.rs` |
 | A user's avatar | `avatars::of`, `set`, `in_use`; the folder `Avatars`; every file change in `uploads::in_turn` | `src/models/avatars.rs` |

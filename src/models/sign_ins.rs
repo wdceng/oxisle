@@ -33,8 +33,8 @@ pub const CODE_TRIES: i64 = 5;
 /// The least time between two codes mailed.
 pub const RESEND_SECONDS: i64 = 60;
 
-/// How many digits a code has.
-const DIGITS: usize = 6;
+/// How many digits a code has: the code field's `maxlength` too.
+pub const DIGITS: usize = 6;
 
 /// The step a sign-in waits for: the mailed code.
 pub const BY_MAIL: &str = "email";

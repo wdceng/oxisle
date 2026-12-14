@@ -13,7 +13,7 @@ use axum::http::HeaderValue;
 use chrono::NaiveTime;
 use chrono_tz::Tz;
 use lettre::message::Mailbox;
-use loco_rs::{Error, Result, config::Config, environment::Environment};
+use loco_rs::{Error, Result, app::AppContext, config::Config, environment::Environment};
 use serde::{Deserialize, Serialize};
 
 /// Placeholder in `settings.security.content_security_policy`, replaced
@@ -38,6 +38,14 @@ pub fn is_local(env: &Environment) -> bool {
         Environment::Any(name) => name == E2E,
         Environment::Production => false,
     }
+}
+
+/// The site's public origin, `server.host`, read here alone: every address
+/// the site gives out (a page's, a mail's link, the sitemap) starts from
+/// it, and the cookies' `Secure` and the production check read it too.
+#[must_use]
+pub fn site_address(ctx: &AppContext) -> &str {
+    &ctx.config.server.host
 }
 
 #[derive(Debug, Clone, Deserialize)]

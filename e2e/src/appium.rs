@@ -57,6 +57,42 @@ impl ExtensionCommand for Contexts {
     }
 }
 
+/// The device turned to an orientation, `LANDSCAPE` or `PORTRAIT`.
+#[derive(Debug)]
+struct Orientation(&'static str);
+
+impl ExtensionCommand for Orientation {
+    fn parameters_json(&self) -> Option<Value> {
+        Some(serde_json::json!({ "orientation": self.0 }))
+    }
+
+    fn method(&self) -> http::Method {
+        http::Method::POST
+    }
+
+    fn endpoint(&self) -> Arc<str> {
+        Arc::from("/orientation")
+    }
+}
+
+/// The device's orientation as the driver holds it.
+#[derive(Debug)]
+struct OrientationRead;
+
+impl ExtensionCommand for OrientationRead {
+    fn parameters_json(&self) -> Option<Value> {
+        None
+    }
+
+    fn method(&self) -> http::Method {
+        http::Method::GET
+    }
+
+    fn endpoint(&self) -> Arc<str> {
+        Arc::from("/orientation")
+    }
+}
+
 /// Appium's settings, its endpoint beside WebDriver's: WebDriverAgent's
 /// switches for the rest of the session, until set again.
 #[derive(Debug)]
@@ -175,6 +211,73 @@ impl Page {
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+
+    /// The device turned on its side where this Simulator turns: `false`
+    /// where its runtime refuses, WebDriverAgent answering "Unable To
+    /// Rotate Device" and the page staying upright (a sister project's
+    /// iOS 26.5 Simulator, 2026-11-19), so a test keeps its upright checks
+    /// and says the rest is left there.
+    pub(crate) async fn ios_turned_where_it_turns(&self) -> WebDriverResult<bool> {
+        match self.ios_turned(true).await {
+            Ok(()) => Ok(true),
+            Err(e) if e.to_string().contains("Unable To Rotate Device") => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The device turned on its side (`sideways`) or upright, the page's
+    /// own shape the verdict: WebDriverAgent looks once for the app turned,
+    /// right after its cool-off, and has answered "Unable To Rotate Device"
+    /// before it had (a sister project's, 2026-11-18).
+    pub(crate) async fn ios_turned(&self, sideways: bool) -> WebDriverResult<()> {
+        let orientation = if sideways { "LANDSCAPE" } else { "PORTRAIT" };
+        let asked = self
+            .driver
+            .handle()
+            .cmd(Command::ExtensionCommand(Box::new(Orientation(
+                orientation,
+            ))))
+            .await;
+        let said = match asked {
+            Ok(_) => "turned".to_owned(),
+            Err(e) => e
+                .to_string()
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(" "),
+        };
+        let shape = if sideways { ">" } else { "<" };
+        let shaped = self
+            .until_saying(
+                &format!("the page {orientation}, the driver saying \"{said}\""),
+                &format!("return innerWidth {shape} innerHeight"),
+                Some("return [innerWidth, innerHeight]"),
+                Duration::from_secs(5),
+            )
+            .await;
+        let Err(e) = shaped else {
+            return Ok(());
+        };
+        // Not turned: what the driver holds the orientation to be, so a
+        // Simulator that stayed upright says so.
+        let held = match self
+            .driver
+            .handle()
+            .cmd(Command::ExtensionCommand(Box::new(OrientationRead)))
+            .await
+        {
+            Ok(answer) => answer
+                .value::<Value>()
+                .map_or_else(|e| e.to_string(), |v| v.to_string()),
+            Err(e) => format!("unread: {e}"),
+        };
+        Err(WebDriverError::FatalError(format!(
+            "{e}; the driver's orientation {held}"
+        )))
     }
 
     /// Appium's `mobile: <command>` with `args`, its answer (the XCUITest

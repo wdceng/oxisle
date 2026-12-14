@@ -10,6 +10,7 @@ use loco_rs::prelude::*;
 
 use crate::{
     controllers::{home::DESCRIPTION, public_pages::PUBLIC_PAGES},
+    settings::site_address,
     views::layout::{APP_NAME, absolute},
 };
 
@@ -40,7 +41,7 @@ pub fn body_for(host: &str) -> String {
 
 #[debug_handler]
 async fn llms(State(ctx): State<AppContext>) -> Result<Response> {
-    let body = body_for(&ctx.config.server.host);
+    let body = body_for(site_address(&ctx));
     Ok(([(CONTENT_TYPE, "text/markdown; charset=utf-8")], body).into_response())
 }
 

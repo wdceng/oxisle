@@ -17,8 +17,17 @@ security/scan.sh
 
 - **The sign-in:** the admin signed up through the form and made an admin in the database, as the browser tests make theirs (`user:create` sends its mail from a job its process ends before), then signed in as a person is: the welcome mail's link pressed, the password, the mailed code, each mail read from the run's Mailpit. ZAP puts its `session` cookie on every request (`ZAP_AUTH_HEADER`).
 - **Reports in `target/security/`:** `zap.html`, `zap.json`, `zap-summary.json`, `nuclei.jsonl`, Nuclei's errors (`nuclei-errors.jsonl`), the scanners' output (`zap.txt`, `nuclei.txt`), ZAP's own log (`zap.log`), the admin's making (`seed.log`), and the site's `server.log`, a line a request (tower-http's, at debug), from which the run prints the routes that answered.
-- **The run fails** where a scanner wrote no report, where ZAP's plan failed or met a rule it FAILs or a High, where the admin's session ended before ZAP did, where Nuclei skipped the site as unresponsive (a busy Mac: run it on a quiet one), or where the site answered any request with a 5xx. The rest is read by a person and checked in the code and the config: real, decided (with its reason), or noise. A real one is a task of its own.
-- **Our forged posts are a verdict:** five POSTs to `/forgot` a browser could send, from another site (its `Origin`, `Sec-Fetch-Site: cross-site`, `same-site`) refused with a 403 and logged, from our own page let through; any other answer fails the run.
+- **The order:** the build, the site, the admin signed in, ZAP's plan, Nuclei, the site's log read, our forged posts, the verdict.
+- **The run fails** where:
+  - the admin could not be signed in, or its session ended before ZAP did;
+  - a scanner wrote no report;
+  - ZAP's plan exited other than 0 or 2 (2 a job's warning, said), or met a rule it FAILs or a High;
+  - Nuclei exited other than 0, skipped the site as unresponsive, or lost it on more than 10 requests (a busy Mac: run it on a quiet one);
+  - the site answered any request with a 5xx, or a signed-out form had no post from the scan;
+  - a forged post got another answer than its own, or none within 10 s.
+- **Its verdict** is a `scan` line in the results log (`ci/lib.sh`), green or red with its counts; red with its exit where it stopped midway, both scanners' containers removed.
+- **The rest is read by a person** and checked in the code and the config: real, decided (with its reason), or noise. A real one is a task of its own.
+- **Our forged posts are a verdict:** five POSTs to `/forgot` a browser could send, from another site (its `Origin`, `Sec-Fetch-Site: cross-site`, `same-site`) refused with a 403 and logged, from our own page let through with the form's own 200 (`tests/requests/scan_posts.rs`).
 - **The site's bucket and the forms' own raised** for the run (`E2E_RATE_BURST`, `E2E_AUTH_BURST`, `config/e2e.yaml`), past what the attacks send, so the forms are attacked, not answered with a 429; their limit itself is tested by `tests/requests/rate_limit.rs`.
-- **Versions:** ZAP 2.17.0, Nuclei v3.11.1, each by its digest, templates v10.5.2, pinned in `scan.sh` and docs/prerequisites.md by the two-week rule.
+- **Versions:** ZAP 2.17.1, Nuclei v3.11.1, each by its digest, templates v10.5.3, pinned in `scan.sh` and docs/prerequisites.md by the two-week rule.
 - **Not scanned yet:** a member's pages signed in as one (the admin's are the same pages), TLS (the site here is plain HTTP on 127.0.0.1).

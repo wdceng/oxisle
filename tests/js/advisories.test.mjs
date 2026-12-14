@@ -35,10 +35,23 @@ test("cargo audit's vulnerabilities are read by id, its warnings as words", () =
         yanked: [
           { advisory: null, package: { name: "gone", version: "0.2.17" } },
         ],
+        unsound: [
+          {
+            advisory: { id: "RUSTSEC-2026-0003" },
+            package: { name: "unsafe-one", version: "0.18.0" },
+          },
+        ],
       },
     })
   );
-  assert.deepEqual([...found], [["RUSTSEC-2026-0001", "a-crate"]]);
+  assert.deepEqual(
+    [...found],
+    [
+      ["RUSTSEC-2026-0001", "a-crate"],
+      ["RUSTSEC-2026-0003", "unsafe-one"],
+    ],
+    "an unsound crate is red as a vulnerability"
+  );
   assert.deepEqual(warned, [
     "unmaintained old 0.4.0 (RUSTSEC-2026-0002)",
     "yanked gone 0.2.17",

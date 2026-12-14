@@ -233,7 +233,7 @@ async fn a_bold_text_change_keeps_the_page() {
         let bold = async {
             page.bold_text(true).await?;
             kept_in_place(&page, "Bold text on", pid.as_deref(), BOLDER).await?;
-            page.eval("location.reload(); return true").await?;
+            page.reload().await?;
             page.until(
                 "a reload drawn bold by the server",
                 &format!("return {BOLDER}"),

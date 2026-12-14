@@ -4,7 +4,7 @@
 
 use loco_rs::{environment::Environment, prelude::*};
 
-use crate::{controllers::sitemap, views::layout::absolute};
+use crate::{controllers::sitemap, settings::site_address, views::layout::absolute};
 
 pub const PATH: &str = "/robots.txt";
 
@@ -24,7 +24,7 @@ pub fn body_for(env: &Environment, host: &str) -> String {
 
 #[debug_handler]
 async fn robots(State(ctx): State<AppContext>) -> Result<Response> {
-    format::text(&body_for(&ctx.environment, &ctx.config.server.host))
+    format::text(&body_for(&ctx.environment, site_address(&ctx)))
 }
 
 pub fn routes() -> Routes {

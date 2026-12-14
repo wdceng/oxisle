@@ -34,8 +34,8 @@ use crate::{
 
 // The controls' classes, from their own file, for every page through here.
 pub use super::classes::{
-    BODY, BUTTON, COLUMN, DANGER_BUTTON, FIELD, LABEL, LEAD, LINK, PROBLEM, QUIET_BUTTON, SAID,
-    TITLE,
+    BODY, BUTTON, COLUMN, DANGER_BUTTON, FIELD, LABEL, LEAD, LINK, NOTE, PROBLEM, QUIET_BUTTON,
+    SAID, SECTION_TITLE, TITLE,
 };
 
 /// htmx's settings, its `htmx-config` meta: no indicator styles of its own
@@ -682,7 +682,7 @@ pub fn shell(
                     <main id="content" tabindex="-1" class=format!("{COLUMN} py-16 outline-hidden")>
                         {page}
                     </main>
-                    <footer class=format!("{COLUMN} py-6 text-sm text-ink-muted")>
+                    <footer class=format!("{COLUMN} py-6 {NOTE}")>
                         {format!("© {year} {APP_NAME}")}
                     </footer>
                 </div>

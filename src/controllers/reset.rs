@@ -9,7 +9,6 @@
 
 use axum::{
     Form,
-    body::Body,
     extract::{Query, Request},
     http::{StatusCode, request::Parts},
 };
@@ -103,11 +102,10 @@ async fn page(
 /// mailed that the password changed.
 async fn submit(
     State(ctx): State<AppContext>,
-    parts: Parts,
+    req: Parts,
     Form(form): Form<Submitted>,
 ) -> Result<Response> {
-    let browser = label_of(&parts.headers);
-    let req = Request::from_parts(parts, Body::empty());
+    let browser = label_of(&req.headers);
     if let Some(problem) = password_problem(&form.password) {
         let token = form.token;
         return render_token_page(

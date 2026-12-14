@@ -108,8 +108,8 @@ on_run_mac || refused "on $where, the runs are on $ci_run_mac (ci/lib.sh)"
 # The run lines the hash's mark keeps: an earlier run's, this run's taking
 # the place of one of the same part and filter (`latest_lines`), so a
 # later run of another filter never hides an earlier one's failure; an
-# earlier "its lane not run" gone once this run ran a lane.
-lane_not_run='a browser change, its lane not run'
+# earlier "its lane not run" (ci/lib.sh's lane_not_run) gone once this run
+# ran a lane.
 kept_lines() {
   {
     git notes --ref=ci show "$hash" 2>/dev/null | sed '1,/^$/d' |
@@ -187,30 +187,13 @@ until /usr/bin/shlock -p $$ -f "$lock" 2>/dev/null; do
   fi
   sleep "${CI_LOCK_POLL:-20}"
 done
-trap 'rm -f "$lock"' EXIT
-
-# A long step's command, waited on in the background, so a TERM or a
-# Ctrl-C reaches the trap at once: the command stopped and waited for
-# before the lock goes, never left running beside the next run; the hash
+# A long command a `step` (ci/lib.sh), so a TERM or a Ctrl-C reaches the
+# trap at once: the step and everything it started stopped and waited for
+# before the lock goes, never left running beside the next run, on every
+# way out (a sister project's, `/alignment` ci 45, 2026-12-14); the hash
 # left unmarked.
-step=
-in_step() {
-  local status=0
-  "$@" &
-  step=$!
-  wait "$step" || status=$?
-  step=
-  return "$status"
-}
-stopped() {
-  if [[ -n $step ]]; then
-    kill -TERM "$step" 2>/dev/null || true
-    wait "$step" 2>/dev/null || true
-  fi
-  echo "ci/run.sh: stopped, $hash left unmarked" >&2
-  exit 130
-}
-trap stopped INT TERM
+trap 'stop_step; rm -f "$lock"' EXIT
+trap 'echo "ci/run.sh: stopped, $hash left unmarked" >&2; exit 130' INT TERM
 
 # The app's tests in its folder, the shell replaced by cargo, so the step's
 # process is the one a TERM reaches.
@@ -294,17 +277,17 @@ browser_changed() {
 # The hash's own npm packages first: the suite reads them too (its Alpine
 # test), so a run never tests one hash with another's node_modules.
 out=$(kept npm)
-in_step npm ci --no-audit --no-fund >"$out" 2>&1 || refused "npm ci failed ($out)"
+step npm ci --no-audit --no-fund >"$out" 2>&1 || refused "npm ci failed ($out)"
 
 out=$(kept suite)
 status=0
-in_step env TEST_DATABASE_URL="${TEST_DATABASE_URL:-"sqlite:///tmp/$name-test.sqlite?mode=rwc"}" \
+step env TEST_DATABASE_URL="${TEST_DATABASE_URL:-"sqlite:///tmp/$name-test.sqlite?mode=rwc"}" \
   cargo nextest run --workspace >"$out" 2>&1 || status=$?
 tested suite "$out" "$status"
 
 out=$(kept lint)
 status=0
-in_step npm run lint >"$out" 2>&1 || status=$?
+step npm run lint >"$out" 2>&1 || status=$?
 passed=$(sed -nE 's/^ℹ pass ([0-9]+)$/\1/p' "$out" | tail -1)
 failed=$(sed -nE 's/^ℹ fail ([0-9]+)$/\1/p' "$out" | tail -1)
 if ((status == 0)) && [[ -n $passed ]]; then
@@ -319,7 +302,7 @@ fi
 if app_changed; then
   out=$(kept app)
   status=0
-  in_step app_tests >"$out" 2>&1 || status=$?
+  step app_tests >"$out" 2>&1 || status=$?
   tested app "$out" "$status"
 fi
 
@@ -343,9 +326,9 @@ if [[ $lane != none ]]; then
   out=$(kept "$ci_lane")
   status=0
   if [[ $lane == all ]]; then
-    in_step e2e/run.sh "$ci_lane" >"$out" 2>&1 || status=$?
+    step e2e/run.sh "$ci_lane" >"$out" 2>&1 || status=$?
   else
-    in_step e2e/run.sh "$ci_lane" "$lane" >"$out" 2>&1 || status=$?
+    step e2e/run.sh "$ci_lane" "$lane" >"$out" 2>&1 || status=$?
   fi
   lanes=$(lane_lines "$out")
   if [[ -z $lanes ]]; then

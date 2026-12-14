@@ -19,6 +19,7 @@ mod register;
 mod reset;
 mod robots;
 mod roles;
+mod scan_posts;
 mod security_headers;
 mod security_txt;
 mod sign_in_code;

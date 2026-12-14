@@ -19,12 +19,13 @@
 # their reports in target/security/ (zap.html, zap.json, nuclei.jsonl),
 # read by a person. The run fails where a scanner wrote no report, where
 # ZAP failed or met a rule its plan FAILs or a High, where the admin's
-# session did not last the scan, where Nuclei skipped the site or lost it
-# on more than a few requests, where a signed-out form got no post from
-# the scan, and where the site answered any request with a 5xx (its
+# session did not last the scan, where Nuclei failed, skipped the site or
+# lost it on more than a few requests, where a signed-out form got no post
+# from the scan, and where the site answered any request with a 5xx (its
 # server.log, a line a request). Then our own forged posts, each with the
-# answer it must get within 10 s, failing the run on any other.
-# E2E_BUILT=1 skips the build, a lane's way.
+# answer it must get within 10 s, failing the run on any other. Its
+# verdict is a `scan` line in the results log (ci/lib.sh), red with its
+# exit where it stopped midway. E2E_BUILT=1 skips the build, a lane's way.
 
 if ((BASH_VERSINFO[0] < 4)); then
   echo "security/scan.sh needs bash 4 or newer (Homebrew's), not $BASH_VERSION: run it from a login shell (zsh -l)" >&2
@@ -34,15 +35,21 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# Started by another path (`./scan.sh` from security/), started again by
+# this one, so its command line names security/scan.sh and the lanes see
+# it (`lanes_running`, e2e/lib/site.sh; as an islands app on this stack).
+[[ $0 == *security/scan.sh ]] || exec "$BASH" "$root/security/scan.sh" "$@"
 # shellcheck source=e2e/lib/site.sh
 source "$root/e2e/lib/site.sh"
+# shellcheck source=ci/lib.sh
+source "$root/ci/lib.sh"
 
 # The scanners at the versions docs/prerequisites.md pins, each by its
 # digest too, since a tag is rebuilt in place (ZAP's monthly), and the
 # templates at their tag.
-zap_image=ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+zap_image=ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
 nuclei_image=projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb
-templates=${E2E_NUCLEI_TEMPLATES:-$HOME/nuclei-templates-v10.5.2}
+templates=${E2E_NUCLEI_TEMPLATES:-$HOME/nuclei-templates-v10.5.3}
 
 site=5181 smtp=1121 web=8121
 lane="$root/target/security"
@@ -78,7 +85,21 @@ fi
 # named too, so a scan stopped midway ends both.
 zap_box="starter-scan-zap-$$"
 nuclei_box="starter-scan-nuclei-$$"
-trap 'docker rm -f "$zap_box" "$nuclei_box" >/dev/null 2>&1 || true; stop_site' EXIT
+# The scan's line in the results log on every way out once its site is
+# started: its verdict at the end, else red with the exit it stopped on
+# (as an islands app on this stack writes its own, 2026-12-11).
+hash=$(git rev-parse --short=8 HEAD)
+branch=$(branch_of)
+where=$(mac_of)
+verdict_said=
+# shellcheck disable=SC2329 # run by the EXIT trap below
+scan_ended() {
+  local status=$?
+  docker rm -f "$zap_box" "$nuclei_box" >/dev/null 2>&1 || true
+  stop_site
+  [[ -n $verdict_said ]] || line scan red "did not finish, exit $status (target/security/)"
+}
+trap scan_ended EXIT
 start_site
 wait_up
 
@@ -157,10 +178,13 @@ docker run --name "$zap_box" -v "$lane:/zap/wrk:rw" --add-host visitor.internal:
   zap.sh -cmd -silent -autorun /zap/wrk/zap.yaml >"$lane/zap.txt" 2>&1 || zap_exit=$?
 docker cp "$zap_box:/home/zap/.ZAP/zap.log" "$lane/zap.log" >/dev/null 2>&1 || echo "ZAP's log not kept" >&2
 docker rm -f "$zap_box" >/dev/null 2>&1 || true
+# Its own exit kept: 0 whatever it found, anything else a fatal error, a
+# panic or a kill, its scan cut short (v3.11.1's cmd/nuclei/main.go).
+nuclei_exit=0
 docker run --rm --name "$nuclei_box" -v "$templates:/templates:ro" -v "$root/security:/security:ro" -v "$lane:/out" "$nuclei_image" \
   -u "$target" -t /templates -config /security/nuclei.yaml -j -or -o /out/nuclei.jsonl -nc \
   -elog /out/nuclei-errors.jsonl \
-  >"$lane/nuclei.txt" 2>&1 || true
+  >"$lane/nuclei.txt" 2>&1 || nuclei_exit=$?
 
 failed=0
 echo
@@ -193,16 +217,19 @@ else
   echo "ZAP wrote no report: target/security/zap.txt" >&2
   failed=1
 fi
-# The plan's own exit: 0 done, 2 a job's warning (said, read in zap.txt),
-# 1 an error, the plan cut short.
-case $zap_exit in
-  0) ;;
-  2) echo "ZAP's plan ended with a warning: target/security/zap.txt" >&2 ;;
-  *)
-    echo "ZAP failed (exit $zap_exit): target/security/zap.txt, zap.log" >&2
-    failed=1
-    ;;
-esac
+# The plan's own exit `$1`: 0 done, 2 a job's warning (said, read in
+# zap.txt), 1 an error, the plan cut short; returns 1 where it fails the run.
+zap_exit_judged() {
+  case $1 in
+    0) ;;
+    2) echo "ZAP's plan ended with a warning: target/security/zap.txt" >&2 ;;
+    *)
+      echo "ZAP failed (exit $1): target/security/zap.txt, zap.log" >&2
+      return 1
+      ;;
+  esac
+}
+zap_exit_judged "$zap_exit" || failed=1
 if ! signed_in; then
   echo "the admin's session ended during ZAP's scan, its pages scanned signed out from then on: a path security/zap.yaml should exclude (target/security/server.log)" >&2
   failed=1
@@ -225,6 +252,10 @@ for found in ours:
 ' "$lane/nuclei.jsonl" "$site"
 else
   echo "Nuclei wrote no report: target/security/nuclei.txt" >&2
+  failed=1
+fi
+if ((nuclei_exit != 0)); then
+  echo "Nuclei failed (exit $nuclei_exit), its findings until then alone: target/security/nuclei.txt" >&2
   failed=1
 fi
 # A site Nuclei stopped asking after its timeouts was not scanned, whatever
@@ -319,11 +350,13 @@ fi
 # another site refused (403, logged), one from our own page let through
 # (src/middleware/cross_site.rs, tower-http's CsrfLayer). To the forgotten
 # password's form, which needs no sign-in; an empty body, so a post let
-# through mails nobody.
-refusals=0
+# through mails nobody. A post let through gets the form's own answer to
+# an empty body, the same page as any post's (pinned by the request test
+# an_empty_post_from_our_own_page_gets_its_forms_own_answer).
+refusals=0 as_expected=0
 logged_before=$(grep -cF "cross-site post refused" "$lane/server.log" || true)
 post() {
-  local want=$1 what=$2 got
+  local want=$1 what=$2 answer=200 got
   shift 2
   got=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' -X POST -d '' "$@" "$own/forgot" || true)
   if [[ $got == 000 ]]; then
@@ -334,10 +367,11 @@ post() {
   if [[ $want == refused ]]; then
     refusals=$((refusals + 1))
   fi
-  # Let through means the form's own answer: never the refusal, no answer
-  # at all, or the server's error (5xx), which the log's count above, read
-  # before these posts, would not see.
-  if [[ $want == refused && $got == 403 ]] || [[ $want == passed && $got != 403 && $got != 000 && $got != 5* ]]; then
+  # Let through means the form's own answer and nothing else: never the
+  # refusal, a server's error (5xx), which the log's count above, read
+  # before these posts, would not see, or any other status.
+  if [[ $want == refused && $got == 403 ]] || [[ $want == passed && $got == "$answer" ]]; then
+    as_expected=$((as_expected + 1))
     echo "   $want: $what ($got)"
   else
     echo "   not $want: $what ($got)" >&2
@@ -361,4 +395,8 @@ if ((logged != refusals)); then
   echo "the site's log has $logged refusals of $refusals (target/security/server.log)" >&2
   failed=1
 fi
+verdict=green
+((failed == 0)) || verdict=red
+verdict_said=1
+line scan "$verdict" "ZAP failing alerts ${alarms:-no report}, Nuclei lost the site on ${lost:-?} requests, a 5xx or a form with no post $broke, forged posts $as_expected/5 as expected (target/security/)"
 exit "$failed"

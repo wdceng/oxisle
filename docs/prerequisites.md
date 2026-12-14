@@ -308,22 +308,23 @@ security -v unlock-keychain ~/Library/Keychains/login.keychain-db
 ```
 
 The two images by their digests, which `scan.sh` pins too (a tag is
-rebuilt in place, ZAP's monthly), then their ids, `9624669db72f` and
+rebuilt in place, ZAP's monthly), then their ids, `d0fa70b1d435` and
 `582d5546902e`:
 
 ```bash
-docker pull ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af && docker pull projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb && docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -E 'zaproxy|nuclei'
+docker pull ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c && docker pull projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb && docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -E 'zaproxy|nuclei'
 ```
 
 Nuclei's templates at their tag, read by the scan alone
-(`E2E_NUCLEI_TEMPLATES` for another folder); prints `v10.5.2`:
+(`E2E_NUCLEI_TEMPLATES` for another folder); prints `v10.5.3`:
 
 ```bash
-git clone --depth 1 --branch v10.5.2 https://github.com/projectdiscovery/nuclei-templates.git ~/nuclei-templates-v10.5.2 && git -C ~/nuclei-templates-v10.5.2 describe --tags
+git clone --depth 1 --branch v10.5.3 https://github.com/projectdiscovery/nuclei-templates.git ~/nuclei-templates-v10.5.3 && git -C ~/nuclei-templates-v10.5.3 describe --tags
 ```
 
 - A new version is a new tag and digest in `security/scan.sh`
-  (`zap_image`, `nuclei_image`, `templates`) and here.
+  (`zap_image`, `nuclei_image`, `templates`) and here, together;
+  `tests/scripts.rs` holds the two alike.
 
 ## 7. The App
 

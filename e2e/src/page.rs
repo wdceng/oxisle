@@ -22,6 +22,13 @@ use crate::{
     session::skipped,
 };
 
+/// A script's function, `toMiddle(element)`, scrolling the element to the
+/// window's middle at once, the one centring the tests share. Written
+/// before the script's own code, which calls it.
+pub const TO_MIDDLE: &str = "const toMiddle = e => {
+       e.scrollIntoView({ block: 'center', behavior: 'instant' });
+     };";
+
 /// How long a finger rests on the screen in a tap.
 const TAP_HELD: Duration = Duration::from_millis(50);
 
@@ -564,6 +571,20 @@ impl Page {
     /// Whether the document marked by [`Page::mark`] is still the one shown.
     pub async fn in_place(&self) -> WebDriverResult<bool> {
         Ok(self.eval("return window.__e2eMark === true").await? == Value::Bool(true))
+    }
+
+    /// The page reloaded, as the browser's button does (the page's own
+    /// call: a driver's refresh can answer before the load begins, and a
+    /// check after it read the old page), and the new document ready.
+    pub async fn reload(&self) -> WebDriverResult<()> {
+        self.mark().await?;
+        self.eval("location.reload(); return true").await?;
+        self.until(
+            "the page loaded anew",
+            "return window.__e2eMark !== true && document.readyState === 'complete'",
+        )
+        .await?;
+        self.ready().await
     }
 
     /// The page at a phone's width for a test of the phone's layout: a
