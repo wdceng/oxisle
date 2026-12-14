@@ -75,8 +75,10 @@
         }
       }
       /* The site's filled button, as ResetForm's (src/views/reset.rs): 44px
-         tall, 6px corners, 16px at the sides. */
+         tall, 6px corners, 16px at the sides; no press, as the site has
+         none, so no tap highlight either. */
       button {
+        -webkit-tap-highlight-color: transparent;
         min-height: 44px;
         margin-top: 24px;
         padding: 8px 16px;

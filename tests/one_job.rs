@@ -667,6 +667,40 @@ fn the_start_pages_colours_are_the_sites() {
     }
 }
 
+/// The start page's Try again moves as the site's buttons do: the site
+/// has no press, so the start page draws none either, no `:active`, no
+/// scale, no tap highlight, its label not selectable (`/alignment` apps 5,
+/// 2026-12-14). A press given to the site fails here, to be given to the
+/// start page too.
+#[test]
+fn the_start_pages_button_moves_as_the_sites() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let page = fs::read_to_string(root.join("src-tauri/offline/index.html"))
+        .unwrap_or_else(|e| panic!("the start page: {e}"));
+    let pressed = outside_home_by(&[], |line| line.contains("active:"));
+    assert!(
+        pressed.is_empty(),
+        "the site has a press now: give the start page the same, and change this test:\n{}",
+        pressed.join("\n")
+    );
+    for drawn in [":active", "scale(", "scale:"] {
+        assert!(
+            !page.contains(drawn),
+            "src-tauri/offline/index.html: `{drawn}`, a press the site has not"
+        );
+    }
+    for wanted in [
+        "-webkit-tap-highlight-color: transparent;",
+        "-webkit-user-select: none;",
+        "user-select: none;",
+    ] {
+        assert!(
+            page.contains(wanted),
+            "src-tauri/offline/index.html: `{wanted}` missing"
+        );
+    }
+}
+
 /// The names in `list`'s brackets (`[hx-get], [hx-post]`), sorted.
 fn bracketed(list: &str) -> Vec<String> {
     let mut names: Vec<String> = list
