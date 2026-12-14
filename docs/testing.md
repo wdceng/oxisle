@@ -552,7 +552,7 @@ node security/advisories.mjs
 - `cargo audit` fetches RustSec's database at each run, so a new advisory
   shows on a commit that changed nothing.
 
-### Security scan
+### The scan
 
 ZAP's plan, signed in as an admin and attacking, and Nuclei in Docker
 against a throwaway site, then our own forged cross-site posts, each
@@ -1238,6 +1238,9 @@ bash -c 'root=. && source ci/lib.sh && echo "$(stamp) <hash8> <branch> hand <che
 
 ### Full build served locally
 
+Build and start, the watch loop stopped (`pgrep -fl cargo-leptos` prints
+nothing): a build under a running loop rewrites its `target/site`:
+
 ```bash
 cargo leptos build --split && ./target/debug/app start
 ```
@@ -1431,7 +1434,7 @@ or password is a `WARN` with the reason, and the site still answers.
 
 ```bash
 LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/site-release/try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
 ```
 
 Its own folder, port and database, the release try's, so the watch loop
@@ -1454,7 +1457,7 @@ the watch loop's plain names. Then check the three refusals:
 
 1. Edit a hash in `target/release/hash.txt` and start the release binary
    again. It must refuse with "the hash file is stale".
-2. Run `DATABASE_URL='sqlite://target/site-release/try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 cargo loco start`. The debug
+2. Run `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 cargo loco start`. The debug
    binary has no hash file next to it but `target/site-release` is hashed,
    so it must refuse with "a hashed build must be deployed together with
    its hash file".

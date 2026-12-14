@@ -11,7 +11,7 @@ The rows are grouped by test level, each group a run of its own: unit and integr
 
 ## The project's list first
 
-Read `.claude/coverage.md` in the project's root: its workspaces, its lane script and bars, its scans, its floors, where each lane logs, its results log, its islands, views, stylesheet, hand-written JS, scripts and native files, its hand checks, and the parts it has none of (no apps, no lanes), each said so. Below, "(the list)" means a name or a path found there. No list: say so, run anyway, and propose one at the end (a new project copies the starter's).
+Read `.claude/coverage.md` in the project's root (every project keeps one, the maintainer's call 2026-12-10): its workspaces, its lane script and bars, its scans, its floors, where each lane logs, its results log, its islands, views, stylesheet, hand-written JS, scripts and native files, its hand checks, and the parts it has none of (no apps, no lanes), each said so. The map (row 0) starts from it and checks it against the tree; a part the tree has and the list lacks is a finding. Below, "(the list)" means a name or a path found there. No list: say so, run anyway, and propose one at the end (a new project copies the starter's).
 
 ## Rules
 

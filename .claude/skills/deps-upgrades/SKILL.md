@@ -47,11 +47,13 @@ A kind with nothing in it (a `Podfile` with no pod) is one line, "none".
 
 ### Rust crates
 
+Every direct crate of every member, from the lock, then each one's newest stable from crates.io (2026-12-14: `cargo outdated --workspace` left out loco-rs 1.4.0, which `-p loco-rs` showed; never that command alone):
+
 ```bash
-cargo outdated --workspace --root-deps-only --format json --manifest-path <workspace>/Cargo.toml
+cargo metadata --format-version 1 --manifest-path <workspace>/Cargo.toml | jq -r '. as $m | $m.workspace_members as $wm | $m.resolve.nodes[] | select(.id as $i | $wm | index($i)) | .deps[] | select(.pkg|startswith("registry+")) | .pkg | capture("#(?<n>[^@]+)@(?<v>.+)$") | "\(.n) \(.v)"' | sort -u
 ```
 
-`cargo outdated` resolves in a copy of its own and leaves the lock alone. `Compat` is the newest release the written requirement allows (a mid or minor), `Latest` the newest of all. Where cargo itself holds the two weeks (`[registry] global-min-publish-age` in `.cargo/config.toml`), `Compat` hides what is younger: read the dates from crates.io. Each candidate from crates.io (`https://crates.io/api/v1/crates/<name>/versions`, a `User-Agent` of the skill's name): its date, whether it is yanked, its `rust_version` against `rustc -V`. What holds one back: `cargo tree -i <crate>@<version> --manifest-path <workspace>/Cargo.toml`. A crate in a lock twice is `/deps-align`'s. Advisories: `cargo audit --file <workspace>/Cargo.lock`.
+Each crate's `max_stable_version` from `https://crates.io/api/v1/crates/<name>`, against the lock's version; one that differs is a candidate. A patched crate (`path+`, `vendor/`) is the vendored kind's. Each candidate from crates.io (`https://crates.io/api/v1/crates/<name>/versions`, a `User-Agent` of the skill's name): its date, whether it is yanked, its `rust_version` against `rustc -V`. What holds one back: `cargo tree -i <crate>@<version> --manifest-path <workspace>/Cargo.toml`. A crate in a lock twice is `/deps-align`'s. Advisories: `cargo audit --file <workspace>/Cargo.lock`.
 
 ### Vendored JS
 
@@ -135,7 +137,15 @@ Those that move together are judged together:
 
 Two tables, nothing else (the maintainer's call, 2026-12-01). One dependency a row, never grouped: a family's crates each a row of their own, "moves with X" in Why; a dependency in several locks one row, its locks named in Edit. A manifest no kind took (the map) is one line above the tables, only when there is one.
 
-**1. Take now:** every 🔒 first, whatever its age (an advisory's fix, a yanked release in a lock), then every ✅ safe, two weeks old or more.
+**1. Coming:** every ⏳, under two weeks old, and every ⚠️ major, 📌 held, ❌ not now and 🚧 blocked, each with when it can come.
+
+| No | Dependency | Kind | Now → To | Released | Qualifies on | Waits for |
+|---|---|---|---|---|---|---|
+
+- **Qualifies on:** the day it turns two weeks old; a major or a held one the day its blocker could clear, or "none known".
+- **Waits for:** ⏳ its two weeks; ⚠️ a plan of its own (the `*-deps-check` skill before a framework's); 📌 what holds it (Sea-ORM's sqlx, a framework's release, a BoM); ❌ the fix its notes or minimums need; 🚧 "blocked by" what failed the fit check (the plugin, the Java target, the build's first error).
+
+**2. Take now,** last, right above the go (the maintainer's call, 2026-12-14): every 🔒 first, whatever its age (an advisory's fix, a yanked release in a lock), then every ✅ safe, two weeks old or more.
 
 | No | Dependency | Kind | Now → To | Released | Why | Edit |
 |---|---|---|---|---|---|---|
@@ -148,13 +158,5 @@ Two tables, nothing else (the maintainer's call, 2026-12-01). One dependency a r
   - Swift: each `Package.swift`'s requirement and its `Package.resolved`;
   - Gradle: the line's version, the wrapper's `distributionUrl`.
 - Under the table, one line: the checks the project's CLAUDE.md names for what changed, the minors and mids of one kind in one commit.
-
-**2. Coming:** every ⏳, under two weeks old, and every ⚠️ major, 📌 held, ❌ not now and 🚧 blocked, each with when it can come.
-
-| No | Dependency | Kind | Now → To | Released | Qualifies on | Waits for |
-|---|---|---|---|---|---|---|
-
-- **Qualifies on:** the day it turns two weeks old; a major or a held one the day its blocker could clear, or "none known".
-- **Waits for:** ⏳ its two weeks; ⚠️ a plan of its own (the `*-deps-check` skill before a framework's); 📌 what holds it (Sea-ORM's sqlx, a framework's release, a BoM); ❌ the fix its notes or minimums need; 🚧 "blocked by" what failed the fit check (the plugin, the Java target, the build's first error).
 
 Nothing newer anywhere: one line, "all in line".

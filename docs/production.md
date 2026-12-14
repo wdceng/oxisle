@@ -68,7 +68,7 @@ and starts on a database of its own, never the watch loop's
 
 ```bash
 LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/site-release/try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
 ```
 
 ### Build and deploy
@@ -835,7 +835,7 @@ Then the check above, and each site through Caddy ("Caddy's hardening").
   meets them.
 - **Only if something breaks, never after a good check:** `nft delete table inet app_loopback && systemctl disable --now app-loopback && rm -f /etc/systemd/system/nftables.service.d/app-loopback.conf && systemctl daemon-reload`.
 
-## Firewall (once per server)
+### Firewall
 
 Only Cloudflare may reach ports 80 and 443, and only your own address port
 22. Otherwise a request straight to the server's IP can fake
@@ -860,7 +860,7 @@ ssh <server> 'journalctl -u ssh --since -1day --no-pager | grep -ciE "invalid us
   `/etc/caddy/cloudflare-peer.caddy` first ("Cloudflare's addresses"),
   then run the loop again.
 
-## Log retention (once per server)
+### Log retention
 
 The app's logs go to the journal. They name accounts by `pid`, never by
 email, but a request log still holds IP addresses: keep 30 days and at
@@ -883,7 +883,7 @@ ssh <server> "journalctl -u app-prod -o short-iso | head -1 && journalctl --disk
   asks for "no longer than needed": write down why yours is the length it
   is.
 
-## Backups (once per server)
+### Backups
 
 Every night at 02:30 UTC, before the restart, a timer backs up every app
 database on the box, each environment's, with its uploads' folder:
@@ -1004,7 +1004,7 @@ a quarter.
   `backup.sqlite` as `app_production.sqlite` in place of `db.prev/`'s, and
   the `uploads/` folder beside it.
 
-## The box (once per server)
+### The box
 
 SSH, the kernel and the services, for every project on the box. As an
 islands app on this stack set its box, 2026-11-01.
@@ -1059,7 +1059,7 @@ ssh <server> "systemctl is-enabled unattended-upgrades && tail -3 /var/log/unatt
 - **A reboot takes every site on the box down for a minute:** pick a quiet
   hour, then each site's code through Caddy ("Caddy's hardening").
 
-## The origin key (once per server)
+### The origin key
 
 Cloudflare adds a secret header, `X-Origin-Key`, to every request. Caddy's
 `origin_check` snippet drops requests without it. This stops another

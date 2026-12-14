@@ -16,9 +16,9 @@ Install commands are each tool's own. Your package manager works too.
 | # | Tool | Purpose | Install |
 |-----|------|---------|---------|
 | 1.1 | **C toolchain** | Linker and system libraries for the native build | Xcode Command Line Tools on macOS (`xcode-select --install`), `build-essential` on Debian/Ubuntu, Visual Studio Build Tools on Windows |
-| 1.2 | **Rust**, stable 1.100+ | Compiles both halves. Cargo 1.100 holds the two weeks (`.cargo/config.toml`); Loco 1.3 and Sea-ORM 2.0.4 need 1.94+. `rustup update` keeps stable current | https://rustup.rs |
+| 1.2 | **Rust**, stable 1.100+ | Compiles both halves. Cargo 1.100 holds the two weeks (`.cargo/config.toml`); Loco 1.4 and Sea-ORM 2.0.4 need 1.94+. `rustup update` keeps stable current | https://rustup.rs |
 | 1.3 | **wasm32 target** | Compiles the islands bundle | `rustup target add wasm32-unknown-unknown` |
-| 1.4 | **cargo-leptos** 0.3.12 or newer | Builds both halves, runs Tailwind and the live-reload dev loop. 0.3.12 has the two split fixes lazy islands need, taken with `--locked` (`development.md`, "Lazy islands") | `cargo install --locked cargo-leptos --version 0.3.13` |
+| 1.4 | **cargo-leptos** 0.3.13 | Builds both halves, runs Tailwind and the live-reload dev loop. Pinned, on both Macs, the same in every project (2026-12-14); 0.3.12 the first with the two split fixes lazy islands need, taken with `--locked` (`development.md`, "Lazy islands") | `cargo install --locked cargo-leptos --version 0.3.13` |
 
 `clippy` and `rustfmt` come with Rust.
 
@@ -495,7 +495,7 @@ export LANG=en_US.UTF-8                                            # CocoaPods' 
 
 ## Verify
 
-You're set if this prints the target, cargo-leptos 0.3.12 or newer,
+You're set if this prints the target, cargo-leptos 0.3.13,
 sqlx-cli's and Node's versions, and last "All matched files use Prettier
 code style!" from the lint `ci/check.sh` runs:
 
@@ -540,11 +540,15 @@ When (`docs/decisions.md`, Working):
   ```
 
   An npm package's fix under two weeks old, within its dependants'
-  ranges, the same way:
+  ranges, the same way, `--before` the day after the fix's release so it
+  takes the fix and nothing newer:
 
   ```bash
-  npm update <package> --min-release-age=0
+  npm update <package> --min-release-age=0 --before=<day after the fix>
   ```
+
+- **`--min-release-age=0` alone takes the newest release** (2026-12-14:
+  minimatch 11.0.13, two days old, in place of the fix 11.0.10).
 
 - **A full `cargo update` fails while a `Cargo.toml` requirement is under
   two weeks old** (a security fix taken early): it waits for that date, or
@@ -560,7 +564,7 @@ When (`docs/decisions.md`, Working):
   the zip's `distributionSha256Sum` from
   `https://services.gradle.org/distributions/<zip>.sha256`
   (`gradles_download_is_checked`, src-tauri).
-- **Never while the browser lanes run.**
+- **Never in a testing period, never while the browser lanes run.**
 - **Keep the way back**: the previous emulator build's address before
   `sdkmanager` replaces it (37.2.12's: Browsers, the devices).
 - **A workaround goes when its fix is released** and two weeks old, not

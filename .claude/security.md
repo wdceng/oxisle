@@ -24,4 +24,5 @@ Also `ss -ltnp` and `systemctl cat app-prod`. Never print a secrets file, `/etc/
 
 ## Earlier audits
 
-- 2026-10-18 and 2026-10-31: their findings and status in `docs/security.md` ("The review of …"), the decisions they took in `docs/decisions.md`. The 2026-10-31 one is the worked example.
+- 2026-10-31, the whole app, before this repository's history (no hash), inline, as an attacker would (every route, the token flows, the logs, the configs, the app, the dependencies): 13 findings, 10 fixed, 2 accepted, 1 checked (`docs/security.md`, "The review of 2026-10-31"; its decisions in `docs/decisions.md`). The worked example.
+- 2026-10-18, the sign-in, the logs and the public routes, before this repository's history (no hash), inline: 13 findings, 8 fixed, 1 partly, 3 accepted, 1 not a finding (`docs/security.md`, "The review of 2026-10-18").

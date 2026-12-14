@@ -348,7 +348,7 @@ LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build -
 Run it locally:
 
 ```bash
-DATABASE_URL='sqlite://target/site-release/try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
 ```
 
 Always keep `LEPTOS_HASH_FILES=true`. It puts a hash in the file names
@@ -416,7 +416,7 @@ rustc passes `-O1`, Zig's linker ignores it.
 own, fetched only by a page that renders it. `IslandsCheck` on the home page
 is one (`src/islands.rs`).
 
-Which cargo-leptos this machine has (0.3.12 or newer):
+Which cargo-leptos this machine has (0.3.13, the pin):
 
 ```bash
 cargo leptos --version
@@ -432,8 +432,9 @@ cargo leptos --version
 - **`hash.txt` gains `split:` and `manifest:` lines.** It travels with the
   binary as before.
 
-**Why 0.3.12 or newer.** cargo-leptos 0.3.11 had two bugs with `--split`
-and hashed names, both fixed in 0.3.12 (`--locked` takes its lock): the
+**Why 0.3.13.** The pin, the same in every project; 0.3.12 was the first
+release past cargo-leptos 0.3.11's two bugs with `--split` and hashed
+names (`--locked` takes its lock): the
 main `.js`/`.wasm` kept their old names after the loader's name was
 written into them ([#690](https://github.com/leptos-rs/cargo-leptos/issues/690)),
 and the loader's imports came out in random order, new names on every
