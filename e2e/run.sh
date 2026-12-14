@@ -319,7 +319,7 @@ summary() {
 
 # Why a lane stopped before its tests, in its own words: the first line of
 # its run.txt that says so, never the last.
-stopped_because='^(port .* is taken|the site or the driver did not start|Safari is open|Safari Technology Preview is open|no |the .* did not boot|did not boot |chromedriver |the emulator crashed|emulator [0-9.]+ crashes|the low bar.s (Chrome|[a-z]+-low) is|the (iOS )?app.s build failed|the (iOS )?app would not install)'
+stopped_because='^(port .* is taken|the site or the driver did not start|Safari is open|Safari Technology Preview is open|no |the .* did not boot|did not boot |chromedriver |the emulator crashed|emulator [^ ]+ crashes|the low bar.s [^ ]+ is |the (iOS )?app.s build failed|the (iOS )?app would not install|a lane or the scan is running in this repo)'
 
 # Each lane's boot said as soon as it is known, while the others still
 # start (the lane's boot.txt, written by the lane below): "booted ipad-air
@@ -431,10 +431,21 @@ if [[ $browser == apps && -n ${E2E_IOS_CHECKOUT:-} ]]; then
   until [[ $e2e/$android/nextest.txt -nt $since ]] || ! kill -0 "$android_pid" 2>/dev/null; do sleep 5; done
   rm -f "$since"
   for each in "${apps[@]:1}"; do
+    # Its last results gone here first, then the other checkout's copied
+    # in once it ends, where full.sh reads every lane's (a sister
+    # project's review of 2026-12-10: a green iPhone's lane logged "did
+    # not boot").
+    mkdir -p "$e2e/$each"
+    rm -f "$e2e/$each/boot.txt" "$e2e/$each/nextest.txt"
     # `exec`, so the pid stopped is the lane's own, not a subshell's.
     (cd "$beside" && exec "$beside/e2e/run.sh" "$each" "$@") &
     ios_pid=$!
     wait "$ios_pid" || failed=1
+    for kept in boot.txt nextest.txt; do
+      if [[ -f $beside/target/e2e/$each/$kept ]]; then
+        cp "$beside/target/e2e/$each/$kept" "$e2e/$each/$kept"
+      fi
+    done
   done
   ios_pid=
   wait "$android_pid" || failed=1

@@ -1611,6 +1611,264 @@ fn a_full_runs_half_logs_each_lane_and_round() {
     );
 }
 
+/// The full run shows its bar's output as it comes, and a TERM to it stops
+/// the bar, never left running alone, exit 130: a stand-in run.sh in a
+/// checkout of its own, the dev half (a sister project's, `/alignment`
+/// e2e web 48, 2026-12-14).
+#[test]
+fn a_full_run_shows_its_bar_live_and_stops_it_on_term() {
+    let scratch = Scratch::new("full-stop");
+    let checkout = scratch.path().join("checkout");
+    scratch.write("checkout/e2e/full.sh", &read("e2e/full.sh"));
+    scratch.write("checkout/ci/lib.sh", &read("ci/lib.sh"));
+    scratch.executable(
+        "checkout/e2e/run.sh",
+        "#!/bin/bash\nsleep 30 &\nchild=$!\ntrap 'kill $child; echo stopped >\"$HOME/bar.stopped\"; exit 143' TERM\necho \"the bar's first line\"\ntouch \"$HOME/bar.started\"\nwait\n",
+    );
+    committed(&checkout);
+    let path = stand_ins(
+        &scratch,
+        &[("sysctl", "echo 'Apple M1 Max'"), ("osascript", "exit 0")],
+    );
+    let script = format!(
+        r#"{bash} '{full}' dev >full.txt 2>&1 &
+run=$!
+waited=0
+until [[ -f bar.started ]]; do
+  ((waited++ < 100)) || {{ echo "the bar never started"; kill "$run"; exit 1; }}
+  sleep 0.1
+done
+sleep 0.5
+kill -TERM "$run"
+wait "$run" || echo "ended $?""#,
+        bash = bash(),
+        full = checkout.join("e2e/full.sh").display()
+    );
+    let output = Command::new(bash())
+        .args(["-c", &script])
+        .current_dir(scratch.path())
+        .env("PATH", &path)
+        .env("HOME", scratch.path())
+        .env("E2E_RESULTS_LOG", "results.log")
+        .env("CI_BRANCH", "e9t1-words")
+        .env("CARGO_TARGET_DIR", CALLERS_TARGET)
+        .env_remove("E2E_HALF")
+        .stdin(Stdio::null())
+        .output()
+        .expect("bash runs");
+    assert!(
+        stdout(&output).contains("ended 130"),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        scratch.path().join("bar.stopped").exists(),
+        "the bar ran on after the full run was stopped"
+    );
+    assert!(
+        read(scratch.path().join("full.txt").to_str().expect("UTF-8"))
+            .contains("the bar's first line"),
+        "the bar's output was not shown as it came"
+    );
+}
+
+/// The full run quits Safari and its Technology Preview only where one
+/// runs (AppleScript may start an app to quit it), and only where no other
+/// run of the browser tests drives them, read by the lanes' own pattern: a
+/// bash running e2e/run.sh, never a shell naming it (`/alignment` e2e web
+/// 50, 2026-12-14).
+#[test]
+fn a_full_run_quits_safari_only_where_it_runs_and_no_lane_drives_it() {
+    let full = read("e2e/full.sh");
+    assert!(
+        full.contains("! pgrep -f '^([^ ]*/)?bash ([^ ]*/)?e2e/run\\.sh ' >/dev/null; then"),
+        "full.sh reads another run by a looser pattern than a lane's"
+    );
+    let quit = full
+        .split_once("for app in Safari \"Safari Technology Preview\"; do")
+        .and_then(|(_, rest)| rest.split_once("\n  done\n"))
+        .map(|(body, _)| body)
+        .expect("full.sh quits Safari");
+    let asked = quit.find("if pgrep -xq \"$app\"; then");
+    let quits = quit.find("osascript -e \"quit app \\\"$app\\\"\"");
+    assert!(
+        matches!((asked, quits), (Some(asked), Some(quits)) if asked < quits),
+        "Safari asked to quit where it does not run: {quit}"
+    );
+}
+
+/// A missing chromedriver is fetched for its Chrome's major version: the
+/// version Chrome for Testing names for that milestone, its zip unzipped
+/// into the folder given. `curl` a stand-in serving both (a sister
+/// project's, `/alignment` e2e web 49, 2026-12-14).
+#[test]
+fn a_missing_chromedriver_is_fetched_for_its_chromes_version() {
+    let scratch = Scratch::new("fetch-driver");
+    let zip = scratch.path().join("served.zip");
+    let zip_at = zip.to_str().expect("UTF-8");
+    let made = python(
+        "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w') as z: z.writestr('chromedriver-mac-arm64/chromedriver', 'driver')",
+        &[zip_at],
+    );
+    assert!(made.status.success(), "{}", stderr(&made));
+    let asked = scratch.path().join("asked.txt");
+    let path = stand_ins(
+        &scratch,
+        &[(
+            "curl",
+            &format!(
+                r#"url= out=
+while [ $# -gt 0 ]; do
+  case $1 in -o) out=$2; shift ;; -*) ;; *) url=$1 ;; esac
+  shift
+done
+echo "$url" >>'{asked}'
+case $url in
+  *latest-versions-per-milestone.json) echo '{{"milestones":{{"124":{{"version":"124.0.6367.207"}}}}}}' ;;
+  *chromedriver-mac-arm64.zip) cp '{zip_at}' "$out" ;;
+  *) exit 22 ;;
+esac"#,
+                asked = asked.display(),
+            ),
+        )],
+    );
+    let into = scratch.path().join("chromedriver-android/124");
+    let fetched = run(
+        &format!(
+            "{}{}fetch_chromedriver 124 \"$1\"",
+            function("e2e/run.sh", "fetch_driver"),
+            function("e2e/run.sh", "fetch_chromedriver"),
+        ),
+        &[into.to_str().expect("UTF-8")],
+        &[("PATH", &path)],
+    );
+    assert!(fetched.status.success(), "{}", stderr(&fetched));
+    assert_eq!(
+        fs::read_to_string(into.join("chromedriver-mac-arm64/chromedriver")).unwrap_or_default(),
+        "driver"
+    );
+    let urls = fs::read_to_string(&asked).unwrap_or_default();
+    assert!(
+        urls.contains(
+            "chrome-for-testing-public/124.0.6367.207/mac-arm64/chromedriver-mac-arm64.zip"
+        ),
+        "{urls}"
+    );
+}
+
+/// An echo's words with each expansion (`$name`, `${…}`, `$(…)`) as `x`,
+/// `$safari_app` as `app`.
+fn rendered(words: &str, app: &str) -> String {
+    let words = words.replace("$safari_app", app);
+    let mut out = String::new();
+    let mut chars = words.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '$' {
+            out.push(c);
+            continue;
+        }
+        out.push('x');
+        match chars.peek() {
+            Some(&open @ ('{' | '(')) => {
+                let close = if open == '{' { '}' } else { ')' };
+                let mut depth = 0;
+                for inner in chars.by_ref() {
+                    if inner == open {
+                        depth += 1;
+                    } else if inner == close {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                }
+            }
+            _ => {
+                while chars
+                    .next_if(|c| c.is_alphanumeric() || *c == '_')
+                    .is_some()
+                {}
+            }
+        }
+    }
+    out
+}
+
+/// Every refusal a lane makes before its tests, an `echo "…" >&2` and then
+/// `exit 1` in run.sh or the site's file, is one the bar's boot line gives
+/// its reason for (`stopped_because`), never "see boot-run.txt" (a sister
+/// project's, `/alignment` e2e web 47, 2026-12-14).
+#[test]
+fn the_bar_names_the_reason_for_every_refusal_of_a_lane() {
+    let run_sh = read("e2e/run.sh");
+    let pattern = run_sh
+        .lines()
+        .find_map(|line| line.strip_prefix("stopped_because='")?.strip_suffix('\''))
+        .expect("run.sh: the line stopped_because='…'");
+    let mut said = Vec::new();
+    for path in ["e2e/run.sh", "e2e/lib/site.sh"] {
+        let text = read(path);
+        let lines: Vec<&str> = text.lines().collect();
+        for pair in lines.windows(2) {
+            let Some(words) = pair[0]
+                .trim()
+                .strip_prefix("echo \"")
+                .and_then(|rest| rest.strip_suffix("\" >&2"))
+            else {
+                continue;
+            };
+            if pair[1].trim() != "exit 1" {
+                continue;
+            }
+            for app in ["Safari", "Safari Technology Preview"] {
+                said.push(rendered(words, app));
+            }
+        }
+    }
+    assert!(said.len() >= 20, "the refusals not found: {said:?}");
+    let checked = run(
+        r#"pattern=$1
+shift
+for line in "$@"; do [[ $line =~ $pattern ]] || echo "$line"; done"#,
+        &std::iter::once(pattern)
+            .chain(said.iter().map(String::as_str))
+            .collect::<Vec<_>>(),
+        &[],
+    );
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(
+        stdout(&checked),
+        "",
+        "refusals the bar's boot line gives no reason for"
+    );
+}
+
+/// The apps' bar with a checkout beside: each of its lanes' last results
+/// cleared here before it starts, and its boot.txt and nextest.txt copied
+/// here once it ends, where full.sh reads every lane's (`/alignment` e2e
+/// apps 26, 2026-12-14).
+#[test]
+fn a_lane_beside_leaves_its_results_where_the_full_run_reads_them() {
+    let run_sh = read("e2e/run.sh");
+    let beside = run_sh
+        .split("for each in \"${apps[@]:1}\"; do\n    # Its last results gone here first")
+        .nth(1)
+        .and_then(|rest| rest.split("\n  done\n").next())
+        .expect("run.sh's lanes beside");
+    let cleared = beside
+        .find("rm -f \"$e2e/$each/boot.txt\" \"$e2e/$each/nextest.txt\"")
+        .expect("each lane's last results cleared");
+    let started = beside
+        .find("exec \"$beside/e2e/run.sh\" \"$each\"")
+        .expect("the lane started beside");
+    let copied = beside
+        .find("cp \"$beside/target/e2e/$each/$kept\" \"$e2e/$each/$kept\"")
+        .expect("the lane's results copied here");
+    assert!(cleared < started && started < copied, "{beside}");
+    assert!(beside.contains("for kept in boot.txt nextest.txt; do"));
+}
+
 /// The results log lives on one Mac: there a line is appended to it,
 /// from any other it goes over ssh to that Mac's log, and never into a
 /// log of the other Mac's own; each line names its Mac by the chip

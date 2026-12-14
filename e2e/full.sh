@@ -103,10 +103,14 @@ round() {
 }
 
 # Safari and its Technology Preview quit on the test half, unless another
-# run of the browser tests drives them.
-if [[ $half == test ]] && ! pgrep -f 'e2e/run.sh' >/dev/null; then
+# run of the browser tests, in any checkout, drives them: a bash running
+# e2e/run.sh, never a shell or an ssh that only names it.
+if [[ $half == test ]] && ! pgrep -f '^([^ ]*/)?bash ([^ ]*/)?e2e/run\.sh ' >/dev/null; then
   for app in Safari "Safari Technology Preview"; do
-    osascript -e "quit app \"$app\"" >/dev/null 2>&1 || true
+    # Asked only of an app that runs: AppleScript may start one to quit it.
+    if pgrep -xq "$app"; then
+      osascript -e "quit app \"$app\"" >/dev/null 2>&1 || true
+    fi
   done
 fi
 
