@@ -45,10 +45,7 @@ Which `cargo audit` prints and passes (`security/advisories.mjs` keeps them in i
 
 ### Yanked
 
-In all three locks:
-
-- `pin-project-lite` 0.2.17: ends with 0.2.19 (released 2026-12-02, qualifies 2026-12-16).
-- `serde`, `serde_core`, `serde_derive` 1.0.229: end with 1.0.230 (released 2026-12-08, qualifies 2026-12-22).
+None since 2026-12-14: a yanked release in a lock is taken at once, whatever its age (the maintainer's call, 2026-12-14); `pin-project-lite` 0.2.19 and `serde` 1.0.230 taken that day in all three locks.
 
 ## Ignores gone
 

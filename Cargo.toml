@@ -83,7 +83,7 @@ tracing-subscriber = { version = "0.3.23", features = [
   "env-filter",
   "json",
 ], optional = true }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157" }
 
 # Database and the typed API contract. All server only: none of these build
