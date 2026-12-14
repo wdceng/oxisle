@@ -582,7 +582,7 @@ requests:
 - `cargo clippy --all-targets -- -D warnings`
 - `cargo test`
 - the browser half's clippy (`development.md`, "Lint and Format")
-- a full `cargo leptos build --split`, with cargo-leptos 0.3.12
+- a full `cargo leptos build --split`, with cargo-leptos 0.3.13
 - two hashed `--split` builds that must give the same file names, the main
   script naming a split loader that exists (`development.md`, "Lazy
   islands")

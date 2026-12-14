@@ -53,7 +53,7 @@ rustup target add wasm32-unknown-unknown
 Install the build tool:
 
 ```sh
-cargo install --locked cargo-leptos --version 0.3.12
+cargo install --locked cargo-leptos --version 0.3.13
 ```
 
 Build and run on http://localhost:5150:
