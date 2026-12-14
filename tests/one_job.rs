@@ -123,6 +123,51 @@ fn assert_none_outside(pattern: &str, found: &[String], row: &str) {
     );
 }
 
+/// Every migration says it runs in one transaction: sea-orm-migration
+/// 2.0.4 runs SQLite's outside one by default (sea-orm #3136), so a start
+/// stopped between two statements leaves a migration's tables without its
+/// record, and the next start fails on "table already exists" (an islands
+/// app on this stack, 2026-12-03; here five of nine lacked it until
+/// 2026-12-14, and a new project inherits them). `Some(false)` only on the
+/// list, where a migration turns the foreign keys off, which a transaction
+/// ignores; none here.
+#[test]
+fn every_migration_runs_in_one_transaction() {
+    const OUTSIDE: [&str; 0] = [];
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("migration/src");
+    let mut found = Vec::new();
+    for path in sources(&folder) {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !name.starts_with('m') {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let declared = text.contains("fn use_transaction(&self) -> Option<bool> {");
+        let outside = text.contains("Some(false)");
+        let expected_outside = OUTSIDE.contains(&name.as_str());
+        if !declared {
+            found.push(format!("migration/src/{name}: no `use_transaction`"));
+        } else if outside != expected_outside {
+            found.push(format!(
+                "migration/src/{name}: `Some(false)` {}",
+                if outside {
+                    "outside the list"
+                } else {
+                    "missing"
+                }
+            ));
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "each migration takes `fn use_transaction(&self) -> Option<bool> {{ Some(true) }}` (the migration skill):\n{}",
+        found.join("\n")
+    );
+}
+
 /// An island lives in `src/islands.rs` or its folder, the one module both
 /// halves compile: one marked anywhere else renders but never runs
 /// (CLAUDE.md, Islands, htmx and Alpine; a guard since 2026-12-10).
