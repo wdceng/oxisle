@@ -104,7 +104,9 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A form, and its submit button while htmx sends it. Guarded (no `disabled`, every form's `hx-sync`, the sending state in `BusyForm` alone) | `BusyForm`: `hx-sync="this:drop"` and `aria-busy` through Alpine; a failure a second try may cure keeps the form and says `NOT_SENT` under it; `BUTTON`: the `busy:` variant, delayed 200 ms (`busy:delay-200`), never `disabled` | `src/views/layout.rs`, `src/views/classes.rs`, `style/tailwind.css` |
 | A click on what loads a page sets Alpine's state, never flips it. Guarded | `open = true`, never `open = !open` | `tests/requests/races.rs` |
 | A tap outside closes at its end. Guarded | `pointerup` on the window, `$el.contains($event.target)` tested; never `pointerdown`, never Alpine's `.outside` | `tests/one_job.rs` |
-| Less motion when the visitor asks | the one Reduce Motion rule, never `motion-reduce:` per class | `style/tailwind.css` |
+| Less motion when the visitor asks. Guarded | the one Reduce Motion rule, never `motion-reduce:` per class | `style/tailwind.css` |
+| An arrow. Guarded | an icon, never a typed sign (`‹`, `→`…); none yet | the first icon's home |
+| A fill under the pointer. Guarded | none yet: the first brings its one easing to the stylesheet; `hover:bg-` and `transition-colors` refused until then | `style/tailwind.css` |
 | A control a finger taps | at least 44px tall (`min-h-11`), as `ResetForm`'s field and button | `e2e/tests/health.rs` checks |
 | Room at the top in the home-screen app (a control under the clock) | the `standalone:` variant, on a phone: `standalone:max-md:pt-6` | `style/tailwind.css` |
 | A gap at the page's foot, clear of the home indicator or gesture bar (anything floating there). Guarded | `calc(0.75rem + var(--safe-area-bottom))`; never `standalone:`, which misses the app's webview | `style/tailwind.css` |
@@ -166,7 +168,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
-| A query of the app's own | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
+| A query of the app's own, its values bound; never `sqlx::query(…)` or SQL built from text. Guarded | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
+| Text compared in SQL: as stored, normalized once; never SQLite's `lower`, `upper`, `LIKE`, `COLLATE` or `NOCASE`, which know A to Z alone. Guarded | `normalized_email`, `composed` | `src/models/users.rs` |
 | A transaction of the app's own, and every write that hands rows back (`RETURNING`, sqlx #4563). Guarded | `sql::write`: `BEGIN IMMEDIATE` | `src/sql.rs` |
 | A picture someone uploads: checked, made with fixed settings, kept outside the site's folder, named by its hash, served for a year | `uploads::avatar`, `make_avatar` (off the async threads, a `Place` among `AT_ONCE`), `keep`, `forget`, `name_of`; `settings.uploads.path`; served by `controllers::uploads` | `src/uploads.rs`, `src/controllers/uploads.rs` |
 | An element focused without scrolling the page | `focus_quietly` | `src/islands.rs` |

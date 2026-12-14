@@ -168,6 +168,93 @@ fn every_migration_runs_in_one_transaction() {
     );
 }
 
+/// Every query is a checked macro, its values bound (`query!`, src/sql.rs):
+/// no SQL built from text, the ways a `format!` reaches SQLite past sqlx's
+/// `SqlSafeStr` and Sea-ORM's builder, and no unchecked `sqlx::query(…)`.
+/// The migrations' raw SQL is `migration/`'s, outside the scan (a sister
+/// project's, `/alignment` guards 152, 2026-12-14).
+#[test]
+fn every_query_is_bound_and_checked() {
+    for pattern in [
+        "AssertSqlSafe",
+        "QueryBuilder",
+        ".push_unseparated(",
+        "Statement::from_string(",
+        "Statement::from_sql_and_values(",
+        "execute_unprepared(",
+        "raw_sql(",
+        "sqlx::query(",
+        "sqlx::query_as(",
+        "sqlx::query_scalar(",
+        "sqlx::query_with(",
+        "sqlx::query_as_with(",
+        "sqlx::query_scalar_with(",
+    ] {
+        assert_one_home(pattern, &[], "`sqlx::query!` on `sql::pool` (src/sql.rs)");
+    }
+}
+
+/// No SQL of SQLite's own for case or accents (`lower`, `upper`, `LIKE`,
+/// `COLLATE`, `NOCASE`), which know A to Z alone: text is compared as it
+/// is stored, normalized once (`normalized_email`, `composed`) (a sister
+/// project's, `/alignment` guards 11, 2026-12-14). ` LIKE ` stays as
+/// written, the word in Rust's prose.
+#[test]
+fn no_sql_folds_or_sorts_text_by_case() {
+    assert_one_home(
+        " LIKE ",
+        &[],
+        "the text as stored, normalized once (docs/one-job.md)",
+    );
+    for pattern in ["lower(", "upper(", "collate ", "nocase"] {
+        assert_one_home_any_case(
+            pattern,
+            &[],
+            "the text as stored, normalized once (docs/one-job.md)",
+        );
+    }
+}
+
+/// Reduce Motion is the one rule in the stylesheet: never `motion-reduce:`
+/// on a class, nor a second media query for it (a sister project's,
+/// `/alignment` guards 47, 2026-12-14).
+#[test]
+fn reduce_motion_is_one_rule() {
+    let row = "the one Reduce Motion rule in style/tailwind.css";
+    assert_one_home("motion-reduce:", &[], row);
+    let css = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("style/tailwind.css"))
+        .unwrap_or_else(|e| panic!("style/tailwind.css: {e}"));
+    assert_eq!(
+        css.matches("@media (prefers-reduced-motion").count(),
+        1,
+        "{row}, docs/one-job.md"
+    );
+}
+
+/// An arrow is an icon, never a typed sign (a sister project's paging said
+/// "‹ Prethodna" until 2026-10-21; `/alignment` guards 73, 2026-12-14).
+#[test]
+fn every_arrow_is_an_icon() {
+    for sign in ["‹", "›", "←", "→", "↑", "↓", "«", "»"] {
+        assert_one_home(sign, &[], "an icon, never a typed sign (docs/one-job.md)");
+    }
+}
+
+/// A fill under the pointer eases one way: none in the template yet, so
+/// `hover:bg-` and `transition-colors` are refused until the first brings
+/// its one easing to style/tailwind.css (a sister project's, `/alignment`
+/// guards 157, 2026-12-14).
+#[test]
+fn a_hover_fill_eases_one_way() {
+    for pattern in ["hover:bg-", "transition-colors"] {
+        assert_one_home(
+            pattern,
+            &[],
+            "a hover fill's one easing, first written in style/tailwind.css (docs/one-job.md)",
+        );
+    }
+}
+
 /// A browser test's reload is `Page::reload` (e2e/src/page.rs), never the
 /// driver's own `refresh` nor a `location.reload` of its own: a driver's
 /// refresh can answer before the load begins, and a check after it read
