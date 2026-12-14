@@ -69,7 +69,7 @@ jobs:
 
   leptos:
     # Both halves plus Tailwind, as cargo-leptos builds them, with `--split`
-    # for the lazy islands. cargo-leptos 0.3.12, `--locked` for the split
+    # for the lazy islands. cargo-leptos 0.3.13, `--locked` for the split
     # fix its own lock holds (docs/prerequisites.md, 1.4), cached on its
     # version. It downloads the Tailwind and wasm-bindgen binaries itself.
     name: cargo leptos build
@@ -87,9 +87,9 @@ jobs:
             ~/.cargo/bin/cargo-leptos
             ~/.cargo/.crates.toml
             ~/.cargo/.crates2.json
-          key: cargo-leptos-${{ runner.os }}-0.3.12
+          key: cargo-leptos-${{ runner.os }}-0.3.13
       - if: steps.cargo-leptos.outputs.cache-hit != 'true'
-        run: cargo install --locked cargo-leptos --version 0.3.12
+        run: cargo install --locked cargo-leptos --version 0.3.13
       - uses: Swatinem/rust-cache@v2
       - run: cargo leptos build --split
       # The deploy's frontend build, twice into a scratch folder: the same
@@ -128,9 +128,9 @@ jobs:
             ~/.cargo/bin/cargo-leptos
             ~/.cargo/.crates.toml
             ~/.cargo/.crates2.json
-          key: cargo-leptos-${{ runner.os }}-0.3.12
+          key: cargo-leptos-${{ runner.os }}-0.3.13
       - if: steps.cargo-leptos.outputs.cache-hit != 'true'
-        run: cargo install --locked cargo-leptos --version 0.3.12
+        run: cargo install --locked cargo-leptos --version 0.3.13
       - uses: Swatinem/rust-cache@v2
       - uses: cargo-bins/cargo-binstall@v1.23.0
       # The runner of the browser tests' lanes (e2e/run.sh).

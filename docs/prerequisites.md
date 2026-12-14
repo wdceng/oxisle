@@ -18,7 +18,7 @@ Install commands are each tool's own. Your package manager works too.
 | 1.1 | **C toolchain** | Linker and system libraries for the native build | Xcode Command Line Tools on macOS (`xcode-select --install`), `build-essential` on Debian/Ubuntu, Visual Studio Build Tools on Windows |
 | 1.2 | **Rust**, stable 1.100+ | Compiles both halves. Cargo 1.100 holds the two weeks (`.cargo/config.toml`); Loco 1.3 and Sea-ORM 2.0.4 need 1.94+. `rustup update` keeps stable current | https://rustup.rs |
 | 1.3 | **wasm32 target** | Compiles the islands bundle | `rustup target add wasm32-unknown-unknown` |
-| 1.4 | **cargo-leptos** 0.3.12 or newer | Builds both halves, runs Tailwind and the live-reload dev loop. 0.3.12 has the two split fixes lazy islands need, taken with `--locked` (`development.md`, "Lazy islands") | `cargo install --locked cargo-leptos --version 0.3.12` |
+| 1.4 | **cargo-leptos** 0.3.12 or newer | Builds both halves, runs Tailwind and the live-reload dev loop. 0.3.12 has the two split fixes lazy islands need, taken with `--locked` (`development.md`, "Lazy islands") | `cargo install --locked cargo-leptos --version 0.3.13` |
 
 `clippy` and `rustfmt` come with Rust.
 
@@ -29,12 +29,12 @@ Install commands are each tool's own. Your package manager works too.
 | 2.1 | **cargo-watch** | Only for `cargo loco watch`, which reloads just the server. The usual loop is `cargo leptos watch --split -- start` | `cargo install --locked cargo-watch` |
 | 2.2 | **cargo-audit** | Scans `Cargo.lock` for known vulnerabilities. CI runs 0.22.2. `.cargo/audit.toml` lists ignored advisories | `cargo install --locked cargo-audit@0.22.2` |
 | 2.3 | **cargo-zigbuild**, with Zig and the Linux target | Builds the Linux x86_64 server binary natively, Zig as its linker (`dev-server.md`, `staging.md`, `production.md`) | `brew install zig` (or https://ziglang.org/download/), then `cargo install --locked cargo-zigbuild && rustup target add x86_64-unknown-linux-gnu` |
-| 2.4 | **cargo-update** | `cargo install-update -a` updates every cargo tool. Set once to keep sqlx-cli on 0.9.0 and to install nextest and cargo-leptos `--locked` (1.4: its own lock holds the split fix) | `cargo install --locked cargo-update --features vendored-openssl && cargo install-update-config --version "=0.9.0" sqlx-cli && cargo install-update-config --enforce-lock cargo-nextest && cargo install-update-config --enforce-lock cargo-leptos` |
+| 2.4 | **cargo-update** | `cargo install-update -a` updates every cargo tool. Set once to keep sqlx-cli on Sea-ORM's sqlx (0.9.1), cargo-leptos and the Tauri CLI on their pins, the same in every project, and to install nextest and cargo-leptos `--locked` (1.4: its own lock holds the split fix) | `cargo install --locked cargo-update --features vendored-openssl && cargo install-update-config --version "=0.9.1" sqlx-cli && cargo install-update-config --version "=0.3.13" cargo-leptos && cargo install-update-config --version "=2.13.0" tauri-cli && cargo install-update-config --enforce-lock cargo-nextest && cargo install-update-config --enforce-lock cargo-leptos` |
 | 2.5 | **loco** | The Loco CLI, only for `loco new` and generators. Not needed here: `cargo loco` is a cargo alias in `.cargo/config.toml` that runs the app binary | `cargo install --locked loco` |
 | 2.6 | **cargo-nextest** | One process per test (`cargo nextest run`). `.config/nextest.toml` keeps app-booting tests on one thread | `cargo install --locked cargo-nextest` |
 | 2.7 | **cargo-sweep** | Clears old native, wasm32 and Linux builds out of `target/` | `cargo install --locked cargo-sweep` |
 | 2.8 | **sea-orm-cli** | Only for `cargo loco db entities`, which regenerates `src/models/_entities/`. `cargo loco doctor` flags it if missing | `cargo install --locked sea-orm-cli` |
-| 2.9 | **sqlx-cli** | `cargo sqlx prepare` refreshes the `.sqlx/` query cache after a migration or a new query (`development.md`). 0.9.0, beside the 0.9.1 crate: the cache it writes the crate reads, as every build since 2026-12-01 has; its own move waits for a tools' round | `cargo install --locked sqlx-cli@0.9.0 --no-default-features --features sqlite` |
+| 2.9 | **sqlx-cli** | `cargo sqlx prepare` refreshes the `.sqlx/` query cache after a migration or a new query (`development.md`). 0.9.1, Sea-ORM's sqlx, the same as the crate (the tools' round of 2026-12-14) | `cargo install --locked sqlx-cli@0.9.1 --no-default-features --features sqlite` |
 | 2.10 | **cargo-llvm-cov** | Each file's test coverage (`cargo llvm-cov nextest --summary-only`) | `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov` |
 | 2.11 | **cargo-cache** | Shows and trims `~/.cargo`'s downloads (`cargo cache --autoclean`) | `cargo install --locked cargo-cache` |
 
@@ -332,7 +332,7 @@ Only for `src-tauri/`. macOS and Windows.
 `cargo tauri …`:
 
 ```bash
-cargo install --locked tauri-cli --version 2.12.4
+cargo install --locked tauri-cli --version 2.13.0
 ```
 
 The Windows compiler and linker; `/opt/homebrew/opt/llvm/bin` goes first on
@@ -556,6 +556,10 @@ When (`docs/decisions.md`, Working):
   (`e2e/run.sh android`), then the test machine.
 - **One major upgrade at a time**, each its own commit; the versions within
   a major together.
+- **Gradle's wrapper takes its sum with it:** a new `distributionUrl` gets
+  the zip's `distributionSha256Sum` from
+  `https://services.gradle.org/distributions/<zip>.sha256`
+  (`gradles_download_is_checked`, src-tauri).
 - **Never while the browser lanes run.**
 - **Keep the way back**: the previous emulator build's address before
   `sdkmanager` replaces it (37.2.12's: Browsers, the devices).

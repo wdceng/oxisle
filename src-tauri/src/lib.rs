@@ -442,6 +442,26 @@ mod tests {
         );
     }
 
+    /// Gradle's download is checked against its published sum, so a
+    /// tampered one never builds the app: a version bump takes its sum with
+    /// it (`https://services.gradle.org/distributions/<zip>.sha256`).
+    #[test]
+    fn gradles_download_is_checked() {
+        let wrapper = include_str!("../gen/android/gradle/wrapper/gradle-wrapper.properties");
+        assert!(
+            wrapper.contains("distributionUrl=https\\://services.gradle.org/"),
+            "Gradle's own address"
+        );
+        let sum = wrapper
+            .lines()
+            .find_map(|line| line.strip_prefix("distributionSha256Sum="))
+            .expect("no distributionSha256Sum");
+        assert!(
+            sum.len() == 64 && sum.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "a SHA-256: {sum}"
+        );
+    }
+
     /// Back reaches androidx's dispatcher on every Android the app runs on,
     /// where Tauri's `AppPlugin` takes it first: Android 13 to 15 only where
     /// the manifest asks, 16 and up by default. Without it Android 15's Back
@@ -582,23 +602,62 @@ mod tests {
     }
 
     /// Back with no page left sends the app to the background, never ends
-    /// it, while a callback on hands Back to the dispatcher first: ending
-    /// it ended the process too (an islands app on this stack, the probe of
-    /// 2026-11-19). A remade activity from Tauri's template would bring
-    /// that back, seen only by an app lane.
+    /// the activity and its process (the Back test, 2026-11-19 and, under
+    /// Tauri 2.13, 2026-12-14): from Android 16 the system's own callback,
+    /// registered before the activity starts; below it `toBackground`,
+    /// added before Tauri's so it comes last; and Tauri's own fallback
+    /// through `onBackPressed`. A remade activity from Tauri's template
+    /// would bring the end back, seen only by an app lane.
     #[test]
     fn back_on_the_first_page_sends_the_app_to_the_background() {
-        let back = activity_override("onBackPressed");
-        let (dispatched, rest) = back
-            .split_once("} else {")
-            .expect("onBackPressed's two branches");
+        let activity =
+            include_str!("../gen/android/app/src/main/java/com/example/app/MainActivity.kt");
         assert!(
-            dispatched.contains("if (onBackPressedDispatcher.hasEnabledCallbacks())")
-                && dispatched.contains("super.onBackPressed()"),
-            "{back}"
+            activity.contains(
+                "private val systemsBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA\n"
+            ),
+            "systemsBack from Android 16"
         );
-        assert!(rest.contains("moveTaskToBack(true)"), "{back}");
-        assert!(!back.contains("finish("), "{back}");
+        let start = activity_override("onCreate");
+        let systems = start.find(concat!(
+            "    if (systemsBack) {\n",
+            "      onBackInvokedDispatcher.registerOnBackInvokedCallback(\n",
+            "        OnBackInvokedDispatcher.PRIORITY_DEFAULT,\n",
+            "        SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this),\n",
+            "      )\n",
+            "    }\n",
+        ));
+        let added = start.find("onBackPressedDispatcher.addCallback(this, toBackground)\n");
+        let created = start.find("super.onCreate(savedInstanceState)");
+        assert!(
+            matches!(
+                (systems, added, created),
+                (Some(systems), Some(added), Some(created)) if systems < created && added < created
+            ),
+            "Android 16's callback and toBackground before the activity's own start: {start}"
+        );
+        let callback = activity
+            .split_once("private val toBackground = object : OnBackPressedCallback(!systemsBack) {")
+            .and_then(|(_, rest)| rest.split_once("\n  }\n"))
+            .map(|(body, _)| body.split_whitespace().collect::<Vec<_>>())
+            .unwrap_or_default();
+        assert_eq!(
+            callback,
+            [
+                "override",
+                "fun",
+                "handleOnBackPressed()",
+                "{",
+                "moveTaskToBack(true)",
+                "}"
+            ],
+            "toBackground"
+        );
+        assert_eq!(
+            activity_override("onBackPressed").trim(),
+            ") {\n    toBackground.handleOnBackPressed()",
+            "onBackPressed hands Tauri's fallback to toBackground"
+        );
     }
 
     /// A remade activity (the display size) takes its old webview off and

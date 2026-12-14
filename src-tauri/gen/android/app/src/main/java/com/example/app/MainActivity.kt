@@ -3,6 +3,7 @@ package com.example.app
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
@@ -12,6 +13,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
+import android.window.OnBackInvokedDispatcher
+import android.window.SystemOnBackInvokedCallbacks
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.core.graphics.ColorUtils
@@ -39,6 +43,13 @@ class MainActivity : TauriActivity() {
   // change, a day-night switch among them (activity 1.13.0's notes).
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    if (systemsBack) {
+      onBackInvokedDispatcher.registerOnBackInvokedCallback(
+        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+        SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this),
+      )
+    }
+    onBackPressedDispatcher.addCallback(this, toBackground)
     super.onCreate(savedInstanceState)
   }
 
@@ -50,22 +61,28 @@ class MainActivity : TauriActivity() {
     webView.settings.userAgentString = appAgent(webView.settings.userAgentString, resources.configuration)
   }
 
-  // Back with no page left to go back to: the app goes to the background,
-  // as Android 12 and up does for an app's first screen, never ended.
-  // Tauri's `AppPlugin` keeps its callback on androidx's dispatcher on only
-  // while the page can go back, told by wry's `doUpdateVisitedHistory`
-  // (`RenderGuard` passes it on), and takes the page back; with it off,
-  // Android 13 and up hand Back to the system, and Android 7 to 12 call this
-  // straight from the key (tauri 2.13.0, AppPlugin.kt). An override, not a
-  // callback of its own: an always-on one took Back from the keyboard and
-  // the page (an islands app on this stack, 2026-11-19).
-  @Deprecated("Called by the system before Android 13, and by Tauri's AppPlugin")
-  override fun onBackPressed() {
-    if (onBackPressedDispatcher.hasEnabledCallbacks()) {
-      super.onBackPressed()
-    } else {
+  // From Android 16 the system's own callback sends the app to the
+  // background, registered in `onCreate`, with the home animation the
+  // predictive gesture shows (`SystemOnBackInvokedCallbacks`).
+  private val systemsBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+
+  // Back with no page left to go back to sends the app to the background,
+  // as Android 12 and up does for an app's first screen. Left to Android,
+  // it ends the activity, and with it the process (the Back test, under
+  // Tauri 2.13, 2026-12-14). Tauri 2.13's callback is off at the first page
+  // (tauri#16548), so this one, added before every other in `onCreate`,
+  // comes last: Tauri's still goes first while the page can go back.
+  private val toBackground = object : OnBackPressedCallback(!systemsBack) {
+    override fun handleOnBackPressed() {
       moveTaskToBack(true)
     }
+  }
+
+  // The same for the Back Tauri's `AppPlugin` passes on as its own
+  // fallback, its callback on while the page could no longer go back.
+  @Deprecated("Called by Tauri's AppPlugin, as its own fallback")
+  override fun onBackPressed() {
+    toBackground.handleOnBackPressed()
   }
 
   // The app out of sight: the cookies written to disk, the session's with

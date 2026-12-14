@@ -114,8 +114,8 @@ async fn another_sites_link_goes_to_the_system_and_the_app_stays() {
 
 /// Android's Back in the app: the page before, through Tauri's own Back
 /// (`AppPlugin`, on androidx's dispatcher while the page can go back), then,
-/// with no page left, the app to the background (the system on Android 13
-/// and up, `MainActivity.onBackPressed` before), the same process
+/// with no page left, the app to the background (the system's own callback
+/// on Android 16 and up, `MainActivity.toBackground` before), the same process
 /// still there a few seconds later: a finished activity's end
 /// (`onDestroy`) comes only after the launcher is on top. The path androidx
 /// rebuilt on its NavigationEvent in activity 1.12.
