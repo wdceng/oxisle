@@ -442,6 +442,26 @@ mod tests {
         );
     }
 
+    /// Gradle's download is checked against its published sum, so a
+    /// tampered one never builds the app: a version bump takes its sum with
+    /// it (`https://services.gradle.org/distributions/<zip>.sha256`).
+    #[test]
+    fn gradles_download_is_checked() {
+        let wrapper = include_str!("../gen/android/gradle/wrapper/gradle-wrapper.properties");
+        assert!(
+            wrapper.contains("distributionUrl=https\\://services.gradle.org/"),
+            "Gradle's own address"
+        );
+        let sum = wrapper
+            .lines()
+            .find_map(|line| line.strip_prefix("distributionSha256Sum="))
+            .expect("no distributionSha256Sum");
+        assert!(
+            sum.len() == 64 && sum.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "a SHA-256: {sum}"
+        );
+    }
+
     /// Back reaches androidx's dispatcher on every Android the app runs on,
     /// where Tauri's `AppPlugin` takes it first: Android 13 to 15 only where
     /// the manifest asks, 16 and up by default. Without it Android 15's Back

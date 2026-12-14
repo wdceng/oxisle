@@ -332,7 +332,7 @@ Only for `src-tauri/`. macOS and Windows.
 `cargo tauri …`:
 
 ```bash
-cargo install --locked tauri-cli --version 2.12.4
+cargo install --locked tauri-cli --version 2.13.0
 ```
 
 The Windows compiler and linker; `/opt/homebrew/opt/llvm/bin` goes first on
@@ -556,6 +556,10 @@ When (`docs/decisions.md`, Working):
   (`e2e/run.sh android`), then the test machine.
 - **One major upgrade at a time**, each its own commit; the versions within
   a major together.
+- **Gradle's wrapper takes its sum with it:** a new `distributionUrl` gets
+  the zip's `distributionSha256Sum` from
+  `https://services.gradle.org/distributions/<zip>.sha256`
+  (`gradles_download_is_checked`, src-tauri).
 - **Never while the browser lanes run.**
 - **Keep the way back**: the previous emulator build's address before
   `sdkmanager` replaces it (37.2.12's: Browsers, the devices).
