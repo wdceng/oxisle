@@ -429,8 +429,10 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   green (a carry of a carry is refused), it is the commit's ancestor,
   nothing outside `ci_carry_paths` changed since, and no run marked the
   commit red.
-- **A TERM or Ctrl-C stops the run's step first,** then the lock goes;
-  the hash is left unmarked (exit 130).
+- **A TERM or Ctrl-C stops the run's step first,** with everything it
+  started (`step` and `stop_step` in `ci/lib.sh`, the exit trap's, so on
+  every way out; a lane's tests the same in `e2e/run.sh`), then the lock
+  goes; the hash is left unmarked (exit 130).
 - **A failed start is one red `run` line,** `did not run:` and why, no
   mark, and nothing after it: another Mac, a tool not on the PATH (over
   ssh, `bash -lc` gives the login PATH), the lock that cannot be made,
@@ -441,9 +443,10 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
 A push starts its run: `ci/watch.sh`, main's copy, every 2 minutes
 under launchd on the run Mac (`ci/watch.plist`). Each pass fetches
 origin in the checkout and starts `ci/run.sh`, the hash's own copy, on
-the oldest task tip (`e<N>t<M>…`, `claude-<words>`) with no mark, or one
-`waiting` for its lane note's filter, that `main` doesn't hold, then
-ends. It never merges.
+the oldest task tip (`e<N>t<M>…`, `claude-<words>`) with no mark, one
+`waiting` for its lane note's filter, or one red for its lane not run
+alone whose lane note came after (once a note), that `main` doesn't hold,
+then ends. It never merges.
 
 Install it on the run Mac, from the project's repo:
 
@@ -516,7 +519,9 @@ ci/merge.sh <hash> <source-branch> main
 Run with the suite at every hash, its result a line of its own in the
 results log (`advisories`, green or red; `ci/run.sh` writes it). Each
 lock and npm audited whatever the one before found, the allowed
-warnings printed; the last line green while only accepted advisories
+warnings printed (unmaintained and yanked alone; an unsound or a notice
+warning is red as a vulnerability is, unless `.cargo/audit.toml` ignores
+its id, since 2026-12-14); the last line green while only accepted advisories
 remain, else red with every id no one accepted (a crate's
 `<id> (<crate>) in <lock>`, a package's `<id> (<package>)`), exit 1.
 A lock or npm with no report keeps why, the first 300 bytes of its

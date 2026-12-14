@@ -918,15 +918,6 @@ android_watch() {
   fi
 }
 
-# A process and every process under it, stopped.
-stop_tree() {
-  local child
-  for child in $(pgrep -P "$1" 2>/dev/null || true); do
-    stop_tree "$child"
-  done
-  kill -TERM "$1" 2>/dev/null || true
-}
-
 # Boot the lane's device and set `device` to its id, the Simulator's UDID or
 # the emulator's adb serial; for Android, the chromedriver of its Chrome's
 # version (`CHROMEDRIVER_ANDROID` to name another).
@@ -1247,13 +1238,12 @@ rm -rf "$lane/failures"
 touch "$lane/started"
 
 app_lock=
-# The lane's tests running (`boot_test`, the run below): in the background
-# with their pid kept, so a lane stopped by TERM ends them too; a
-# foreground child gets no signal and would run on into the lane's folder.
-tests_pid=
+# The lane's tests (`boot_test`, the run below) each a `step` (ci/lib.sh),
+# so a lane stopped by TERM ends them too; a foreground child gets no
+# signal and would run on into the lane's folder.
 driver_pid=
 stop() {
-  [[ -z $tests_pid ]] || stop_tree "$tests_pid"
+  stop_step
   # The driver with the browser it started: the driver alone ended, a
   # session the stopped tests left open kept its browser running.
   [[ -z $driver_pid ]] || stop_tree "$driver_pid"
@@ -1308,10 +1298,8 @@ export E2E_BROWSER=$browser E2E_BASE="http://localhost:$site" E2E_DRIVER="http:/
 boot_test() {
   local out=$1
   shift
-  cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "$@" \
-    -E 'test(=boot::the_lane_opens_its_home_page)' >"$lane/$out" 2>&1 &
-  tests_pid=$!
-  wait "$tests_pid"
+  step cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "$@" \
+    -E 'test(=boot::the_lane_opens_its_home_page)' >"$lane/$out" 2>&1
 }
 
 # The Simulator and its driver started afresh: the driver stopped, the
@@ -1435,10 +1423,12 @@ elif [[ -n $own ]]; then
   set -- "${given[@]}"
   [[ -n $narrowed ]] || filter=(-E "$own")
 fi
-(cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "${filter[@]}" "$@" 2>&1 |
-  tee "$lane/nextest.txt") &
-tests_pid=$!
-wait "$tests_pid" || failed=1
+# The lane's tests, their output kept as they run.
+lane_tests() {
+  cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "${filter[@]}" "$@" 2>&1 |
+    tee "$lane/nextest.txt"
+}
+step lane_tests "$@" || failed=1
 emulator_crash
 
 # The tests that don't apply to this browser, and why.

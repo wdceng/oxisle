@@ -49,7 +49,7 @@ ci_wasm_package=''
 # shellcheck disable=SC2034 # read by ci/check.sh
 ci_e2e=e2e
 # shellcheck disable=SC2034 # read by ci/check.sh
-ci_lint_paths='*.js *.mjs *.cjs jsconfig*.json package.json style/*.css'
+ci_lint_paths='*.js *.mjs *.cjs *.json *.jsonc *.css *.d.ts .prettierrc .prettierignore'
 # The scripts shellcheck leaves out where a script changed, every other
 # *.sh, tracked or new, checked: files only sourced, checked through the
 # scripts that source them (-x), a list ('' for none).
@@ -198,6 +198,21 @@ verdict_of() {
   git -C "$root" notes --ref=ci show "$1" 2>/dev/null | head -1 || true
 }
 
+# The red line of a browser change run with no lane note: ci/run.sh writes
+# it, the watcher reads it.
+lane_not_run='a browser change, its lane not run'
+
+# Whether a hash's mark is red for its lane not run alone, and a lane note
+# now names a filter: the watcher runs it once more.
+lane_note_came() {
+  local filter
+  filter=$(git -C "$root" notes --ref=ci-lane show "$1" 2>/dev/null | head -1 || true)
+  [[ -n $filter && $filter != none ]] || return 1
+  git -C "$root" notes --ref=ci show "$1" 2>/dev/null | sed '1,/^$/d' |
+    awk -v gone=" red: $lane_not_run" '$7 == "red:" { red = 1; if (!index($0, gone)) other = 1 }
+      END { exit !(red && !other) }'
+}
+
 # A browser run's `== <lane>: …` lines in its output as "lane verdict
 # counts", read from the checkout's root: green where the lane booted (its
 # target/e2e/<lane>/boot.txt says so), ran tests and none failed; red
@@ -244,4 +259,38 @@ nextest_counts() {
     failed=$((${failed:-0} + BASH_REMATCH[2] - BASH_REMATCH[1]))
   fi
   echo "$((passed - flaky)) $((flaky)) $((${failed:-0}))"
+}
+
+# A process and every process under it, stopped.
+stop_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do
+    stop_tree "$child"
+  done
+  kill -TERM "$1" 2>/dev/null || true
+}
+
+# A run's step: the command run in the background and waited for, its pid
+# in `stepping`, so the caller's exit trap stops it and what it started
+# (`stop_tree`). Run in the foreground, a TERM to the script ran its trap
+# only once the step ended, or stopped the step's first process alone,
+# leaving a pipeline's others running (a sister project's, `/alignment`
+# ci 45, 2026-12-14).
+stepping=
+step() {
+  "$@" &
+  stepping=$!
+  local status=0
+  wait "$stepping" || status=$?
+  stepping=
+  return "$status"
+}
+
+# The step running, if any, stopped and waited for: for an exit trap.
+stop_step() {
+  if [[ -n $stepping ]]; then
+    stop_tree "$stepping"
+    wait "$stepping" 2>/dev/null || true
+  fi
+  stepping=
 }

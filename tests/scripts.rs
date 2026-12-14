@@ -2501,6 +2501,100 @@ fn a_lane_sent_term_runs_its_cleanup() {
     assert_eq!(stdout(&said).trim(), "cleaned");
 }
 
+/// A TERM to a script stops the step it runs (`step`, ci/lib.sh): its exit
+/// trap stops the step's process and the pipeline under it, a lane's tests
+/// and their `tee`. A step that ends keeps its own status (a sister
+/// project's, `/alignment` ci 45, 2026-12-14).
+#[test]
+fn a_term_stops_the_running_step() {
+    let lib = ["stop_tree", "step", "stop_step"]
+        .map(|name| function("ci/lib.sh", name))
+        .join("\n");
+    let scratch = Scratch::new("step-term");
+    let pids = scratch.path().join("pids");
+    let pids_at = pids.to_str().expect("UTF-8");
+    let script = format!(
+        r#"stepping=
+{lib}
+step false || echo "own $?" >&2
+trap stop_step EXIT
+tests() {{ sh -c 'echo $$ >>"$1"; exec sleep 30' _ "$1" | sh -c 'echo $$ >>"$1"; exec cat' _ "$1"; }}
+(sleep 1; kill -TERM $$) &
+step tests "$1""#
+    );
+    let started = std::time::Instant::now();
+    let output = run(&script, &[pids_at], &[]);
+    // Ended by the TERM, its trap run first: bash raises the signal again.
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&output.status),
+        Some(15),
+        "{}",
+        stderr(&output)
+    );
+    assert!(stderr(&output).contains("own 1"), "{}", stderr(&output));
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "the run waited for its step"
+    );
+    let started_steps = read(pids_at);
+    assert_eq!(started_steps.lines().count(), 2, "{started_steps}");
+    for pid in started_steps.lines() {
+        let alive = Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(!alive, "{pid} still runs after the TERM");
+    }
+}
+
+/// Both runners put their long commands through `step` and stop it on
+/// exit: the lane's boot and tests (e2e/run.sh) and npm's packages, the
+/// suite, the lint, the app's tests and the lane (ci/run.sh; a sister
+/// project's, `/alignment` ci 45).
+#[test]
+fn the_runners_stop_their_step_on_exit() {
+    let lane = read("e2e/run.sh");
+    assert!(
+        lane.contains("step lane_tests")
+            && lane.contains(
+                "  step cargo nextest run --manifest-path e2e/Cargo.toml --profile \"$browser\" \"$@\" \\\n    -E 'test(=boot::",
+            )
+            && function("e2e/run.sh", "stop").contains("stop_step"),
+        "e2e/run.sh: the lane's tests outside `step`, or `stop` not stopping it"
+    );
+    let ci = read("ci/run.sh");
+    assert!(
+        ci.contains(r#"trap 'stop_step; rm -f "$lock"' EXIT"#),
+        "ci/run.sh: its exit trap leaves the step running"
+    );
+    for (what, call) in [
+        ("npm's packages", "npm ci --no-audit"),
+        ("the suite", "cargo nextest run --workspace"),
+        ("the lint", "npm run lint"),
+        ("the app's tests", "app_tests >"),
+        ("the lane", r#"e2e/run.sh "$ci_lane""#),
+    ] {
+        // The call's line, or the line it continues (`\`), starts the step.
+        let lines: Vec<&str> = ci.lines().collect();
+        let calls: Vec<usize> = (0..lines.len())
+            .filter(|&at| lines[at].contains(call) && !lines[at].trim_start().starts_with('#'))
+            .collect();
+        assert!(!calls.is_empty(), "ci/run.sh: no {what}");
+        for at in calls {
+            let started = lines[at].contains("step ")
+                || (at > 0
+                    && lines[at - 1].trim_end().ends_with('\\')
+                    && lines[at - 1].contains("step "));
+            assert!(
+                started,
+                "ci/run.sh: {what} outside `step`: {}",
+                lines[at].trim()
+            );
+        }
+    }
+}
+
 /// A TERM in the middle of a run stops its step before the lock goes,
 /// never left running beside the next run, and leaves the hash unmarked
 /// (exit 130; the review of 2026-12-11).
@@ -3059,6 +3153,157 @@ fn a_push_starts_its_run_once() {
     let ran = said(&watch_sh(&scratch, &on_m1, ac));
     assert!(ran.contains("the runs are on M5: nothing started"), "{ran}");
     assert!(!ran.contains(&third), "{ran}");
+}
+
+/// The watcher's other tips: a task's tip main already holds is never
+/// started; the instruction files' branch (`claude-…`) is, as a task's; a
+/// tip with no ci/run.sh is said once, never tried again (a sister
+/// project's, `/alignment` ci 53, 2026-12-14).
+#[test]
+fn the_watcher_starts_the_rules_branch_and_passes_a_merged_tip_and_one_with_no_run_script() {
+    let scratch = Scratch::new("ci-watch-kinds");
+    ci_checkout(&scratch);
+    let upstream = scratch.path().join("upstream");
+    scratch.write("checkout/target/ci/advisories-day.txt", &today());
+    let path = ci_path(&scratch, GREEN_CARGO, GREEN_NPM);
+    let ac = "Now drawing from 'AC Power'";
+    let said = |ran: &Output| {
+        assert!(ran.status.success(), "{}", stderr(ran));
+        stdout(ran)
+    };
+
+    git(&upstream, &["switch", "-q", "--detach"]);
+    git(&upstream, &["branch", "-q", "-f", "main", "e9t1-words"]);
+    assert_eq!(
+        said(&watch_sh(&scratch, &path, ac)),
+        "",
+        "a tip main holds started"
+    );
+
+    git(&upstream, &["switch", "-q", "-c", "claude-words", "main"]);
+    scratch.write("upstream/CLAUDE.md", "# Rules\n");
+    git(&upstream, &["add", "CLAUDE.md"]);
+    git(&upstream, &["commit", "-q", "-m", "Shorter rules"]);
+    let rules = short(&upstream, "HEAD");
+    let ran = said(&watch_sh(&scratch, &path, ac));
+    assert!(
+        ran.contains(&format!("{rules} claude-words: run started"))
+            && ran.contains(&format!("{rules} claude-words: run ended, exit 0")),
+        "{ran}"
+    );
+
+    git(&upstream, &["switch", "-q", "-c", "e9t2-words", "main"]);
+    git(&upstream, &["rm", "-q", "ci/run.sh"]);
+    git(&upstream, &["commit", "-q", "-m", "no run script"]);
+    let bare = short(&upstream, "HEAD");
+    let ran = said(&watch_sh(&scratch, &path, ac));
+    assert!(
+        ran.contains(&format!(
+            "{bare} e9t2-words: no ci/run.sh at it, not started"
+        )) && !ran.contains("run started"),
+        "{ran}"
+    );
+    assert_eq!(
+        said(&watch_sh(&scratch, &path, ac)),
+        "",
+        "a tip with no ci/run.sh tried again"
+    );
+}
+
+/// A browser change marked red for its lane not run is run again once a
+/// lane note comes, once a note; a hash red for anything else is not
+/// (a sister project's, `/alignment` ci 46, 2026-12-14).
+#[test]
+fn a_lane_note_after_a_red_mark_is_run() {
+    let scratch = Scratch::new("ci-note-after-red");
+    ci_checkout(&scratch);
+    let upstream = scratch.path().join("upstream");
+    let checkout = scratch.path().join("checkout");
+    // Main's daily audit done today: the watcher runs the task alone.
+    scratch.write("checkout/target/ci/advisories-day.txt", &today());
+    let failing = scratch.path().join("failing");
+    stand_ins(
+        &scratch,
+        &[(
+            "e2e-run",
+            &format!(
+                "mkdir -p target/e2e/chrome\necho 'booted chrome in 3 s' > target/e2e/chrome/boot.txt\nif grep -qx \"$2\" '{}' 2>/dev/null; then echo '== chrome: 0 passed, 0 flaky, 1 failed, 0 skipped'; else echo '== chrome: 1 passed, 0 flaky, 0 failed, 0 skipped'; fi",
+                failing.display()
+            ),
+        )],
+    );
+    let path = ci_path(&scratch, GREEN_CARGO, GREEN_NPM);
+    let ac = "Now drawing from 'AC Power'";
+    let watch = || {
+        let ran = watch_sh(&scratch, &path, ac);
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        stdout(&ran)
+    };
+
+    let hash = one_more_commit(&scratch, "e9t1-words", "style/site.css");
+    assert!(watch().contains(&format!("{hash} e9t1-words: run ended, exit 1")));
+    assert!(verdict(&checkout, &hash).starts_with("red: "));
+    assert_eq!(watch(), "", "a red hash with no lane note run again");
+
+    git(
+        &upstream,
+        &["notes", "--ref=ci-lane", "add", "-m", "alpha", &hash],
+    );
+    let ran = watch();
+    assert!(
+        ran.contains(&format!("{hash} e9t1-words: run ended, exit 0")),
+        "the lane note that came after not run: {ran}"
+    );
+    assert_eq!(
+        verdict(&checkout, &hash),
+        "green: suite, lint, app, advisories, chrome (alpha)"
+    );
+    assert_eq!(watch(), "", "a green hash run again");
+
+    fs::write(&failing, "beta\n").expect("beta set to fail");
+    let next = one_more_commit(&scratch, "e9t1-words", "style/next.css");
+    git(
+        &upstream,
+        &["notes", "--ref=ci-lane", "add", "-m", "beta", &next],
+    );
+    assert!(watch().contains(&format!("{next} e9t1-words: run ended, exit 1")));
+    assert_eq!(watch(), "", "a hash red for its lane's failure run again");
+}
+
+/// ci/merge.sh refuses a green tip that conflicts with main (exit 1, one
+/// line why), main and the task's branch left as they were (a sister
+/// project's, `/alignment` ci 53).
+#[test]
+fn a_merge_refuses_a_branch_that_does_not_merge_cleanly() {
+    let scratch = Scratch::new("ci-merge-conflict");
+    let hash = merge_world(&scratch);
+    let upstream = scratch.path().join("upstream");
+    let checkout = scratch.path().join("checkout");
+    let project = scratch.path().join("project");
+    git(&upstream, &["switch", "-q", "main"]);
+    scratch.write("upstream/src-tauri/.keep", "changed on main\n");
+    git(&upstream, &["commit", "-q", "-am", "a change on main"]);
+    git(&upstream, &["switch", "-q", "--detach"]);
+    let main = short(&upstream, "main");
+    git(&checkout, &["fetch", "-q", "origin"]);
+    let ran = ci_launch(
+        &scratch,
+        &[&hash, "e9t1-words", "--no-app"],
+        &ci_path(&scratch, GREEN_CARGO, GREEN_NPM),
+    );
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    git(&project, &["fetch", "-q", "origin"]);
+
+    let refused = merge_sh(&scratch, &[&hash, "e9t1-words", "main"]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("it does not merge cleanly into main"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(short(&upstream, "main"), main, "a refused merge moved main");
+    assert_eq!(short(&upstream, "e9t1-words"), hash, "the branch moved");
+    assert_eq!(git(&project, &["worktree", "list"]).lines().count(), 1);
 }
 
 /// Today's date as `date` writes the daily audit's day.

@@ -17,9 +17,16 @@ export const DEPS = ".claude/deps.md";
 
 const GHSA = /GHSA(?:-[a-z0-9]{4}){3}/g;
 
+// The warnings a run allows: a crate no one keeps up or a release pulled.
+// Any other kind (unsound, notice) is red as a vulnerability is, unless
+// .cargo/audit.toml ignores its id (a sister project's, `/alignment` ci 47,
+// 2026-12-14).
+const ALLOWED = new Set(["unmaintained", "yanked"]);
+
 /**
  * The vulnerabilities `cargo audit --json` reports, its RustSec id to its
- * crate, and its warnings (unmaintained, yanked) as words.
+ * crate, with the warnings of a kind not [`ALLOWED`] among them, and the
+ * allowed warnings (unmaintained, yanked) as words.
  * @param {string} json
  */
 export const crates = (json) => {
@@ -36,6 +43,10 @@ export const crates = (json) => {
   const warned = [];
   for (const [kind, list] of Object.entries(report.warnings ?? {})) {
     for (const { package: crate, advisory } of list) {
+      if (!ALLOWED.has(kind)) {
+        found.set(advisory?.id ?? `${kind} ${crate.name}`, crate.name);
+        continue;
+      }
       warned.push(
         `${kind} ${crate.name} ${crate.version}${advisory ? ` (${advisory.id})` : ""}`
       );
