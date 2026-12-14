@@ -23,7 +23,7 @@ use crate::views::{
 /// The dialog's box: centred by the browser in the top layer over a dim
 /// veil, a form's width, 384px at most, 16px inside the screen; taller than
 /// the screen, it scrolls inside itself, never the page behind it.
-pub const DIALOG: &str = "m-auto w-[min(100%-2rem,24rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain shape-control border border-ink-muted bg-surface p-6 text-ink backdrop:bg-veil";
+pub const DIALOG: &str = "m-auto w-[min(100%-2rem,24rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-md border border-ink-muted bg-surface p-6 text-ink backdrop:bg-veil";
 
 /// A dialog's heading.
 pub const DIALOG_TITLE: &str = "text-xl font-bold tracking-tight";
@@ -147,7 +147,7 @@ pub fn PartsPage() -> impl IntoView {
 #[component]
 pub fn Badge(count: u32, #[prop(into)] what: String) -> impl IntoView {
     view! {
-        <span class="inline-flex min-w-6 items-center justify-center shape-round bg-primary px-1.5 text-sm font-semibold text-on-primary">
+        <span class="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-sm font-semibold text-on-primary">
             {count}
             <span class="sr-only">{format!(" {what}")}</span>
         </span>

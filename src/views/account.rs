@@ -123,7 +123,7 @@ pub fn AccountPage(
                         alt="Your picture"
                         width="96"
                         height="96"
-                        class="mt-6 size-24 shape-round"
+                        class="mt-6 size-24 rounded-full"
                     />
                 }
             })}
