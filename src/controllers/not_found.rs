@@ -174,7 +174,19 @@ fn site(ctx: &AppContext) -> Result<Router> {
         })?;
         // `if_not_present`: a file carries no Cache-Control of its own and
         // gets the configured one; the miss handler sets `no-store` itself.
-        site = site.layer(SetResponseHeaderLayer::if_not_present(CACHE_CONTROL, value));
+        // Only a file's own answers: a wrong method's 405, a folder's
+        // redirect or an error kept a year by a cache between would outlive
+        // the fix of what caused it.
+        site = site.layer(SetResponseHeaderLayer::if_not_present(
+            CACHE_CONTROL,
+            move |res: &Response| {
+                matches!(
+                    res.status(),
+                    StatusCode::OK | StatusCode::PARTIAL_CONTENT | StatusCode::NOT_MODIFIED
+                )
+                .then(|| value.clone())
+            },
+        ));
     }
     // The files behind a generous bucket of their own
     // (`settings.file_rate_limit`, off where the files are rechecked on
