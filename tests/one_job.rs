@@ -168,6 +168,35 @@ fn every_migration_runs_in_one_transaction() {
     );
 }
 
+/// A browser test's reload is `Page::reload` (e2e/src/page.rs), never the
+/// driver's own `refresh` nor a `location.reload` of its own: a driver's
+/// refresh can answer before the load begins, and a check after it read
+/// the old page (a sister project's, 2026-12-11; `/alignment` guards 154,
+/// 2026-12-14).
+#[test]
+fn every_browser_tests_reload_is_page_reload() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = root.join("e2e/src/page.rs");
+    let found: Vec<String> = ["e2e/src", "e2e/tests"]
+        .iter()
+        .flat_map(|dir| sources(&root.join(dir)))
+        .filter(|path| *path != home)
+        .flat_map(|path| {
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            code_lines(&text)
+                .filter(|(_, line)| line.contains(".refresh()") || line.contains("location.reload"))
+                .map(|(number, line)| format!("{}:{number}: {}", path.display(), line.trim()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "a page reloaded outside `Page::reload` (e2e/src/page.rs):\n{}",
+        found.join("\n")
+    );
+}
+
 /// An island lives in `src/islands.rs` or its folder, the one module both
 /// halves compile: one marked anywhere else renders but never runs
 /// (CLAUDE.md, Islands, htmx and Alpine; a guard since 2026-12-10).

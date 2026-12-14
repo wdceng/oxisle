@@ -321,7 +321,11 @@ impl Page {
     /// The screen turned a quarter (`sideways`), auto-rotation off, as a
     /// person holds the phone with the rotation locked; or upright again,
     /// auto-rotation back as it was found (`auto`, [`Page::auto_rotation`]).
+    /// On iOS the Simulator turned by the driver, `auto` unread.
     pub async fn turned(&self, sideways: bool, auto: &str) -> WebDriverResult<()> {
+        if self.browser.is_ios_app() {
+            return self.ios_turned(sideways).await;
+        }
         let rotation = if sideways { "1" } else { "0" };
         let put = |name: &'static str, value: String| async move {
             self.on_device(&["shell", "settings", "put", "system", name, &value])
@@ -343,6 +347,44 @@ impl Page {
                 .await
                 .map(drop),
             (false, auto) => put("accelerometer_rotation", auto.to_owned()).await,
+        }
+    }
+
+    /// The iOS Simulator turned on its side where its runtime turns:
+    /// `false` where it refuses ("Unable To Rotate Device"), so a test
+    /// keeps its upright checks and skips the rest. Android always turns.
+    pub async fn turned_where_it_turns(&self) -> WebDriverResult<bool> {
+        if self.browser.is_ios_app() {
+            self.ios_turned_where_it_turns().await
+        } else {
+            Err(WebDriverError::FatalError(
+                "Android turns by `Page::turned`".to_owned(),
+            ))
+        }
+    }
+
+    /// The iOS Simulator's text size (Dynamic Type) set to `size`, as
+    /// Settings does: `large` iOS's own, `extra-extra-large` larger.
+    /// Android's is [`Page::font_scale`].
+    pub async fn text_size(&self, size: &str) -> WebDriverResult<()> {
+        if self.browser.is_ios_app() {
+            device_ios::text_size(self, size).await
+        } else {
+            Err(WebDriverError::FatalError(
+                "Android's text size is `Page::font_scale`".to_owned(),
+            ))
+        }
+    }
+
+    /// Two fingers spread apart around the page's point `(x, y)`, a pinch
+    /// that zooms in, on the iOS app's native side, as a person's.
+    pub async fn spread(&self, x: f64, y: f64) -> WebDriverResult<()> {
+        if self.browser.is_ios_app() {
+            device_ios::spread_at(self, x, y).await
+        } else {
+            Err(WebDriverError::FatalError(
+                "a spread on the iOS app's side alone".to_owned(),
+            ))
         }
     }
 

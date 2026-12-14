@@ -845,8 +845,7 @@ async fn a_reload_comes_back_where_it_was_scrolled() {
             &format!("return Math.abs((history.state?.pageScroll ?? -1) - {before}) < 2"),
         )
         .await?;
-        page.driver.refresh().await?;
-        page.ready().await?;
+        page.reload().await?;
         page.until(
             "the scroll put back",
             &format!("return Math.abs(window.scrollY - {before}) < 2"),

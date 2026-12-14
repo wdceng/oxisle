@@ -566,6 +566,20 @@ impl Page {
         Ok(self.eval("return window.__e2eMark === true").await? == Value::Bool(true))
     }
 
+    /// The page reloaded, as the browser's button does (the page's own
+    /// call: a driver's refresh can answer before the load begins, and a
+    /// check after it read the old page), and the new document ready.
+    pub async fn reload(&self) -> WebDriverResult<()> {
+        self.mark().await?;
+        self.eval("location.reload(); return true").await?;
+        self.until(
+            "the page loaded anew",
+            "return window.__e2eMark !== true && document.readyState === 'complete'",
+        )
+        .await?;
+        self.ready().await
+    }
+
     /// The page at a phone's width for a test of the phone's layout: a
     /// desktop browser's page sized to an iPhone's 390 by 844, a phone's
     /// screen as it is. A tablet's layout isn't the phone's, so there the

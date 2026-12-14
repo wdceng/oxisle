@@ -12,6 +12,7 @@
 use std::time::Duration;
 
 use app_e2e::{Browser, app_package, app_started, browse_app, browse_app_offline};
+use serde_json::Value;
 
 /// The app started over the last green build and fresh before the tests
 /// (`e2e/run.sh`): no crash on either path, an update or a first launch.
@@ -116,6 +117,126 @@ async fn another_sites_link_goes_to_safari_and_the_app_stays() {
             "the app still on the document the link was on, not started again"
         );
         Ok(())
+    })
+    .await;
+}
+
+/// The page's root text size and whether its font is the site's, read as a
+/// script's answer: `[size, site_font]`.
+const ROOT_TEXT: &str = "const html = getComputedStyle(document.documentElement);
+     const first = family => family.split(',')[0].replace(/[\"'\\s]/g, '');
+     return [parseFloat(html.fontSize),
+             first(html.fontFamily) === first(html.getPropertyValue('--font-sans'))]";
+
+/// The app's text follows iOS's text size (Dynamic Type,
+/// `-apple-system-body` under `:root[data-app]`, style/tailwind.css): the
+/// page's root larger at a larger size, the site's font kept over the
+/// system's at both. The Simulator back at iOS's own size whatever the
+/// result: the lane's later tests share it.
+#[tokio::test]
+async fn the_apps_text_follows_the_phones_size() {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.text_size("large").await?;
+        page.open("/").await?;
+        let plain = page.eval(ROOT_TEXT).await?;
+        page.text_size("extra-extra-large").await?;
+        let larger = async {
+            page.open("/").await?;
+            page.eval(ROOT_TEXT).await
+        }
+        .await;
+        let restored = page.text_size("large").await;
+        let larger = larger?;
+        restored?;
+        let size = |read: &Value| read[0].as_f64().unwrap_or_default();
+        assert!(
+            size(&larger) > size(&plain) && plain[1] == true && larger[1] == true,
+            "at iOS's size {plain}, at a larger one {larger}: the root's text larger, the site's font at both"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// No pinch in the app: two fingers spread on the page leave it at its
+/// scale (the app's viewport, `user-scalable=no`, src/views/layout.rs), its
+/// text following the phone's size instead. The fingers counted on the
+/// page, so a spread that never reached it cannot pass.
+#[tokio::test]
+async fn the_app_takes_no_pinch() {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        let middle = page
+            .eval(
+                "window.__fingers = 0;
+                 addEventListener('touchstart', e => { __fingers = Math.max(__fingers, e.touches.length) }, { passive: true });
+                 return [innerWidth / 2, innerHeight / 2]",
+            )
+            .await?;
+        let at = |i: usize| middle[i].as_f64().unwrap_or(200.0);
+        page.spread(at(0), at(1)).await?;
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let felt = page
+            .eval("return [window.__fingers, visualViewport.scale]")
+            .await?;
+        assert!(
+            felt[0].as_u64() == Some(2) && felt[1].as_f64() == Some(1.0),
+            "two fingers felt and the page at its scale: {felt}"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// A turn of the screen keeps the page (the Info.plist's orientations):
+/// sideways, then upright, the same document and the sign-in form's email
+/// as typed. Upright again whatever happened; a skip where the Simulator's
+/// runtime refuses to turn.
+#[tokio::test]
+async fn a_turn_keeps_the_page() {
+    const TYPED: &str = "turned@example.com";
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.open("/login").await?;
+        page.eval(&format!(
+            "document.getElementById('email').value = {TYPED:?}; return true"
+        ))
+        .await?;
+        page.mark().await?;
+        let kept = format!(
+            "return window.__e2eMark === true && document.getElementById('email').value === {TYPED:?}"
+        );
+        if !page.turned_where_it_turns().await? {
+            page.skip("this Simulator's runtime refuses to turn (Unable To Rotate Device)");
+            return Ok(());
+        }
+        let sideways = page.until("the page kept through a turn sideways", &kept).await;
+        let upright = page.turned(false, "").await;
+        sideways?;
+        upright?;
+        page.until("the page kept through a turn upright", &kept).await
+    })
+    .await;
+}
+
+/// The page's header clear of the status bar the app draws under (the
+/// app's `viewport-fit=cover`, its room on the page as `--safe-area-top`):
+/// the room more than none, the header's sign-in link below it.
+#[tokio::test]
+async fn the_page_stays_clear_of_the_bars() {
+    const ROOM: &str = "const room = parseFloat(getComputedStyle(document.documentElement)
+             .getPropertyValue('--safe-area-top')) || 0;
+         const top = document.querySelector('header a').getBoundingClientRect().top;";
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.until_saying(
+            "the header's link below the status bar's room",
+            &format!("{ROOM} return room > 0 && top >= room - 1"),
+            Some(&format!("{ROOM} return {{ room, top }}")),
+            Duration::from_secs(5),
+        )
+        .await
     })
     .await;
 }
