@@ -826,6 +826,12 @@ moves to `tried-and-dropped.md`.
   account page and the reset link alike, with the browser named and a
   link to choose another: a change nobody asked for is someone else's
   (OWASP ASVS 4.0.3, 2.2.3). As an islands app on this stack.
+- 2026-12-14: **The iPhone app's data stays off its backups too:** the
+  plugin marks `Library/Preferences`, `WebKit` and `Cookies` excluded at
+  every start, off the main thread; folders, since a defaults plist
+  written anew drops a file's flag (Apple's "Optimizing your app's data
+  for iCloud Backup"). As an islands app on this stack (`/alignment`
+  guards 162).
 - 2026-11-17: **The Android app's data stays off backups and new
   phones:** `allowBackup` off, plus `data_extraction_rules.xml` for
   Android 12 and up, whose phone-to-phone transfer ignores the flag. The

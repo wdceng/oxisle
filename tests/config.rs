@@ -1438,6 +1438,28 @@ fn the_sites_mail_has_one_bucket(#[case] env: Environment, #[case] mail: (u32, u
     );
 }
 
+/// The iPhone app's language is the site's (`LANG`), in the Xcode project
+/// and the app's Info.plist, so iOS's own words in it follow the site's (a
+/// sister project's, `/alignment` guards 137, 2026-12-14). Here, not in the
+/// app's tests, which read no file outside src-tauri/ (ci/lib.sh's
+/// `ci_app_sources`).
+#[test]
+fn the_iphones_app_speaks_the_sites_language() {
+    let lang = app::views::layout::LANG;
+    let project =
+        std::fs::read_to_string("src-tauri/gen/apple/app-native.xcodeproj/project.pbxproj")
+            .expect("the Xcode project");
+    assert!(project.contains(&format!("developmentRegion = {lang};")));
+    assert!(project.contains(&format!(
+        "knownRegions = (\n\t\t\t\tBase,\n\t\t\t\t{lang},\n\t\t\t);"
+    )));
+    let info = std::fs::read_to_string("src-tauri/gen/apple/app-native_iOS/Info.plist")
+        .expect("the app's Info.plist");
+    assert!(info.contains(
+        "<key>CFBundleDevelopmentRegion</key>\n\t<string>$(DEVELOPMENT_LANGUAGE)</string>"
+    ));
+}
+
 /// The app's start page (src-tauri/offline/start.js) asks `SITE` for
 /// `/up`, which the app's CSP allows only to `connect-src`
 /// (src-tauri/tauri.conf.json): one address in two places. Apart, the start

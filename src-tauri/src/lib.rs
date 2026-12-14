@@ -440,6 +440,84 @@ mod tests {
             gradle.contains("include(\"**/*.pro\")"),
             "the release build reads every .pro file"
         );
+        // And by the signature Rust calls it with: the keep rule's and the
+        // Kotlin's parameters and return the JNI signature's, a method R8
+        // kept under another signature as missing as one not kept (a sister
+        // project's, `/alignment` guards 126, 2026-12-14).
+        let java = |code: u8| match code {
+            b'I' => "int",
+            b'Z' => "boolean",
+            b'V' => "void",
+            _ => "",
+        };
+        let kotlin_type = |java: &str| match java {
+            "int" => "Int",
+            "boolean" => "Boolean",
+            "java.lang.String" => "String",
+            _ => "",
+        };
+        let mut signed: Vec<(&str, &str)> = source
+            .split(call)
+            .skip(1)
+            .filter_map(|after| {
+                let mut quoted = after.split('"').skip(1).step_by(2);
+                Some((quoted.next()?, quoted.next()?))
+            })
+            .collect();
+        signed.sort_unstable();
+        signed.dedup();
+        assert_eq!(
+            signed.len(),
+            called.len(),
+            "one signature a name: {signed:?}"
+        );
+        for (name, signature) in signed {
+            let (parameters, returns) = signature
+                .strip_prefix('(')
+                .and_then(|rest| rest.split_once(')'))
+                .unwrap_or_else(|| panic!("{name}: {signature} is no JNI signature"));
+            let mut types = Vec::new();
+            let mut rest = parameters;
+            while let Some(code) = rest.bytes().next() {
+                if code == b'L' {
+                    let (class, after) = rest[1..]
+                        .split_once(';')
+                        .unwrap_or_else(|| panic!("{name}: {signature}"));
+                    types.push(class.replace('/', "."));
+                    rest = after;
+                } else {
+                    assert!(!java(code).is_empty(), "{name}: {signature}'s {code}");
+                    types.push(java(code).to_owned());
+                    rest = &rest[1..];
+                }
+            }
+            let returns = java(returns.bytes().next().unwrap_or_default());
+            let rule = format!("public {returns} {name}({});", types.join(", "));
+            assert!(
+                kept.contains(&rule),
+                "{name} called as {signature}, not kept as {rule}: {kept}"
+            );
+            let declared: Vec<&str> = kotlin
+                .split_once(&format!("fun {name}("))
+                .and_then(|(_, rest)| rest.split_once(')'))
+                .map(|(declared, _)| declared)
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|parameter| parameter.split_once(':'))
+                .map(|(_, kind)| kind.trim())
+                .collect();
+            let expected: Vec<&str> = types.iter().map(|class| kotlin_type(class)).collect();
+            assert_eq!(declared, expected, "{name}'s Kotlin parameters");
+            let after = kotlin
+                .split_once(&format!("fun {name}("))
+                .and_then(|(_, rest)| rest.split_once(')'))
+                .map(|(_, after)| after.trim_start())
+                .unwrap_or_default();
+            assert!(
+                returns == "void" && after.starts_with('{'),
+                "{name} returns nothing in Kotlin, as Rust calls it"
+            );
+        }
     }
 
     /// Gradle's download is checked against its published sum, so a
@@ -774,16 +852,187 @@ mod tests {
         }
     }
 
-    /// The Android app's activity runs in a task of its own, so another
-    /// app's cannot take its place there (task hijacking, OWASP MASTG); a
-    /// manifest Tauri writes again would lose it.
+    /// Android's release app sends nothing in plain HTTP, only the debug
+    /// builds may, and the app lanes' release, signed with the debug key no
+    /// store takes: the manifest takes the value from Gradle, off by
+    /// default. And the activity is a task of its own, opened once, so
+    /// another app's cannot take its place there (task hijacking, OWASP
+    /// MASTG); a manifest Tauri writes again would lose them (a sister
+    /// project's, `/alignment` guards 119, 2026-12-14).
     #[test]
-    fn the_android_activity_keeps_a_task_of_its_own() {
+    fn androids_release_speaks_no_plain_http_in_a_task_of_its_own() {
+        let gradle = include_str!("../gen/android/app/build.gradle.kts");
+        // A block, to the brace at its opening's indent.
+        let block = |opening: &str| {
+            let indent = &opening[..opening.len() - opening.trim_start().len()];
+            gradle
+                .split_once(opening)
+                .and_then(|(_, rest)| rest.split_once(&format!("\n{indent}}}\n")))
+                .map(|(block, _)| block)
+                .unwrap_or_else(|| panic!("build.gradle.kts: no {opening}"))
+        };
+        let placeholder =
+            |on: bool| format!("manifestPlaceholders[\"usesCleartextTraffic\"] = \"{on}\"");
+        assert!(
+            block("    defaultConfig {").contains(&placeholder(false)),
+            "plain HTTP not off by default"
+        );
+        assert!(
+            block("        getByName(\"debug\") {").contains(&placeholder(true)),
+            "plain HTTP not on for debug"
+        );
+        let release = block("        getByName(\"release\") {");
+        let (before, rest) = release
+            .split_once("            if (forTests) {")
+            .expect("the release's test arm");
+        let (for_tests, after) = rest.split_once("} else {").expect("the release's own arm");
+        assert!(
+            before.contains("providers.environmentVariable(\"E2E_APP_RELEASE\").orNull == \"1\""),
+            "the test arm not read from E2E_APP_RELEASE alone: {before}"
+        );
+        assert!(
+            for_tests.contains(&placeholder(true))
+                && for_tests.contains("signingConfigs.getByName(\"debug\")"),
+            "the tests' release not on plain HTTP with the debug key: {for_tests}"
+        );
+        assert!(
+            !before.contains("usesCleartextTraffic") && !after.contains("usesCleartextTraffic"),
+            "the release build sets plain HTTP outside the tests' arm"
+        );
+        assert_eq!(
+            gradle.matches(&placeholder(true)).count(),
+            2,
+            "plain HTTP on for another build than debug and the tests' release"
+        );
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        assert_eq!(
+            manifest.matches("android:usesCleartextTraffic=").count(),
+            1,
+            "{manifest}"
+        );
+        assert!(
+            manifest.contains(r#"android:usesCleartextTraffic="${usesCleartextTraffic}""#),
+            "the manifest does not take Gradle's value"
+        );
+        let activity = manifest
+            .split("<activity")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('>'))
+            .map(|(attributes, _)| attributes)
+            .find(|attributes| attributes.contains(r#"android:name=".MainActivity""#))
+            .expect("the main activity");
+        for attribute in [
+            r#"android:taskAffinity="""#,
+            r#"android:launchMode="singleTask""#,
+        ] {
+            assert!(activity.contains(attribute), "{attribute} in {activity}");
+        }
+    }
+
+    /// Of Android's components only the activity, which the launcher
+    /// opens, is open to other apps; every component says which it is, the
+    /// file provider granting a file by its own URI alone (a sister
+    /// project's, `/alignment` guards 122, 2026-12-14).
+    #[test]
+    fn only_the_activity_is_open_to_other_apps() {
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        let mut open = Vec::new();
+        for kind in ["activity", "provider", "service", "receiver"] {
+            for tag in manifest
+                .split(&format!("<{kind}"))
+                .skip(1)
+                .filter_map(|rest| rest.split_once('>'))
+                .map(|(attributes, _)| attributes)
+                .filter(|attributes| !attributes.contains(r#"tools:node="remove""#))
+            {
+                let attribute = |name: &str| {
+                    tag.split_once(&format!("{name}=\""))
+                        .and_then(|(_, rest)| rest.split_once('"'))
+                        .map(|(value, _)| value)
+                };
+                let name = attribute("android:name").unwrap_or_else(|| panic!("{tag}"));
+                match attribute("android:exported") {
+                    Some("true") => open.push(name),
+                    Some("false") => {}
+                    other => panic!("{kind} {name}: exported {other:?}"),
+                }
+                if name == "androidx.core.content.FileProvider" {
+                    assert_eq!(attribute("android:grantUriPermissions"), Some("true"));
+                }
+            }
+        }
+        assert_eq!(open, vec![".MainActivity"]);
+    }
+
+    /// The Android app compiles against and targets one system, Android 17
+    /// (SDK 37), the system of its lane, `app-android-17`; its release is
+    /// shrunk by R8 (a sister project's, `/alignment` guards 124,
+    /// 2026-12-14).
+    #[test]
+    fn androids_app_targets_one_system_and_its_release_is_shrunk() {
+        let gradle = include_str!("../gen/android/app/build.gradle.kts");
+        let number = |key: &str| {
+            gradle
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(key))
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("build.gradle.kts: no {key}"))
+        };
+        assert_eq!(
+            (number("compileSdk = "), number("targetSdk = ")),
+            (37, 37),
+            "the app's compileSdk and targetSdk"
+        );
+        let shrink = gradle
+            .split_once("getByName(\"release\") {")
+            .and_then(|(_, rest)| rest.split_once("optimization {"))
+            .and_then(|(_, rest)| rest.split_once('}'))
+            .map(|(block, _)| block.trim())
+            .expect("the release's optimization");
+        assert_eq!(shrink, "enable = true", "the release not shrunk");
+    }
+
+    /// Android's launcher icon, an adaptive one: each of its layers is
+    /// there, the foreground in every density, the background a colour,
+    /// so the launcher draws no blank layer (a sister project's,
+    /// `/alignment` guards 125, 2026-12-14).
+    #[test]
+    fn androids_adaptive_icon_has_each_of_its_layers() {
         let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
         assert!(
-            manifest.contains("android:taskAffinity=\"\""),
-            "MainActivity's taskAffinity empty"
+            manifest.contains("android:icon=\"@mipmap/ic_launcher\""),
+            "the manifest's icon"
         );
+        let icon =
+            include_str!("../gen/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml");
+        assert!(icon.contains("<adaptive-icon"), "not an adaptive icon");
+        let layer = |layer: &str| {
+            icon.split_once(&format!("<{layer} android:drawable=\"@"))
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map(|(reference, _)| reference)
+                .unwrap_or_else(|| panic!("no {layer} layer"))
+        };
+        let res =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android/app/src/main/res");
+        let foreground = layer("foreground")
+            .strip_prefix("mipmap/")
+            .expect("the foreground a mipmap");
+        for density in ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"] {
+            let folder = res.join(format!("mipmap-{density}"));
+            assert!(
+                folder.join(format!("{foreground}.png")).is_file()
+                    || folder.join(format!("{foreground}.xml")).is_file(),
+                "mipmap-{density}: no {foreground}"
+            );
+        }
+        let background = layer("background")
+            .strip_prefix("color/")
+            .expect("the background a colour");
+        let colours = std::fs::read_dir(res.join("values"))
+            .expect("res/values")
+            .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path()).ok())
+            .any(|values| values.contains(&format!("<color name=\"{background}\">#")));
+        assert!(colours, "res/values: no colour {background}");
     }
 
     /// Nothing of the Android app's in a backup or carried to a new phone:
@@ -1139,5 +1388,349 @@ mod tests {
                 assert!(!code.contains(written), "{name} writes {written}");
             }
         }
+    }
+
+    /// No config grants the page a capability: Tauri takes capabilities
+    /// written inline in the config, and merges a platform's config over
+    /// the main one, so the app has one config and no capabilities at all,
+    /// no command allowed to any page (a sister project's, `/alignment`
+    /// guards 111, 2026-12-14).
+    #[test]
+    fn no_config_grants_the_page_a_capability() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("JSON");
+        assert!(
+            config["app"]["security"].get("capabilities").is_none(),
+            "capabilities written inline in tauri.conf.json"
+        );
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(
+            !folder.join("capabilities").exists(),
+            "a capabilities folder"
+        );
+        let mut configs: Vec<String> = std::fs::read_dir(folder)
+            .expect("src-tauri/")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.to_lowercase().starts_with("tauri."))
+            .collect();
+        configs.sort_unstable();
+        assert_eq!(configs, vec!["tauri.conf.json"], "another Tauri config");
+    }
+
+    /// The apps take no URL scheme of their own, which any other app could
+    /// open them with: Android's manifest names none, and no plist a URL
+    /// type (a sister project's, `/alignment` guards 123, 2026-12-14).
+    #[test]
+    fn the_apps_take_no_scheme_of_their_own() {
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        assert!(!manifest.contains("android:scheme="), "an Android scheme");
+        for (path, text) in [
+            ("Info.ios.plist", include_str!("../Info.ios.plist")),
+            (
+                "app-native_iOS/Info.plist",
+                include_str!("../gen/apple/app-native_iOS/Info.plist"),
+            ),
+            ("project.yml", include_str!("../gen/apple/project.yml")),
+        ] {
+            assert!(!text.contains("CFBundleURLTypes"), "{path}: a URL type");
+        }
+    }
+
+    /// A store's build keeps its webview closed to a debugger: `devtools`
+    /// is a feature of its own, which only the app lanes' release asks for
+    /// (`app-for.sh`), no default turning it on and `tauri` taking no
+    /// feature by itself (a sister project's, `/alignment` guards 128 and
+    /// policy 37, 2026-12-14).
+    #[test]
+    fn a_store_build_has_no_devtools() {
+        let manifest = include_str!("../Cargo.toml");
+        let section = |name: &str| {
+            manifest
+                .split_once(&format!("\n[{name}]\n"))
+                .map(|(_, rest)| rest.split("\n[").next().unwrap_or_default())
+                .unwrap_or_else(|| panic!("Cargo.toml: no [{name}]"))
+        };
+        let code = |text: &'static str| {
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            code(section("features")),
+            vec![r#"devtools = ["tauri/devtools"]"#]
+        );
+        let tauri: Vec<&str> = code(section("dependencies"))
+            .into_iter()
+            .filter(|line| line.starts_with("tauri ="))
+            .collect();
+        assert_eq!(tauri.len(), 1, "{tauri:?}");
+        assert!(tauri[0].contains("features = []"), "{}", tauri[0]);
+    }
+
+    /// The app's own Rust, its tests left out, read as one text.
+    fn app_code() -> String {
+        [
+            include_str!("lib.rs"),
+            include_str!("../app-mark/src/lib.rs"),
+        ]
+        .map(|source| source.split("#[cfg(test)]").next().unwrap_or_default())
+        .concat()
+    }
+
+    /// Android's activity asked in one place, through the webview's JNI
+    /// handle once (a sister project's, eight copies until its review of
+    /// 2026-11-20; `/alignment` guards 114, 2026-12-14).
+    #[test]
+    fn android_is_asked_in_one_place() {
+        let asked = ["jni_handle", "().exec("].concat();
+        assert_eq!(app_code().matches(&asked).count(), 1, "{asked} again");
+    }
+
+    /// Every Swift command the plugin's Rust calls by its name is a method
+    /// of its Swift (`@objc public func`), as Android's every JNI name is
+    /// held (`androids_release_keeps_every_method_rust_calls`): a rename or
+    /// a typo is refused at run time alone (a sister project's, `/alignment`
+    /// guards 163, 2026-12-14).
+    #[test]
+    fn every_swift_command_the_rust_calls_is_the_swifts() {
+        let rust = include_str!("../app-mark/src/lib.rs");
+        let swift = include_str!("../app-mark/ios/Sources/AppMarkPlugin.swift");
+        let called: Vec<&str> = rust
+            .split("run_mobile_plugin::<")
+            .skip(1)
+            .filter_map(|after| after.split_once(">(").map(|(_, rest)| rest.trim_start()))
+            .filter_map(|after| after.strip_prefix('"')?.split_once('"'))
+            .map(|(name, _)| name)
+            .collect();
+        assert!(!called.is_empty(), "no call found");
+        for name in called {
+            assert!(
+                swift.contains(&format!("@objc public func {name}(")),
+                "the Rust calls {name}, no such Swift method"
+            );
+        }
+    }
+
+    /// A Swift call answers before it waits on the main thread: no
+    /// `DispatchQueue.main.sync`, and no `invoke.resolve` or
+    /// `invoke.reject` inside a main queue's block, which a command waiting
+    /// on that thread for its answer would freeze the app on (a sister
+    /// project's freeze of 2026-11-13; `/alignment` guards 164,
+    /// 2026-12-14).
+    #[test]
+    fn no_swift_call_answers_from_the_main_queue() {
+        let mut found = Vec::new();
+        for (file, source) in [
+            (
+                "AppMarkPlugin.swift",
+                include_str!("../app-mark/ios/Sources/AppMarkPlugin.swift"),
+            ),
+            ("opaque.swift", include_str!("../opaque.swift")),
+        ] {
+            if source.contains("DispatchQueue.main.sync") {
+                found.push(format!("{file}: DispatchQueue.main.sync"));
+            }
+            let mains = ["DispatchQueue.main.", "MainActor.run", "Task { @MainActor"]
+                .into_iter()
+                .flat_map(|main| source.match_indices(main));
+            for (at, _) in mains {
+                let rest = &source[at..];
+                // The block opened on the call's own line, a trailing closure.
+                let Some(open) = rest.find('{').filter(|&open| !rest[..open].contains('\n')) else {
+                    continue;
+                };
+                let mut depth = 0_usize;
+                let mut end = rest.len();
+                for (i, c) in rest[open..].char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = open + i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let block = &rest[open..end];
+                if block.contains("invoke.resolve") || block.contains("invoke.reject") {
+                    let line = source[..at].lines().count() + 1;
+                    found.push(format!("{file}:{line}: answers inside the main queue"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "{}", found.join("\n"));
+    }
+
+    /// The iPhone's backup takes nothing of the app's, as Android's
+    /// (`the_android_apps_data_stays_off_backups`): the plugin marks, at
+    /// every start, the folders that hold the standard defaults and the
+    /// webview's store and cookies (the session) as kept out of it (a
+    /// sister project's, `/alignment` guards 162, 2026-12-14).
+    #[test]
+    fn the_iphones_backup_takes_nothing_of_the_apps() {
+        let swift = include_str!("../app-mark/ios/Sources/AppMarkPlugin.swift");
+        let start = swift
+            .split_once("override init() {")
+            .and_then(|(_, rest)| rest.split_once("\n  }\n"))
+            .map(|(body, _)| body)
+            .expect("the plugin's init");
+        assert!(
+            start.contains("AppMarkPlugin.keepOutOfBackup()"),
+            "not at the start: {start}"
+        );
+        for marked in [
+            r#"["Preferences", "WebKit", "Cookies"]"#,
+            "values.isExcludedFromBackup = true",
+            "try folder.setResourceValues(values)",
+        ] {
+            assert!(swift.contains(marked), "the plugin lacks {marked}");
+        }
+    }
+
+    /// The string a plist gives `key`.
+    fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
+        plist
+            .split_once(&format!("<key>{key}</key>"))
+            .and_then(|(_, rest)| rest.trim_start().strip_prefix("<string>"))
+            .and_then(|rest| rest.split_once("</string>"))
+            .map(|(value, _)| value)
+    }
+
+    /// The app's name, `productName` in tauri.conf.json.
+    fn product_name() -> String {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("JSON");
+        config["productName"]
+            .as_str()
+            .expect("the app's name")
+            .to_owned()
+    }
+
+    /// The iPhone's app is named in ASCII, its file and executable the
+    /// Xcode project's `PRODUCT_NAME`, the same as Tauri's: a letter
+    /// outside ASCII kept iOS's notification service from matching the
+    /// process to its app (a sister project's, 2026-11-05; `/alignment`
+    /// guards 133, 2026-12-14).
+    #[test]
+    fn the_iphones_app_is_named_in_ascii_as_tauri_names_it() {
+        let name = product_name();
+        assert!(name.is_ascii(), "{name}");
+        let project = include_str!("../gen/apple/project.yml");
+        assert!(
+            project.contains(&format!("PRODUCT_NAME: {name}\n")),
+            "project.yml's PRODUCT_NAME is {name}"
+        );
+        let named: Vec<&str> = include_str!("../gen/apple/app-native.xcodeproj/project.pbxproj")
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("PRODUCT_NAME = \"") && !line.contains("$("))
+            .collect();
+        assert!(!named.is_empty(), "the Xcode project names its app");
+        assert!(
+            named
+                .iter()
+                .all(|line| *line == format!("PRODUCT_NAME = \"{name}\";")),
+            "{named:?}"
+        );
+    }
+
+    /// The name under the icon is the app's, and the app is an iPhone's
+    /// alone, asking only the arm64 and Metal every iPhone iOS 26 runs on
+    /// has (a sister project's, `/alignment` guards 134, 2026-12-14).
+    #[test]
+    fn the_iphones_app_carries_its_name_and_asks_only_what_every_iphone_has() {
+        let app = include_str!("../gen/apple/app-native_iOS/Info.plist");
+        assert_eq!(
+            plist_string(app, "CFBundleDisplayName"),
+            Some(product_name().as_str()),
+            "the name under the icon"
+        );
+        assert!(app.contains("<key>LSRequiresIPhoneOS</key>\n\t<true/>"));
+        assert!(app.contains(
+            "<key>UIRequiredDeviceCapabilities</key>\n\t<array>\n\t\t<string>arm64</string>\n\t\t<string>metal</string>\n\t</array>"
+        ));
+    }
+
+    /// The iPhone's entitlements hold nothing: no push, no passkeys, no
+    /// links, until the app needs one, its line then written here (a sister
+    /// project's, `/alignment` guards 135, 2026-12-14).
+    #[test]
+    fn the_iphones_entitlements_hold_nothing() {
+        let entitlements = include_str!("../gen/apple/app-native_iOS/app-native_iOS.entitlements");
+        assert!(entitlements.contains("<dict/>"), "{entitlements}");
+        assert!(!entitlements.contains("<key>"), "{entitlements}");
+    }
+
+    /// The Xcode project, which builds, signs the app as the spec XcodeGen
+    /// writes it from says: its entitlements file, its id and the config's
+    /// team (none in the template), in the debug build and the release
+    /// alike (a sister project's, `/alignment` guards 136, 2026-12-14).
+    #[test]
+    fn the_xcode_project_signs_the_app_as_the_spec_says() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("JSON");
+        let team = config["bundle"]["iOS"]["developmentTeam"]
+            .as_str()
+            .unwrap_or_default();
+        let id = config["identifier"].as_str().expect("the app's id");
+        let entitlements = include_str!("../gen/apple/project.yml")
+            .split_once("entitlements:\n")
+            .and_then(|(_, rest)| rest.lines().next())
+            .and_then(|line| line.trim().strip_prefix("path: "))
+            .expect("the spec's entitlements");
+        let setting = |block: &str, key: &str| -> String {
+            block
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(&format!("{key} = ")))
+                .map(|value| value.trim_end_matches(';').trim_matches('"').to_owned())
+                .unwrap_or_default()
+        };
+        let signed: Vec<(String, String, String)> =
+            include_str!("../gen/apple/app-native.xcodeproj/project.pbxproj")
+                .split("isa = XCBuildConfiguration;")
+                .skip(1)
+                .map(|rest| rest.split("\n\t\t\tname = ").next().unwrap_or_default())
+                .filter(|block| block.contains("CODE_SIGN_ENTITLEMENTS = "))
+                .map(|block| {
+                    (
+                        setting(block, "CODE_SIGN_ENTITLEMENTS"),
+                        setting(block, "PRODUCT_BUNDLE_IDENTIFIER"),
+                        setting(block, "DEVELOPMENT_TEAM"),
+                    )
+                })
+                .collect();
+        let expected = (entitlements.to_owned(), id.to_owned(), team.to_owned());
+        assert_eq!(
+            signed,
+            vec![expected.clone(), expected],
+            "the Xcode project's signing"
+        );
+    }
+
+    /// Tauri's Podfile names no pod, so its generator never runs `pod
+    /// install` and no build reads its iOS and macOS lines; a pod added
+    /// fails this until the Podfile says the app's iOS and its one target
+    /// (a sister project's, `/alignment` guards 132, 2026-12-14).
+    #[test]
+    fn the_podfile_names_no_pod() {
+        let pods: Vec<&str> = include_str!("../gen/apple/Podfile")
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| line.starts_with("pod "))
+            .collect();
+        assert!(pods.is_empty(), "{pods:?}");
+        assert!(
+            !std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/gen/apple/app-native.xcworkspace"
+            ))
+            .exists(),
+            "a CocoaPods workspace"
+        );
     }
 }

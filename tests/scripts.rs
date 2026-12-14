@@ -195,6 +195,35 @@ impl Drop for Scratch {
     }
 }
 
+/// A run that holds the checkout's lock until the test lets it go: its
+/// pid where run.sh looks, the process stopped and the lock removed on
+/// drop, so a slow machine never sees it end early.
+struct Running {
+    holder: std::process::Child,
+    lock: PathBuf,
+}
+
+impl Running {
+    fn hold_lock(scratch: &Scratch) -> Self {
+        let holder = Command::new("sleep")
+            .arg("600")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("a run that holds the lock");
+        let lock = scratch.write("checkout/target/ci/run.pid", &format!("{}\n", holder.id()));
+        Self { holder, lock }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.holder.kill();
+        let _ = self.holder.wait();
+        let _ = fs::remove_file(&self.lock);
+    }
+}
+
 /// A lane run.sh doesn't know stops with exit 2 and the lanes it does,
 /// before anything is built or started: a mistyped lane would otherwise
 /// build the site for nothing. The 13-inch iPad's lanes among them, gone
@@ -3395,17 +3424,13 @@ fn a_push_starts_its_run_once() {
     git(&checkout, &["checkout", "-q", "--", "."]);
 
     let third = one_more_commit(&scratch, "e9t1-words", "third.txt");
-    let holder = Command::new("/bin/sh")
-        .args(["-c", "sleep 5 >/dev/null 2>&1 & echo $!"])
-        .output()
-        .expect("a run that holds the lock");
-    scratch.write("checkout/target/ci/run.pid", &stdout(&holder));
+    let holder = Running::hold_lock(&scratch);
     assert_eq!(
         said(&watch_sh(&scratch, &path, ac)),
         "",
         "started beside a run"
     );
-    fs::remove_file(checkout.join("target/ci/run.pid")).expect("the lock");
+    drop(holder);
 
     let on_m1 = stand_ins(&scratch, &[("sysctl", "echo 'Apple M1 Max'")]);
     let ran = said(&watch_sh(&scratch, &on_m1, ac));
@@ -3629,17 +3654,13 @@ fn a_quiet_main_is_audited_once_a_day() {
     );
 
     scratch.write(daily, "2000-01-01\n");
-    let holder = Command::new("/bin/sh")
-        .args(["-c", "sleep 5 >/dev/null 2>&1 & echo $!"])
-        .output()
-        .expect("a run that holds the lock");
-    scratch.write("checkout/target/ci/run.pid", &stdout(&holder));
+    let holder = Running::hold_lock(&scratch);
     assert_eq!(
         stdout(&watch_sh(&scratch, &path, ac)),
         "",
         "audited beside a run"
     );
-    fs::remove_file(checkout.join("target/ci/run.pid")).expect("the lock");
+    drop(holder);
 
     let red = ci_path(
         &scratch,

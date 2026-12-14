@@ -15,6 +15,9 @@ import WebKit
 /// the webview here after the start page's load has begun, so the start
 /// page waits for the word before it opens the site (offline/start.js,
 /// `named`).
+///
+/// Its second: what the app keeps on the phone kept out of its backup
+/// ([`keepOutOfBackup`]), as Android's is.
 class AppMarkPlugin: Plugin {
   /// The apps' word, the site's `APP_AGENT` (src/views/layout.rs; a test in
   /// tests/one_job.rs holds the copies the same).
@@ -24,6 +27,39 @@ class AppMarkPlugin: Plugin {
   private weak var webview: WKWebView?
   /// The in-page `agent`, until it has run.
   private var agent: String?
+
+  override init() {
+    super.init()
+    DispatchQueue.global(qos: .utility).async { AppMarkPlugin.keepOutOfBackup() }
+  }
+
+  /// What the app keeps kept out of the phone's backup and its transfer to
+  /// a new phone, as Android's is (`allowBackup` off): the standard
+  /// defaults and the webview's store and cookies (the session). Defaults
+  /// have no key of their own to exclude, and their plist is written anew
+  /// at a save, which drops a file's flag (Apple's "Optimizing your app's
+  /// data for iCloud Backup"), so the folders holding them are marked, made
+  /// first where none is yet, at every start, off the main thread (a sister
+  /// project's, `/alignment` guards 162, 2026-12-14).
+  private static func keepOutOfBackup() {
+    let files = FileManager.default
+    guard let library = files.urls(for: .libraryDirectory, in: .userDomainMask).first else {
+      return
+    }
+    let folders = ["Preferences", "WebKit", "Cookies"].map {
+      library.appendingPathComponent($0, isDirectory: true)
+    }
+    for var folder in folders {
+      do {
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+      } catch {
+        NSLog("app-mark: %@ not kept out of the backup: %@", folder.path, "\(error)")
+      }
+    }
+  }
 
   /// The webview, once Tauri has made it: named when the script is here.
   override func load(webview: WKWebView) {
