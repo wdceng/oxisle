@@ -956,11 +956,12 @@ fn every_heading_is_the_title_and_every_notice_the_notice() {
     }
 }
 
-/// One look a constant (views/classes.rs, `/alignment` guards 40, 41, 42,
-/// 45, 2026-12-14): a small grey note `NOTE`, a filled button `BUTTON`, a
-/// corner a `shape-*` utility (style/tailwind.css), a link's look `LINK`.
-/// The island's note keeps its own: an island cannot reach the views'
-/// constants, which the server half alone compiles.
+/// One look a constant (views/classes.rs, `/alignment` guards 40, 41, 45,
+/// 2026-12-14): a small grey note `NOTE`, a filled button `BUTTON`, a
+/// link's look `LINK`. The island's note keeps its own: an island cannot
+/// reach the views' constants, which the server half alone compiles. A
+/// corner stays Tailwind's own `rounded-*`: the template keeps Tailwind's
+/// default look, no shape roles (decisions.md, 2026-10-04).
 #[test]
 fn every_look_is_its_constant() {
     assert_one_home(
@@ -972,11 +973,6 @@ fn every_look_is_its_constant() {
         "bg-primary text-on-primary",
         &["views/classes.rs"],
         "`BUTTON` (views/classes.rs)",
-    );
-    assert_one_home(
-        "rounded-",
-        &[],
-        "`shape-control` or `shape-round` (style/tailwind.css)",
     );
     for pattern in ["underline", "hover:text-primary"] {
         assert_one_home(pattern, &["views/classes.rs"], "`LINK` (views/classes.rs)");

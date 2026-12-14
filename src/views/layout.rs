@@ -647,7 +647,7 @@ pub fn shell(
                 // jump past the navigation. Invisible until it has focus.
                 <a
                     href="#content"
-                    class="sr-only focus:not-sr-only focus:absolute focus:left-[max(1rem,var(--safe-area-left))] focus:top-[calc(1rem+var(--safe-area-top))] focus:z-20 focus:shape-control focus:bg-primary focus:px-4 focus:py-2 focus:text-on-primary"
+                    class="sr-only focus:not-sr-only focus:absolute focus:left-[max(1rem,var(--safe-area-left))] focus:top-[calc(1rem+var(--safe-area-top))] focus:z-20 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-on-primary"
                 >
                     "Skip to content"
                 </a>
@@ -699,7 +699,7 @@ pub fn shell(
                 <p
                     id=PAGE_NOT_LOADED
                     hidden=true
-                    class=format!("{PROBLEM} pointer-events-none fixed inset-x-0 top-[calc(5.75rem+var(--safe-area-top))] z-10 mx-auto w-max max-w-[calc(100%-2rem)] shape-control bg-surface px-3 py-2 shadow-md")
+                    class=format!("{PROBLEM} pointer-events-none fixed inset-x-0 top-[calc(5.75rem+var(--safe-area-top))] z-10 mx-auto w-max max-w-[calc(100%-2rem)] rounded-md bg-surface px-3 py-2 shadow-md")
                 >
                     {PAGE_NOT_LOADED_SAYS}
                 </p>
