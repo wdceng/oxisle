@@ -34,7 +34,7 @@ In `.cargo/audit.toml`, each with its reason:
 
 npm has no ignore file: `security/advisories.mjs` reads the ids below, green while only these remain:
 
-- GHSA-3924-r96c-gp9w, `minimatch` 11.0.8 (via ESLint), low: a proto key bypasses its shared cache's weighting. The lint matches our own file patterns alone. Ends with 11.0.10 (released 2026-11-30, qualifies 2026-12-14).
+None since 2026-12-14.
 
 ### Allowed warnings
 
@@ -58,6 +58,7 @@ Each out of `.cargo/audit.toml`, the day and why, so a returning id is known:
 - RUSTSEC-2023-0071, `rsa`, timing side-channel, and RUSTSEC-2026-0387, `crypto-bigint` 0.5, timing variability, both through jsonwebtoken in Loco's `auth`: gone 2026-11-09, the crates left with jsonwebtoken on Loco 1.3.1.
 - RUSTSEC-2024-0370, `proc-macro-error`, unmaintained, and RUSTSEC-2024-0429, `glib` 0.18.5 unsound, both through Tauri's gtk-rs 0.18 in the app's Linux build: gone 2026-12-14 with Tauri 2.13.0's gtk-rs 0.19.
 - GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, `cross-spawn` 7.0.6 (via ESLint), command and argument injection on Windows: gone 2026-12-14 with 7.1.2.
+- GHSA-3924-r96c-gp9w, `minimatch` 11.0.8 (via ESLint), low, a proto key past its shared cache's weighting: gone 2026-12-14 with 11.0.10.
 - RUSTSEC-2026-0459, `libsqlite3-sys` 0.37.0 (via sqlx-sqlite 0.9.0), stale memory beside a crafted `-wal`: accepted 2026-11-11, gone 2026-12-02 with `libsqlite3-sys` 0.40.0.
 
 ## Workarounds
