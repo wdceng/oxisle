@@ -8,6 +8,7 @@
 //! token already comes from (src/models/users.rs): one generator for the
 //! site's secrets.
 
+use data_encoding::HEXLOWER;
 use loco_rs::hash;
 use sha2::{Digest, Sha256};
 
@@ -24,7 +25,7 @@ pub fn fresh() -> String {
 /// What the row keeps of `secret`: its SHA-256, 64 hexadecimal digits.
 #[must_use]
 pub fn digest(secret: &str) -> String {
-    format!("{:x}", Sha256::digest(secret.as_bytes()))
+    HEXLOWER.encode(&Sha256::digest(secret.as_bytes()))
 }
 
 /// Whether `secret` has the shape [`fresh`] gives: one that has is hashed
@@ -35,10 +36,10 @@ pub fn is_secret(secret: &str) -> bool {
 }
 
 /// `length` characters drawn evenly from `alphabet`: a mailed code's six
-/// digits. The same generator as [`fresh`]'s, Loco's.
+/// digits. rand's thread generator, the kind [`fresh`]'s, Loco's, is.
 #[must_use]
 pub fn drawn(alphabet: &[u8], length: usize) -> String {
-    use rand::Rng;
+    use rand::RngExt;
 
     let mut rng = rand::rng();
     (0..length)

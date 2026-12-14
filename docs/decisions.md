@@ -94,6 +94,12 @@ moves to `tried-and-dropped.md`.
   the root, kept as long as the tab; so no island calls them, a job makes
   its callback once (`Job`, `src/islands.rs`), and a test refuses the
   helpers. `leptos/lazy` stays off: `#[island(lazy)]` hydrates without it.
+- 2026-12-14: **cargo-leptos 0.3.13 and the Tauri CLI 2.13.0 pinned, the
+  same in all five projects**, the maintainer's call through `/alignment`:
+  0.3.13's lock holds the same wasm-bindgen 0.2.130, `wasm_split_cli_support`
+  0.2.5, Tailwind v4.2.1 and wasm-opt as 0.3.12's, so only the number moved.
+  `cargo install-update -a` is held on both pins and on sqlx-cli 0.9.1
+  (`prerequisites.md`, 2.4), so a tools' round never moves one alone.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

@@ -29,6 +29,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use data_encoding::HEXLOWER;
 use image::{
     DynamicImage, ImageDecoder, ImageReader, Limits, Rgb, RgbImage, codecs::jpeg::JpegEncoder,
     imageops::FilterType,
@@ -239,7 +240,7 @@ pub async fn in_turn<T: Send + 'static>(
 /// ending. The same picture is one file, whoever sent it.
 #[must_use]
 pub fn name_of(jpeg: &[u8]) -> String {
-    format!("{:x}.jpg", Sha256::digest(jpeg))
+    format!("{}.jpg", HEXLOWER.encode(&Sha256::digest(jpeg)))
 }
 
 /// Whether `name` is one [`name_of`] makes: the only names served, so no

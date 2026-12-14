@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Use when running, reading or fixing this starter's browser tests (e2e/run.sh, the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). They run only when the maintainer asks; while developing they are written and compiled, never run.
+description: Use when running, reading or fixing this starter's browser tests (e2e/run.sh, the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). The starter's one browser is Chrome (ci/lib.sh's ci_lane): a browser change's own tests run there by its commit's hash and its lane note; every other lane and bar only when the maintainer calls for it.
 ---
 
 # Browser tests
@@ -9,7 +9,8 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 ## When
 
-- Only when the maintainer asks ("run e2e", "run the lanes"). A go on a change is not a go to run them.
+- **A browser change** (a path in `ci/lib.sh`'s `ci_browser_paths`: the islands, the views, `render.rs`, `public/`, `style/`, `e2e/`): its own tests on Chrome, those alone, on the task's commit, by its hash, before its merge (Running a change's own tests, below).
+- **Every other lane, every bar:** only when the maintainer asks ("run e2e", "run the lanes"). A go on a change is not a go to run them.
 - While developing: write the test and compile it, `cd e2e && cargo fmt --check && CARGO_TARGET_DIR=../target/claude-e2e cargo clippy --all-targets -- -D warnings`. A plan lists it as "written, not run".
 
 ## Where
@@ -62,7 +63,13 @@ caffeinate -dimsu zsh -lc "E2E_DEVICE_GAPS=\"5 5 5 5 5\" E2E_STAGGER=1 e2e/run.s
 ## Reading a run
 
 - **`run.sh` exits 0 with failed tests:** its exit code is no verdict, each lane's line is.
-- Each lane's line: `grep -hE "^== [a-z0-9-]+: " /tmp/starter-e2e-*.log` (passed, flaky, failed, skipped). Before it, "booted <lane> in N s" or "did not boot <lane>: why"; `engine:` under it, what the tests ran on; `BROKEN` for a lane whose driver stopped opening sessions or whose pages stopped answering, the tests it never ran in its `not-run.txt`.
+- **Each lane's line in the results log comes from `ci/lib.sh`'s `lane_lines`**, from its boot line and its `==` counts, written by `line` as `ci/run.sh` writes its own, never a grep of the `==` lines; a bar or a lane that said nothing gets a "did not run" line. In the run checkout, for the high bar's log (the others the same with their file):
+
+```bash
+cd ~/Developer/oxisle-ci && said=$(bash -c 'source ci/lib.sh && lane_lines /tmp/starter-e2e-high.log'); SAID=${said:-"high red did not run, the lane said no word (/tmp/starter-e2e-high.log)"} bash -c 'root=$PWD; source ci/lib.sh; hash=<8-char hash> branch=<branch> where=M5 red=0; while read -r ran verdict counts; do line "$ran" "$verdict" "$counts"; done <<<"$SAID"'
+```
+
+- In a lane's output, before its `==` line, "booted <lane> in N s" or "did not boot <lane>: why"; `engine:` under it, what the tests ran on; `BROKEN` for a lane whose driver stopped opening sessions or whose pages stopped answering, the tests it never ran in its `not-run.txt`.
 - **Flaky is not passed:** report it with its lane; a second run of that lane alone says whether it's the test or the load.
 - `target/e2e/<lane>/`: `run.txt`, `server.log`, `driver.log`, `skipped.txt` (each skip with its reason), `failures/` (`<test>.txt` with the address and what failed, `.png`, `.html`, `.server.log`); a Simulator that would not boot: `boot-why.txt`.
 - I read the logs and report; the maintainer gets no `tail -f` or watch command.
