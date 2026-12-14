@@ -40,7 +40,7 @@ use crate::{
     app::stored,
     controllers::home::DESCRIPTION,
     cookies,
-    settings::{Settings, is_local},
+    settings::{Settings, is_local, site_address},
     views::{
         home::TAGLINE,
         layout::{APP_NAME, SHORT_NAME},
@@ -114,10 +114,10 @@ pub fn refuse_placeholders(ctx: &AppContext) -> Result<()> {
             settings.security.contact
         )));
     }
-    if host_is_the_templates(&ctx.config.server.host) {
+    let host = site_address(ctx);
+    if host_is_the_templates(host) {
         return Err(Error::Message(format!(
-            "production won't start: server.host is still `{}`. Put the site's address in config/production.yaml (docs/production.md)",
-            ctx.config.server.host
+            "production won't start: server.host is still `{host}`. Put the site's address in config/production.yaml (docs/production.md)"
         )));
     }
     // The cookies' own test of https (`cookies::secure`): one answer, so a
@@ -125,8 +125,7 @@ pub fn refuse_placeholders(ctx: &AppContext) -> Result<()> {
     // the sitemap name the https address search engines keep.
     if !cookies::secure(ctx) {
         return Err(Error::Message(format!(
-            "production won't start: server.host `{}` is not an https:// address. Put the site's https:// address in config/production.yaml (docs/production.md)",
-            ctx.config.server.host
+            "production won't start: server.host `{host}` is not an https:// address. Put the site's https:// address in config/production.yaml (docs/production.md)"
         )));
     }
     let unnamed: Vec<&str> = [

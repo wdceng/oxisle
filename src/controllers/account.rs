@@ -17,8 +17,7 @@
 
 use axum::{
     Form,
-    body::Body,
-    extract::{DefaultBodyLimit, Multipart, Path, Request, multipart::MultipartError},
+    extract::{Multipart, Path, Request, multipart::MultipartError},
     http::{StatusCode, header::LOCATION, request::Parts},
 };
 // Named import on purpose: `leptos::prelude::*` also exports an `Error`
@@ -43,7 +42,7 @@ use crate::{
         sessions::{self, Session, label_of},
         users::{self, password_problem},
     },
-    render::render_private_page,
+    render::{RequestHead, render_private_page},
     sql, uploads,
     views::{
         account::{AccountDeleted, AccountPage, Browsers, Problem},
@@ -178,7 +177,7 @@ async fn avatar(
     parts: Parts,
     mut form: Multipart,
 ) -> Result<Response> {
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     // A place among the uploads at once, taken before the body is read.
     let place = uploads::Place::wait().await?;
     let made = match avatar_field(&mut form).await {
@@ -309,7 +308,7 @@ async fn password(
     let confirmed = signed
         .confirm_password(&ctx, &parts.headers, form.current)
         .await?;
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     let refused = match confirmed {
         Confirmed::Right => password_problem(&form.password).map(Problem::New),
         Confirmed::Wrong => Some(Problem::Current(WRONG_PASSWORD.to_string())),
@@ -371,7 +370,7 @@ async fn delete(
         }
     };
     if let Some(refused) = refused {
-        let req = Request::from_parts(parts, Body::empty());
+        let req = parts.head();
         let problem = Problem::Delete(refused);
         return answer(
             &ctx,
@@ -445,12 +444,9 @@ pub fn routes(ctx: &AppContext) -> Routes {
         .add(CLOSE_ONE, post(close))
         .add(CLOSE_OTHERS, post(close_others))
         .add(PASSWORD, auth_limited(ctx, post(password)))
-        // The upload's own body limit, over the site's 64 KB: axum's
-        // `DefaultBodyLimit`, which Loco's `limit_payload` sets for every
-        // route and this route's layer, the inner one, overrides.
         .add(
             AVATAR,
-            auth_limited(ctx, post(avatar)).route_layer(DefaultBodyLimit::max(uploads::MAX_BYTES)),
+            uploads::upload_route(auth_limited(ctx, post(avatar))),
         )
         .add(DELETE, auth_limited(ctx, post(delete)))
         .add(DELETED, get(deleted))

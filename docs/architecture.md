@@ -203,8 +203,9 @@ of the pool: WAL, `synchronous = NORMAL`, foreign keys on, 5 s busy
 timeout, and its cache and size limits. Foreign keys on, an account's rows
 (sessions, sign-ins, events) go with it by `ON DELETE CASCADE`, no delete
 by hand. **The wait for a pooled connection is `connect_timeout` plus the
-busy timeout:** 500 ms + 5 s since Loco 1.3.1, so a busy database waits
-rather than fails at once. The `-wal` and `-shm` files are part of the database, so
+busy timeout:** 5 s + 5 s, past a writer's hold and under the request's
+15 s, so a burst waits its turn rather than fails; an idle connection
+stays open ten minutes (`tests/config.rs` holds both). The `-wal` and `-shm` files are part of the database, so
 back up with `sqlite3 <file> ".backup <copy>"`, never by copying the file
 alone.
 
@@ -334,7 +335,7 @@ mapping.
 | Layer | Implementation | Provided by | Status |
 |-------|----------------|-------------|--------|
 | Security headers | `secure_headers` with the `github` preset and overrides, plus a per-page nonce CSP (below) | Loco + this project | on |
-| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` takes 10 MB. API calls are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
+| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` (`uploads::upload_route`) takes 10 MB. API calls are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
 | Request timeout | `timeout_request`, 15 s everywhere, an upload its own 110 s (`TimeLimit`, `src/middleware/timeout.rs`, in Loco's place under its name and config; the upload form waits 115 s in the browser). A hung handler gets a 408 instead of holding a connection. Under the reference CDN's 125 s origin limit (Cloudflare's 524 page, 2026-12-05) | This template, on Loco's | on |
 | Panic isolation | `catch_panic` middleware | Loco | on (Loco default) |
 | Static files, ETag | The app's own fallback, inside the whole middleware stack, plus Loco's `etag` | Loco + this project | on |

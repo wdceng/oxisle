@@ -51,6 +51,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The 429 page, with the wait filled in | `too_many_requests::document`, `WAIT` | `src/views/too_many_requests.rs` |
 | A page a mail's link opens with a token in its address: `no-referrer`, `no-store` | `render_token_page` | `src/render.rs` |
 | A page no copy is kept of (`no-store`): one that names who is signed in | `render_private_page` | `src/render.rs` |
+| An answer no copy is kept of (`no-store`): an error's, a miss's, the 429, `/up`; a page rendered from the parts a handler kept. Guarded | `no_store`; `RequestHead` (`parts.head()`) | `src/render.rs` |
+| The site's public origin, `server.host`, read. Guarded | `settings::site_address` | `src/settings.rs` |
 | A password set through a one-time link, the forgot mail's or the one `user:create` prints for the first admin: the form, done, expired | `ResetForm`, `ResetDone`, `ResetExpired`; the address `reset::PATH`, the link `AuthMailer::reset_link` | `src/views/reset.rs`, `src/controllers/reset.rs`, `src/mailers/auth.rs` |
 | Email verification from the welcome mail's link: the button, done, no longer works | `VerifyForm`, `VerifyDone`, `VerifyExpired`; the address `verify::PATH` | `src/views/verify.rs`, `src/controllers/verify.rs` |
 | The welcome mail again, with a fresh link: `/verify` without a token | `ResendForm`, `ResendSent`; the post `verify::RESEND` | `src/views/verify.rs`, `src/controllers/verify.rs` |
@@ -75,7 +77,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | An email address as it is stored and looked up: lowercase, its domain in ASCII (UTS-46). Guarded | `normalized_email` | `src/models/users.rs` |
 | A name in one Unicode form (NFC), so a letter pasted decomposed is stored as the one typed. Guarded | `composed` | `src/models/users.rs` |
 | A request's line in the log: its route's pattern or its path, never a query | `RequestLog`, `logged_path` | `src/middleware/request_log.rs` |
-| A request's time limit, an upload's its own; the upload form's wait in the browser | `TimeLimit`, `is_upload`; `UPLOAD_CONFIG` on `BusyForm`'s `config` | `src/middleware/timeout.rs`, `src/views/layout.rs` |
+| A request's time limit, an upload's its own; an upload's body limit (guarded); the upload form's wait in the browser | `TimeLimit`, `is_upload`; `uploads::upload_route`; `UPLOAD_CONFIG` on `BusyForm`'s `config` | `src/middleware/timeout.rs`, `src/views/layout.rs` |
 | Hash or check a password | `hashing::hash`, `verify`, `verify_dummy` | `src/hashing.rs` |
 | A typed password, from the form on: never printed or serialised, read as text by its hash and its rules alone. Guarded | `hashing::Password` | `src/hashing.rs` |
 | A secret in a struct: its own `Debug` leaves it out (a token, a code, a user's row). Guarded, a test each | a hand-written `Debug`, `finish_non_exhaustive` | `tests/printed.rs` |

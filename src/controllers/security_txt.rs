@@ -9,7 +9,7 @@ use loco_rs::prelude::*;
 
 use crate::{
     app::stored_with,
-    settings::Settings,
+    settings::{Settings, site_address},
     views::layout::{LANG, absolute},
 };
 
@@ -35,11 +35,7 @@ pub fn body_for(contact: &str, host: &str, now: DateTime<Utc>) -> String {
 #[debug_handler]
 async fn security_txt(State(ctx): State<AppContext>) -> Result<Response> {
     let body = stored_with(&ctx, |settings: &Settings| {
-        body_for(
-            &settings.security.contact,
-            &ctx.config.server.host,
-            Utc::now(),
-        )
+        body_for(&settings.security.contact, site_address(&ctx), Utc::now())
     })?;
     Ok(([(CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response())
 }

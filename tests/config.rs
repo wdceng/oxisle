@@ -1212,6 +1212,29 @@ fn every_environment_migrates_at_its_start(#[case] env: Environment) {
     assert!(config.database.auto_migrate, "{env}: auto_migrate");
 }
 
+/// How long a request waits for a connection, and how long an idle one
+/// stays open (a sister project's review of 2026-10-23; `/alignment`
+/// policy 16, 2026-12-14): Loco waits `connect_timeout` plus SQLite's 5 s
+/// busy timeout for a SQLite connection (`db/connect.rs`, loco-rs 1.4.0),
+/// so 5 s makes 10, past a writer's hold and under the request's 15 s: a
+/// burst waits its turn instead of a 500. No `acquire_timeout`, which
+/// would replace the 5 s. Ten minutes idle, not Loco's half second, which
+/// reopened the connections at every burst.
+#[rstest]
+#[case::development(Environment::Development)]
+#[case::test_env(Environment::Test)]
+#[case::e2e(e2e())]
+#[case::dev_server(dev_server())]
+#[case::staging(staging())]
+#[case::production(Environment::Production)]
+fn the_pool_waits_for_a_connection_past_the_busy_timeout(#[case] env: Environment) {
+    let config: Config = serde_yaml::from_str(&render_defaults(&env))
+        .unwrap_or_else(|e| panic!("{}: not a Loco config: {e}", config_path(&env).display()));
+    assert_eq!(config.database.connect_timeout, 5_000, "{env}");
+    assert_eq!(config.database.acquire_timeout, None, "{env}");
+    assert_eq!(config.database.idle_timeout, 600_000, "{env}");
+}
+
 /// A deployed server mails over TLS (`STARTTLS`, or implicit on 465) and
 /// logs no SQL by default; staging and production log at info, the dev
 /// server's debug its own test's. `secure: false` or `DB_LOGGING=true` as a

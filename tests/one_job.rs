@@ -470,17 +470,125 @@ fn a_route_is_logged_one_way() {
     );
 }
 
+/// The site's public origin is read in one place, `site_address`: seven
+/// files read `server.host` themselves until 2026-12-14 (a sister
+/// project's guard, `/alignment` guards 28).
+#[test]
+fn every_address_the_site_gives_out_starts_from_one_base() {
+    assert_one_home(
+        "config.server.host",
+        &["settings.rs"],
+        "`settings::site_address` (src/settings.rs)",
+    );
+}
+
+/// An upload's body limit is set in one place, `upload_route`, beside
+/// `MAX_BYTES` (a sister project's guard, `/alignment` guards 68,
+/// 2026-12-14).
+#[test]
+fn every_upload_route_is_upload_route() {
+    assert_one_home(
+        "DefaultBodyLimit",
+        &["uploads.rs"],
+        "`uploads::upload_route` (src/uploads.rs)",
+    );
+}
+
+/// A page's request made again from the parts a handler kept is
+/// `RequestHead`'s, and `no-store` is `no_store`'s (render.rs): two
+/// handlers and five answers wrote them by hand until 2026-12-14 (a sister
+/// project's guard, `/alignment` guards 155). The files' fallback
+/// (controllers/not_found.rs) keeps a body-less copy of a request it still
+/// sends on whole.
+#[test]
+fn a_requests_head_and_no_store_are_written_once() {
+    let rebuilt = outside_home_by(&["render.rs", "controllers/not_found.rs"], |line| {
+        line.contains("Request::from_parts(") && line.contains("Body::empty()")
+    });
+    assert!(
+        rebuilt.is_empty(),
+        "a request's head built by hand; build it from `RequestHead` (src/render.rs):\n{}",
+        rebuilt.join("\n")
+    );
+    let no_store = outside_home_by(&["render.rs"], |line| {
+        line.contains("\"no-store\"") && !line.contains("assert")
+    });
+    assert!(
+        no_store.is_empty(),
+        "`no-store` written by hand; build it from `no_store` (src/render.rs):\n{}",
+        no_store.join("\n")
+    );
+}
+
+/// Where `pattern` stands in `text`'s code lines, read with no white space,
+/// so a call split over lines is read whole: each finding's line number,
+/// in any case.
+fn found_across_lines(text: &str, pattern: &str) -> Vec<usize> {
+    let pattern: String = pattern
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let (code, lines): (String, Vec<usize>) = code_lines(text)
+        .flat_map(|(number, line)| {
+            line.chars()
+                .filter(|c| !c.is_whitespace())
+                .flat_map(char::to_lowercase)
+                .map(move |c| (c, number))
+        })
+        .unzip();
+    code.match_indices(&pattern)
+        .map(|(at, _)| lines[code[..at].chars().count()])
+        .collect()
+}
+
+/// The check's own reading: a literal on the line after its call is found.
+#[test]
+fn the_redirect_check_reads_across_lines() {
+    assert_eq!(found_across_lines("(LOCATION, \"/\")", "LOCATION, \""), [1]);
+    assert_eq!(
+        found_across_lines("x;\nRedirect::to(\n    \"/a\",\n)", "Redirect::to(\""),
+        [2]
+    );
+    assert_eq!(
+        found_across_lines(
+            "// Redirect::to(\"/\")\nRedirect::to(PATH)",
+            "Redirect::to(\""
+        ),
+        Vec::<usize>::new()
+    );
+}
+
 /// A redirect goes to an address constant, which `links.rs` checks is a
 /// mounted route: the sign-in landed on a bare `"/"` until 2026-12-08.
-/// Read a line at a time: a literal on the line after its header is not
-/// seen.
+/// Read across lines, so a literal on the line after its call is seen
+/// too; axum's `Redirect` as Loco's (`/alignment` guards 69, 2026-12-14).
 #[test]
 fn a_redirect_goes_to_an_address_constant() {
     let row = "an address constant (`PATH` and its siblings in the controllers)";
-    assert_one_home("LOCATION, \"", &[], row);
-    assert_one_home("redirect(\"", &[], row);
-    assert_one_home_any_case("\"hx-redirect\", \"", &[], row);
-    assert_one_home_any_case("\"hx-location\", \"", &[], row);
+    let found: Vec<String> = files()
+        .into_iter()
+        .flat_map(|(relative, text)| {
+            [
+                "LOCATION, \"",
+                "redirect(\"",
+                "Redirect::to(\"",
+                "Redirect::permanent(\"",
+                "Redirect::temporary(\"",
+                "\"hx-redirect\", \"",
+                "\"hx-location\", \"",
+            ]
+            .iter()
+            .flat_map(|pattern| found_across_lines(&text, pattern))
+            .map(|line| format!("src/{relative}:{line}"))
+            .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "a redirect to a literal; build it from {row}:\n{}",
+        found.join("\n")
+    );
 }
 
 /// A field's label is `LABEL`: its look was written out in thirteen labels

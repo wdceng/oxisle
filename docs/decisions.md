@@ -217,6 +217,13 @@ moves to `tried-and-dropped.md`.
   disk (#4434, by #4473), so `sql::write` is a plain `BEGIN IMMEDIATE`
   again. Its test stays, proving the connection writes on. Taken on the
   maintainer's word a day before two weeks.
+- 2026-12-14: **The pool waits 10 s for a connection and keeps an idle
+  one ten minutes** (`connect_timeout` 5000, `idle_timeout` 600000, no
+  `acquire_timeout`), in every environment: Loco adds the 5 s busy
+  timeout to the first, so a burst waits past a writer's hold, under the
+  request's 15 s, instead of a 500; Loco's generated half second reopened
+  the connections at every burst. As an islands app on this stack has it
+  (`/alignment` policy 16).
 
 ## Environments and builds
 

@@ -10,7 +10,6 @@
 
 use axum::{
     Form,
-    body::Body,
     extract::Request,
     http::{StatusCode, request::Parts},
 };
@@ -78,10 +77,9 @@ async fn page(State(ctx): State<AppContext>, _: Guest, req: Request) -> Result<R
 async fn submit(
     State(ctx): State<AppContext>,
     _: Guest,
-    parts: Parts,
+    req: Parts,
     Form(form): Form<Submitted>,
 ) -> Result<Response> {
-    let req = Request::from_parts(parts, Body::empty());
     if let Some(problem) = sign_up_problem(&form.name, &form.email, &form.password) {
         let (name, email) = (form.name, form.email);
         return render_private_page(

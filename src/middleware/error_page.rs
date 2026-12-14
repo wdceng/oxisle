@@ -25,8 +25,8 @@ use axum::{
     body::Body,
     extract::{Request, State},
     http::{
-        HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri,
-        header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE},
+        HeaderMap, HeaderName, Method, StatusCode, Uri,
+        header::{CONTENT_LENGTH, CONTENT_TYPE},
     },
     middleware::{self, Next},
     response::Response,
@@ -37,7 +37,7 @@ use leptos::view;
 use loco_rs::{Result, app::AppContext, controller::middleware::MiddlewareLayer};
 
 use crate::{
-    render::{accepts_html, render_page},
+    render::{accepts_html, no_store, render_page},
     views::{
         error::wording,
         layout::{LANG, Notice, PageMeta},
@@ -148,14 +148,16 @@ fn merge(original: Response, mut page: Response) -> Response {
             page.headers_mut().append(name.clone(), value.clone());
         }
     }
-    page.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    no_store(&mut page);
     page
 }
 
 #[cfg(test)]
 mod tests {
-    use axum::http::header::{ACCEPT, ALLOW, CONTENT_SECURITY_POLICY};
+    use axum::http::{
+        HeaderValue,
+        header::{ACCEPT, ALLOW, CACHE_CONTROL, CONTENT_SECURITY_POLICY},
+    };
 
     use super::*;
 

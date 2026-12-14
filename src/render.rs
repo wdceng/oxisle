@@ -18,12 +18,14 @@
 //! tab compares before swapping a page in (`Navigation`, src/islands.rs).
 
 use axum::{
+    body::Body,
     extract::Request,
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, StatusCode,
         header::{
             ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, USER_AGENT, VARY,
         },
+        request::Parts,
     },
 };
 use leptos::{
@@ -37,7 +39,7 @@ use crate::{
     app::{stored, stored_with},
     assets::Assets,
     islands,
-    settings::{NONCE_PLACEHOLDER, Settings},
+    settings::{NONCE_PLACEHOLDER, Settings, site_address},
     views::layout::{APP_AGENT, Address, Asker, BOLD_TEXT_AGENT, PageMeta, shell},
 };
 
@@ -81,6 +83,34 @@ fn asker(headers: &HeaderMap) -> Asker {
     }
 }
 
+/// What a page is rendered from: the request, or the parts a handler kept
+/// while its form took the body, the one way a request is made again from
+/// them.
+pub trait RequestHead {
+    /// The request, with an empty body where there was none.
+    fn head(self) -> Request;
+}
+
+impl RequestHead for Request {
+    fn head(self) -> Request {
+        self
+    }
+}
+
+impl RequestHead for Parts {
+    fn head(self) -> Request {
+        Request::from_parts(self, Body::empty())
+    }
+}
+
+/// An answer no browser or cache on the way keeps (`Cache-Control:
+/// no-store`): a page that names who is signed in or holds a token, an
+/// error's or a miss's, the 429, the probe's line.
+pub fn no_store(res: &mut Response) {
+    res.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+}
+
 /// Renders `page` inside the document shell and returns the HTTP response,
 /// streaming, with the nonce CSP attached.
 ///
@@ -90,7 +120,7 @@ fn asker(headers: &HeaderMap) -> Asker {
 /// not form a valid header value.
 pub async fn render_page<V, F>(
     ctx: &AppContext,
-    req: Request,
+    req: impl RequestHead,
     meta: PageMeta,
     page: F,
 ) -> Result<Response>
@@ -98,6 +128,7 @@ where
     F: Fn() -> V + Clone + Send + Sync + 'static,
     V: IntoView + 'static,
 {
+    let req = req.head();
     let options: LeptosOptions = stored(ctx)?;
     let assets: Assets = stored(ctx)?;
 
@@ -110,7 +141,7 @@ where
         .map_err(|e| Error::Message(format!("x-build header: {e}")))?;
 
     let address = Address {
-        host: ctx.config.server.host.clone(),
+        host: site_address(ctx).to_owned(),
         path: req.uri().path().to_owned(),
     };
 
@@ -160,7 +191,7 @@ where
 /// As [`render_page`].
 pub async fn render_private_page<V, F>(
     ctx: &AppContext,
-    req: Request,
+    req: impl RequestHead,
     meta: PageMeta,
     status: StatusCode,
     page: F,
@@ -171,8 +202,7 @@ where
 {
     let mut res = render_page(ctx, req, meta, page).await?;
     *res.status_mut() = status;
-    res.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    no_store(&mut res);
     Ok(res)
 }
 
@@ -184,7 +214,7 @@ where
 /// As [`render_page`].
 pub async fn render_token_page<V, F>(
     ctx: &AppContext,
-    req: Request,
+    req: impl RequestHead,
     meta: PageMeta,
     status: StatusCode,
     page: F,

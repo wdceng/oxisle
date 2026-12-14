@@ -8,6 +8,7 @@ use loco_rs::prelude::*;
 
 use crate::{
     render::render_page,
+    settings::site_address,
     views::{
         home::{HomePage, TAGLINE},
         layout::{APP_NAME, JsonLd, LANG, PageMeta, absolute, json_ld},
@@ -43,7 +44,7 @@ async fn index(State(ctx): State<AppContext>, req: Request) -> Result<Response> 
         description: DESCRIPTION.into(),
         robots: None,
         canonical: Some(PATH.into()),
-        structured: Some(website(&ctx.config.server.host)),
+        structured: Some(website(site_address(&ctx))),
         signed_in: false,
     };
     render_page(&ctx, req, meta, || view! { <HomePage/> }).await

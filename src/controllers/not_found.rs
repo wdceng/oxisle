@@ -47,7 +47,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
 use crate::{
     middleware::rate_limit,
-    render::{accepts_html, render_private_page},
+    render::{accepts_html, no_store, render_private_page},
     views::{
         layout::{LANG, PageMeta},
         not_found::NotFoundPage,
@@ -58,12 +58,9 @@ use crate::{
 /// A miss: the page for a browser, one line for anything else, never cached.
 async fn miss(State(ctx): State<AppContext>, req: Request) -> Result<Response> {
     if !accepts_html(req.headers()) {
-        return Ok((
-            StatusCode::NOT_FOUND,
-            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-            "Not Found",
-        )
-            .into_response());
+        let mut res = (StatusCode::NOT_FOUND, "Not Found").into_response();
+        no_store(&mut res);
+        return Ok(res);
     }
     let meta = PageMeta {
         lang: LANG,

@@ -8,7 +8,6 @@
 
 use axum::{
     Form,
-    body::Body,
     extract::Request,
     http::{StatusCode, request::Parts},
 };
@@ -23,7 +22,7 @@ use crate::{
     mailers::auth::AuthMailer,
     middleware::rate_limit::{self, auth_limited},
     models::users::{self, Link},
-    render::render_private_page,
+    render::{RequestHead, render_private_page},
     sql,
     views::{
         forgot::{ForgotForm, ForgotSent},
@@ -73,7 +72,7 @@ async fn submit(
     parts: Parts,
     Form(form): Form<Submitted>,
 ) -> Result<Response> {
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     let owned = ctx.clone();
     after::answer_first(&ctx, "forgot: the reset link not sent", async move {
         let Some(user) = users::Model::find_by_email_if_any(&owned.db, &form.email).await? else {

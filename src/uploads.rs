@@ -29,6 +29,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use axum::{extract::DefaultBodyLimit, routing::MethodRouter};
 use data_encoding::HEXLOWER;
 use image::{
     DynamicImage, ImageDecoder, ImageReader, Limits, Rgb, RgbImage, codecs::jpeg::JpegEncoder,
@@ -45,6 +46,17 @@ use crate::{after, settings::UploadsSettings};
 
 /// The largest upload taken, in bytes: the upload's body limit too.
 pub const MAX_BYTES: usize = 10_000_000;
+
+/// An upload's route: its own body limit, [`MAX_BYTES`], over the site's
+/// 64 KB. axum's `DefaultBodyLimit`, which Loco's `limit_payload` sets for
+/// every route and this route's layer, the inner one, overrides. Its time
+/// limit is `is_upload`'s (middleware/timeout.rs).
+pub fn upload_route<S>(route: MethodRouter<S>) -> MethodRouter<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    route.route_layer(DefaultBodyLimit::max(MAX_BYTES))
+}
 
 /// The most pixels a side of the upload may have.
 pub const MAX_SIDE: u32 = 6_000;

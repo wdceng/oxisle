@@ -11,7 +11,6 @@
 
 use axum::{
     Form,
-    body::Body,
     extract::Request,
     http::{HeaderMap, StatusCode, header::LOCATION, request::Parts},
 };
@@ -38,7 +37,7 @@ use crate::{
         sign_ins::{Checked, SignIn},
         users,
     },
-    render::render_private_page,
+    render::{RequestHead, render_private_page},
     return_to, sql,
     views::{
         layout::{LANG, PageMeta, seconds},
@@ -106,7 +105,7 @@ async fn submit(
         // Which of the three it was stays out of the log: the address is
         // personal data, and the count is what matters.
         tracing::info!("sign-in refused");
-        let req = Request::from_parts(parts, Body::empty());
+        let req = parts.head();
         let email = form.email;
         return render_private_page(
             &ctx,
@@ -315,7 +314,7 @@ async fn code_submit(
     {
         Checked::Waiting(seconds) => {
             tracing::info!(seconds, "sign-in code within the wait");
-            let req = Request::from_parts(parts, Body::empty());
+            let req = parts.head();
             let problem = Some(wait_line(seconds));
             let mailed = sign_in.code_mailed();
             show_code(&ctx, req, StatusCode::BAD_REQUEST, problem, None, mailed).await
@@ -329,7 +328,7 @@ async fn code_submit(
             if tell {
                 tell_of_failures(&ctx, &user, &parts.headers).await?;
             }
-            let req = Request::from_parts(parts, Body::empty());
+            let req = parts.head();
             let problem = format!(
                 "That code isn't right. {left} {} left.",
                 if left == 1 { "try" } else { "tries" }
@@ -377,7 +376,7 @@ async fn code_again(State(ctx): State<AppContext>, parts: Parts) -> Result<Respo
     let Some((secret, sign_in)) = waiting(&ctx, &parts.headers).await? else {
         return to_password(&ctx);
     };
-    let req = Request::from_parts(parts, Body::empty());
+    let req = parts.head();
     if let Some(seconds) = code_wait(&ctx, &sign_in).await? {
         let problem = Some(wait_line(seconds));
         let mailed = sign_in.code_mailed();
