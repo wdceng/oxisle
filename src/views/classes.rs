@@ -34,7 +34,7 @@ pub const LABEL: &str = "block font-semibold";
 /// A text field, and its one refused look: red from its own
 /// `aria-invalid`, which the server sets on a refused field and Alpine as
 /// the visitor leaves one, so a screen reader hears what the eye sees.
-pub const FIELD: &str = "mt-2 block min-h-11 w-full shape-control border border-ink-muted px-3 py-2 aria-invalid:border-2 aria-invalid:border-danger";
+pub const FIELD: &str = "mt-2 block min-h-11 w-full rounded-md border border-ink-muted px-3 py-2 aria-invalid:border-2 aria-invalid:border-danger";
 
 /// The refusal's look: the line saying why a field was refused, above the
 /// form, an alert the field's `aria-describedby` points at. A form's lines
@@ -49,7 +49,7 @@ pub const SAID: &str = "mt-6 font-semibold";
 /// buttons below are whole literals the stylesheet's scan reads.
 macro_rules! button_shape {
     () => {
-        "mt-6 min-h-11 shape-control px-4 py-2 font-semibold"
+        "mt-6 min-h-11 rounded-md px-4 py-2 font-semibold"
     };
 }
 

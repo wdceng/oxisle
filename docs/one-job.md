@@ -90,7 +90,6 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 |---|---|---|
 | A colour in a view | the role tokens `primary`, `surface`, `ink`, `ink-muted`, `danger`, never a scale step, white or black (an opacity too) | `style/tailwind.css` |
 | A small grey note (the footer, a row's detail). Guarded | `NOTE`; the island's own, which cannot reach the views | `src/views/classes.rs`, `src/islands.rs` |
-| A corner: a control's, a round one. Guarded (no `rounded-`) | `shape-control`, `shape-round` | `style/tailwind.css` |
 | A filled button. Guarded (`bg-primary text-on-primary`) | `BUTTON` | `src/views/classes.rs` |
 | A text field, and its refused look. Guarded | `FIELD`, red from its own `aria-invalid` | `src/views/classes.rs` |
 | A field's label. Guarded | `LABEL`; one after another field `format!("mt-6 {LABEL}")` | `src/views/classes.rs` |
