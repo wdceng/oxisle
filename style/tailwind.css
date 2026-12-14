@@ -148,6 +148,16 @@
   }
 }
 
+/* A corner by its role, never a raw `rounded-*`, so the values live here
+   alone. Tailwind's own sizes kept: a control, a field, a dialog or a
+   notice 6px (`rounded-md`); a picture or a count's badge round. */
+@utility shape-control {
+  border-radius: var(--radius-md);
+}
+@utility shape-round {
+  border-radius: calc(1px * infinity);
+}
+
 /* What the template needs on top of Tailwind's reset (Preflight). */
 @layer base {
   /* The scrollbar's room kept on every page, so nothing jumps sideways

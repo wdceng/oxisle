@@ -517,6 +517,8 @@ fn colours_are_roles() {
     ];
     let off_role = |line: &str| {
         line.split(|c: char| c.is_whitespace() || c == '"')
+            // An opacity read with its colour: `bg-black/50` is black.
+            .map(|class| class.split('/').next().unwrap_or(class))
             .any(|class| {
                 class.ends_with("-white")
                     || class.ends_with("-black")
@@ -906,6 +908,173 @@ fn every_heading_is_the_title_and_every_notice_the_notice() {
             "`TITLE` and `LEAD` (views/classes.rs), or `Notice` (views/layout.rs)",
         );
     }
+    // Every other heading's size its constant too: a section's, a
+    // dialog's (`/alignment` guards 38, 2026-12-14).
+    for (pattern, home) in [
+        ("text-2xl", "views/classes.rs"),
+        ("text-xl", "views/parts.rs"),
+    ] {
+        assert_one_home(
+            pattern,
+            &[home],
+            "`SECTION_TITLE` (views/classes.rs) or `DIALOG_TITLE` (views/parts.rs)",
+        );
+    }
+}
+
+/// One look a constant (views/classes.rs, `/alignment` guards 40, 41, 42,
+/// 45, 2026-12-14): a small grey note `NOTE`, a filled button `BUTTON`, a
+/// corner a `shape-*` utility (style/tailwind.css), a link's look `LINK`.
+/// The island's note keeps its own: an island cannot reach the views'
+/// constants, which the server half alone compiles.
+#[test]
+fn every_look_is_its_constant() {
+    assert_one_home(
+        "text-sm text-ink-muted",
+        &["views/classes.rs", "islands.rs"],
+        "`NOTE` (views/classes.rs)",
+    );
+    assert_one_home(
+        "bg-primary text-on-primary",
+        &["views/classes.rs"],
+        "`BUTTON` (views/classes.rs)",
+    );
+    assert_one_home(
+        "rounded-",
+        &[],
+        "`shape-control` or `shape-round` (style/tailwind.css)",
+    );
+    for pattern in ["underline", "hover:text-primary"] {
+        assert_one_home(pattern, &["views/classes.rs"], "`LINK` (views/classes.rs)");
+    }
+}
+
+/// Whether `line` gives an element an `autofocus` with no condition, bare
+/// or a literal (`autofocus=true`, `autofocus=""`, a raw string): not a
+/// Rust `let`, not a component's prop (its tag a capital's), which carries
+/// its own condition.
+fn bare_autofocus(line: &str) -> bool {
+    let trimmed = line.trim();
+    let alone = trimmed == "autofocus" || trimmed == "autofocus=true";
+    alone
+        || line.match_indices(" autofocus").any(|(at, word)| {
+            let after = &line[at + word.len()..];
+            let element = line[..at].rfind('<').is_none_or(|tag| {
+                line[tag + 1..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_lowercase)
+            });
+            let bare = matches!(after.chars().next(), None | Some(' ' | '>' | '/'))
+                && !after.trim_start().starts_with('=');
+            let literal = after.strip_prefix('=').is_some_and(|value| {
+                value.starts_with('"')
+                    || value.starts_with("r#\"")
+                    || value.starts_with('{') && value[1..].trim_start().starts_with("true")
+                    || value.starts_with("true")
+                        && !value[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            });
+            element && (bare || literal)
+        })
+}
+
+/// A view focuses a field as its page opens only on a condition
+/// (`autofocus=refused`), never always: htmx focuses the first
+/// `[autofocus]` a swap brings, and a bare one would take the focus from
+/// the field a refused form opens with (a sister project's review of
+/// 2026-11-14; `/alignment` guards 32, 2026-12-14). The code page's one
+/// field alone is always focused: the page is there to take the code.
+#[test]
+fn every_autofocus_is_on_a_condition() {
+    let found: Vec<String> = outside_home_by(&[], bare_autofocus)
+        .into_iter()
+        .filter(|line| !line.starts_with("src/views/login.rs:"))
+        .collect();
+    assert!(
+        found.is_empty(),
+        "an `autofocus` with no condition, which htmx would take over a page's own:\n{}",
+        found.join("\n")
+    );
+    let code_page = outside_home_by(&[], bare_autofocus)
+        .into_iter()
+        .filter(|line| line.starts_with("src/views/login.rs:"))
+        .count();
+    assert_eq!(code_page, 1, "the code page's field alone always focused");
+}
+
+/// The autofocus check's own reading.
+#[test]
+fn the_autofocus_check_finds_a_bare_one() {
+    assert!(bare_autofocus("<input id=name autofocus class=FIELD/>"));
+    assert!(bare_autofocus("<input autofocus/>"));
+    assert!(bare_autofocus("<input autofocus=true/>"));
+    assert!(bare_autofocus("<input autofocus=\"\"/>"));
+    assert!(bare_autofocus("<input autofocus={true}/>"));
+    assert!(bare_autofocus("                autofocus"));
+    assert!(!bare_autofocus("<input autofocus=name.focus/>"));
+    assert!(!bare_autofocus("                autofocus=refused"));
+    assert!(!bare_autofocus("<input autofocus=true_when_refused/>"));
+    assert!(!bare_autofocus("<Field autofocus />"));
+}
+
+/// The lines in `text` where a `scrollIntoView(` call asks for the
+/// centre, the call read to its closing `)` however many lines it takes,
+/// its quotes plain or escaped.
+fn centred_by_hand(text: &str) -> Vec<usize> {
+    text.match_indices("scrollIntoView(")
+        .filter(|(at, _)| {
+            let call = &text[at + "scrollIntoView(".len()..];
+            let call = &call[..call.find(')').unwrap_or(call.len())];
+            call.split("block").skip(1).any(|rest| {
+                rest.trim_start_matches([':', ' ', '\n', '\t', '\'', '"', '\\'])
+                    .starts_with("center")
+            })
+        })
+        .map(|(at, _)| text[..at].matches('\n').count() + 1)
+        .collect()
+}
+
+/// The centring check's own reading.
+#[test]
+fn the_centring_check_reads_the_whole_call() {
+    assert_eq!(centred_by_hand("el.scrollIntoView({block: 'center'})"), [1]);
+    assert_eq!(
+        centred_by_hand(r#"page.eval("el.scrollIntoView({ block: \"center\" })")"#),
+        [1]
+    );
+    assert_eq!(
+        centred_by_hand("x;\nel.scrollIntoView({\n  block: 'center',\n})"),
+        [2]
+    );
+    assert!(centred_by_hand("el.scrollIntoView({ block: 'start' })").is_empty());
+    assert!(centred_by_hand("toMiddle(a)").is_empty());
+}
+
+/// A browser test's element centred at once is `TO_MIDDLE`
+/// (e2e/src/page.rs), never its own `scrollIntoView`: one centring for
+/// every test (a sister project's, `/alignment` guards 37, 2026-12-14).
+#[test]
+fn every_browser_tests_centring_is_to_middle() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = root.join("e2e/src/page.rs");
+    let found: Vec<String> = ["e2e/src", "e2e/tests"]
+        .iter()
+        .flat_map(|dir| sources(&root.join(dir)))
+        .filter(|path| *path != home)
+        .flat_map(|path| {
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            centred_by_hand(&text)
+                .into_iter()
+                .map(|line| format!("{}:{line}", path.display()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "an element centred by its own scrollIntoView; build it from `TO_MIDDLE` (e2e/src/page.rs):\n{}",
+        found.join("\n")
+    );
 }
 
 /// A form while it is sent is `aria-busy`, its button's look the `busy:`

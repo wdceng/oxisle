@@ -32,7 +32,7 @@ pub use accounts::{PASSWORD, mailbox};
 pub use browser::{Browser, Screen};
 pub use device::app_package;
 pub use devtools::Held;
-pub use page::{Page, dialog_open, opener};
+pub use page::{Page, TO_MIDDLE, dialog_open, opener};
 pub use session::{app_started, browse, browse_app, browse_app_offline};
 pub use slow::{Answered, slow_post};
 pub use thirtyfour::prelude::*;

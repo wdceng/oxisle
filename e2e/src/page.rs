@@ -22,6 +22,13 @@ use crate::{
     session::skipped,
 };
 
+/// A script's function, `toMiddle(element)`, scrolling the element to the
+/// window's middle at once, the one centring the tests share. Written
+/// before the script's own code, which calls it.
+pub const TO_MIDDLE: &str = "const toMiddle = e => {
+       e.scrollIntoView({ block: 'center', behavior: 'instant' });
+     };";
+
 /// How long a finger rests on the screen in a tap.
 const TAP_HELD: Duration = Duration::from_millis(50);
 

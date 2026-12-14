@@ -583,15 +583,17 @@ impl Page {
     pub async fn app_hands_a_new_tab_to_the_phone(&self) -> WebDriverResult<()> {
         const LINK: &str = "#e2e-new-tab";
         self.app_arrives("/").await?;
-        self.eval(
-            "const a = document.createElement('a');
+        self.eval(&format!(
+            "{}
+             const a = document.createElement('a');
              a.href = 'https://example.com/'; a.target = '_blank';
              a.id = 'e2e-new-tab'; a.textContent = 'e2e new tab';
              a.style.display = 'block'; a.style.padding = '16px';
              document.querySelector('main').prepend(a);
-             a.scrollIntoView({ block: 'center', behavior: 'instant' });
+             toMiddle(a);
              return true",
-        )
+            crate::TO_MIDDLE
+        ))
         .await?;
         self.mark().await?;
         if self.browser.is_ios_app() {

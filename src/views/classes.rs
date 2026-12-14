@@ -17,9 +17,15 @@ pub const BODY: &str = "min-h-dvh bg-surface text-ink";
 /// A page's heading, its `<h1>`.
 pub const TITLE: &str = "text-4xl font-bold tracking-tight";
 
+/// A section's heading on a page, its `<h2>` (the account page's parts).
+pub const SECTION_TITLE: &str = "mt-12 text-2xl font-bold tracking-tight";
+
 /// The line under a page's heading. A typed value in it (an address)
 /// breaks inside a word rather than overflow.
 pub const LEAD: &str = "mt-4 text-lg text-ink-muted wrap-break-word";
+
+/// A small grey note: the footer's line.
+pub const NOTE: &str = "text-sm text-ink-muted";
 
 /// A field's label, over it. A label after another field adds its margin
 /// (`format!("mt-6 {LABEL}")`).
@@ -28,7 +34,7 @@ pub const LABEL: &str = "block font-semibold";
 /// A text field, and its one refused look: red from its own
 /// `aria-invalid`, which the server sets on a refused field and Alpine as
 /// the visitor leaves one, so a screen reader hears what the eye sees.
-pub const FIELD: &str = "mt-2 block min-h-11 w-full rounded-md border border-ink-muted px-3 py-2 aria-invalid:border-2 aria-invalid:border-danger";
+pub const FIELD: &str = "mt-2 block min-h-11 w-full shape-control border border-ink-muted px-3 py-2 aria-invalid:border-2 aria-invalid:border-danger";
 
 /// The refusal's look: the line saying why a field was refused, above the
 /// form, an alert the field's `aria-describedby` points at. A form's lines
@@ -43,7 +49,7 @@ pub const SAID: &str = "mt-6 font-semibold";
 /// buttons below are whole literals the stylesheet's scan reads.
 macro_rules! button_shape {
     () => {
-        "mt-6 min-h-11 rounded-md px-4 py-2 font-semibold"
+        "mt-6 min-h-11 shape-control px-4 py-2 font-semibold"
     };
 }
 
