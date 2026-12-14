@@ -41,7 +41,7 @@ npm has no ignore file: `security/advisories.mjs` reads the ids below, green whi
 Which `cargo audit` prints and passes (`security/advisories.mjs` keeps them in its output):
 
 - Unmaintained, the root lock: `chrono` (RUSTSEC-2026-0543) and `chrono-tz` (RUSTSEC-2026-0555), ours, the nightly restart's; `unsafe-libyaml` (RUSTSEC-2024-0449), through Loco's `serde_yaml_ng` and the config tests' `serde_yaml`. No fix; each ends when its user leaves it.
-- Unmaintained or unsound, the app's lock, its Linux build alone: `proc-macro-error` (RUSTSEC-2024-0370) and `glib` 0.18.5 unsound (RUSTSEC-2024-0429), through Tauri's gtk-rs 0.18; `zbus_names`, `zvariant`, `zvariant_derive` (RUSTSEC-2026-0371, -0370, -0372), through `tauri-plugin-opener`'s zbus. End with Tauri and the plugin on newer gtk-rs and zbus.
+- Unmaintained, the app's lock, its Linux build alone: `zbus_names`, `zvariant`, `zvariant_derive` (RUSTSEC-2026-0371, -0370, -0372), through `tauri-plugin-opener`'s zbus. End with the plugin on a newer zbus.
 
 ### Yanked
 
@@ -56,6 +56,7 @@ Each out of `.cargo/audit.toml`, the day and why, so a returning id is known:
 
 - RUSTSEC-2026-0173, `proc-macro-error2` (via `leptos_macro`), unmaintained: gone 2026-11-06, Leptos no longer pulled it in.
 - RUSTSEC-2023-0071, `rsa`, timing side-channel, and RUSTSEC-2026-0387, `crypto-bigint` 0.5, timing variability, both through jsonwebtoken in Loco's `auth`: gone 2026-11-09, the crates left with jsonwebtoken on Loco 1.3.1.
+- RUSTSEC-2024-0370, `proc-macro-error`, unmaintained, and RUSTSEC-2024-0429, `glib` 0.18.5 unsound, both through Tauri's gtk-rs 0.18 in the app's Linux build: gone 2026-12-14 with Tauri 2.13.0's gtk-rs 0.19.
 - GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, `cross-spawn` 7.0.6 (via ESLint), command and argument injection on Windows: gone 2026-12-14 with 7.1.2.
 - RUSTSEC-2026-0459, `libsqlite3-sys` 0.37.0 (via sqlx-sqlite 0.9.0), stale memory beside a crafted `-wal`: accepted 2026-11-11, gone 2026-12-02 with `libsqlite3-sys` 0.40.0.
 

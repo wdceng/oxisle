@@ -12,8 +12,10 @@
          allowBackup for a transfer, so their rules too.
          Back through androidx's dispatcher on Android 13 and up: 13 to 15
          take it only when asked, 16 and up by default; without it Android
-         15's Back reached onBackPressed alone and left the app. Android 7
-         to 12 reach it through MainActivity's onBackPressed. -->
+         15's Back reached onBackPressed alone and left the app. With no
+         callback on (no page to go back to), 13 and up give Back to the
+         system, which puts the app in the background. Android 7 to 12
+         reach it through MainActivity's onBackPressed. -->
     <application
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
