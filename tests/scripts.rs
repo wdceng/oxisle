@@ -3694,13 +3694,49 @@ fn stand_ins(scratch: &Scratch, programs: &[(&str, &str)]) -> String {
     )
 }
 
-/// scan.sh copied in as `security/scan.sh`, with the site's file it
-/// sources, so its root is this folder.
+/// scan.sh copied in as `security/scan.sh`, with the two files it sources,
+/// so its root is this folder.
 fn with_scan_sh(name: &str) -> Scratch {
     let scratch = Scratch::new(name);
     scratch.write("security/scan.sh", &read("security/scan.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
+    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
     scratch
+}
+
+/// scan.sh started from its own folder (`./scan.sh`) starts again by its
+/// full path, so `lanes_running` sees it; the copy stops at the line after
+/// its restart and says how it runs.
+#[test]
+fn a_scan_started_by_another_path_starts_again_by_its_own() {
+    let restart =
+        "[[ $0 == *security/scan.sh ]] || exec \"$BASH\" \"$root/security/scan.sh\" \"$@\"\n";
+    let source = read("security/scan.sh");
+    assert!(source.contains(restart), "scan.sh: its restart");
+    let scratch = with_scan_sh("scan-restart");
+    scratch.write(
+        "security/scan.sh",
+        &source.replacen(
+            restart,
+            &format!("{restart}echo \"ran as $0 $*\"; exit 0\n"),
+            1,
+        ),
+    );
+    let full = fs::canonicalize(scratch.path())
+        .expect("the scratch folder")
+        .join("security/scan.sh");
+    let output = Command::new(bash())
+        .arg("./scan.sh")
+        .current_dir(scratch.path().join("security"))
+        .stdin(Stdio::null())
+        .output()
+        .expect("the copy runs");
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("ran as {}", full.display()),
+        "{}",
+        stderr(&output)
+    );
 }
 
 /// The copy's scan.sh run by `shell`, `docker` a stand-in of its body,
@@ -4035,11 +4071,178 @@ fn the_scan_counts_the_requests_nuclei_lost_on_the_site() {
     assert_eq!(stdout(&said).trim(), "0");
 }
 
+/// Nuclei's own exit kept and judged: any but 0 fails the run.
+#[test]
+fn the_scan_fails_where_nuclei_did() {
+    let scan = read("security/scan.sh");
+    let call = scan
+        .split_once("docker run --rm --name \"$nuclei_box\"")
+        .and_then(|(_, rest)| rest.split_once("\n\n"))
+        .map(|(call, _)| call)
+        .expect("Nuclei's run");
+    assert!(
+        call.trim_end().ends_with("|| nuclei_exit=$?"),
+        "Nuclei's exit dropped: {call}"
+    );
+    let judged = scan
+        .split_once("if ((nuclei_exit != 0)); then")
+        .and_then(|(_, rest)| rest.split_once("\nfi\n"))
+        .map(|(body, _)| body)
+        .expect("Nuclei's exit judged");
+    assert!(judged.contains("failed=1"), "{judged}");
+}
+
+/// The scan's line in the results log on every way out once its site is
+/// started: red with the exit it stopped on, none from the trap once its
+/// verdict was said, which is the scan's last word before its exit; both
+/// scanners' containers removed either way.
+#[test]
+fn a_scan_that_stops_midway_is_logged_red() {
+    let ended = function("security/scan.sh", "scan_ended");
+    let said = run(
+        &format!(
+            "exec 3>&2\nzap_box=z nuclei_box=n\ndocker() {{ echo \"docker $*\" >&3; }}\nstop_site() {{ :; }}\nline() {{ echo \"$1 $2: $3\"; }}\n{ended}\nverdict_said=\n(trap scan_ended EXIT; exit 3) || true\nverdict_said=1\n(trap scan_ended EXIT; exit 0)\necho end"
+        ),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        stdout(&said).lines().collect::<Vec<_>>(),
+        ["scan red: did not finish, exit 3 (target/security/)", "end"],
+        "{}",
+        stderr(&said)
+    );
+    assert_eq!(
+        stderr(&said).lines().collect::<Vec<_>>(),
+        ["docker rm -f z n", "docker rm -f z n"],
+        "both containers removed on both ways out"
+    );
+    let scan = read("security/scan.sh");
+    assert!(scan.contains("trap scan_ended EXIT\n"), "the trap set");
+    for (name, box_name) in [("zap_box", "ZAP"), ("nuclei_box", "Nuclei")] {
+        assert!(
+            scan.contains(&format!("--name \"${name}\"")),
+            "{box_name}'s container runs under ${name}, the name the trap removes"
+        );
+    }
+    let last = scan
+        .rsplit_once("verdict_said=1\n")
+        .map(|(_, rest)| rest)
+        .expect("the verdict said");
+    assert!(
+        last.starts_with("line scan \"$verdict\" ") && last.ends_with("\nexit \"$failed\"\n"),
+        "the verdict's line the scan's last word: {last}"
+    );
+}
+
+/// The ZAP plan's own exit: 0 passes quietly, 2 a job's warning passes and
+/// says so, anything else fails the run and says so.
+#[test]
+fn the_scan_judges_zaps_own_exit() {
+    let judged = function("security/scan.sh", "zap_exit_judged");
+    let exit = |code: &str| run(&format!("{judged}zap_exit_judged \"$1\""), &[code], &[]);
+    let done = exit("0");
+    assert!(done.status.success(), "{}", stderr(&done));
+    assert_eq!(stderr(&done), "");
+    let warned = exit("2");
+    assert!(warned.status.success(), "{}", stderr(&warned));
+    assert!(
+        stderr(&warned).contains("ZAP's plan ended with a warning"),
+        "{}",
+        stderr(&warned)
+    );
+    for code in ["1", "3", "137"] {
+        let failed = exit(code);
+        assert_eq!(failed.status.code(), Some(1), "exit {code}");
+        assert!(
+            stderr(&failed).contains(&format!("ZAP failed (exit {code})")),
+            "{}",
+            stderr(&failed)
+        );
+    }
+}
+
+/// The scan counts the site's refusals by the line the cross-site layer
+/// logs: the words it greps are the words the layer writes.
+#[test]
+fn the_scan_counts_the_refusals_by_the_layers_own_line() {
+    let line = "\"cross-site post refused\"";
+    let scan = read("security/scan.sh");
+    assert_eq!(
+        scan.matches(&format!("grep -cF {line}")).count(),
+        2,
+        "the scan's count before and after its posts"
+    );
+    assert!(
+        read("src/middleware/cross_site.rs").contains(&format!("{line});")),
+        "the layer logs another line than the scan counts"
+    );
+}
+
+/// The scanners' pins written again in the docs, each the same as scan.sh's:
+/// docs/prerequisites.md's pulls, image ids and templates' tag, and
+/// security/README.md's versions.
+#[test]
+fn the_docs_name_the_scanners_scan_sh_pins() {
+    let scan_sh = read("security/scan.sh");
+    let pin = |name: &str| -> String {
+        scan_sh
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=")))
+            .unwrap_or_else(|| panic!("scan.sh pins {name}"))
+            .to_string()
+    };
+    let (zap, nuclei) = (pin("zap_image"), pin("nuclei_image"));
+    let tag = pin("templates")
+        .split_once("nuclei-templates-")
+        .and_then(|(_, rest)| rest.strip_suffix('}'))
+        .expect("the templates' tag")
+        .to_string();
+    let prerequisites = read("docs/prerequisites.md");
+    for image in [&zap, &nuclei] {
+        let pull = format!("docker pull {image} ");
+        assert!(
+            prerequisites.contains(&pull),
+            "docs/prerequisites.md: {pull}"
+        );
+        let digest = image.split_once("@sha256:").expect("a digest").1;
+        let id = format!("`{}`", &digest[..12]);
+        assert!(prerequisites.contains(&id), "docs/prerequisites.md: {id}");
+    }
+    for said in [
+        format!("--branch {tag} "),
+        format!("~/nuclei-templates-{tag} "),
+        format!("prints `{tag}`"),
+    ] {
+        assert!(
+            prerequisites.contains(&said),
+            "docs/prerequisites.md: {said}"
+        );
+    }
+    let version = |image: &str| -> String {
+        image
+            .split_once(':')
+            .and_then(|(_, rest)| rest.split_once('@'))
+            .expect("a tag before the digest")
+            .0
+            .to_string()
+    };
+    let said = format!(
+        "ZAP {}, Nuclei {}, each by its digest, templates {tag},",
+        version(&zap),
+        version(&nuclei)
+    );
+    assert!(
+        read("security/README.md").contains(&said),
+        "security/README.md: {said}"
+    );
+}
+
 /// A forged post judged by what it wants: a refusal a 403 alone, one let
-/// through any answer of the form's own, never a 403 or a 5xx; no answer
-/// at all fails the run, said so, and is no refusal to find in the log.
-/// `curl` a stand-in printing `answer`, failing as curl does where it is
-/// `000`.
+/// through the form's own 200 alone, never a 403, a 5xx or another status;
+/// no answer at all fails the run, said so, and is no refusal to find in
+/// the log. Each as expected counted. `curl` a stand-in printing `answer`,
+/// failing as curl does where it is `000`.
 #[test]
 fn a_forged_posts_answer_is_judged_by_what_it_wants() {
     let post = function("security/scan.sh", "post");
@@ -4048,6 +4251,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         ("refused", "200", false),
         ("passed", "200", true),
         ("passed", "403", false),
+        ("passed", "422", false),
         ("passed", "500", false),
         ("passed", "000", false),
         ("refused", "000", false),
@@ -4061,7 +4265,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         let path = stand_ins(&scratch, &[("curl", &curl)]);
         let said = run(
             &format!(
-                "own=http://127.0.0.1:5181 refusals=0 failed=0\n{post}\npost \"$1\" \"a forged post\"\necho \"$failed $refusals\""
+                "own=http://127.0.0.1:5181 refusals=0 as_expected=0 failed=0\n{post}\npost \"$1\" \"a forged post\"\necho \"$failed $refusals $as_expected\""
             ),
             &[want],
             &[("PATH", &path)],
@@ -4071,7 +4275,7 @@ fn a_forged_posts_answer_is_judged_by_what_it_wants() {
         let refusals = u8::from(want == "refused" && answer != "000");
         assert_eq!(
             stdout(&said).lines().last(),
-            Some(format!("{} {refusals}", u8::from(!passes)).as_str()),
+            Some(format!("{} {refusals} {}", u8::from(!passes), u8::from(passes)).as_str()),
             "{case}: {}",
             stderr(&said)
         );
@@ -4135,4 +4339,15 @@ fn zaps_alerts_fail_the_run_on_a_high_or_a_failed_rule_alone() {
     assert_eq!(line("a low"), Some("   Low: a low [10021] (1)"));
     assert_eq!(line("an ignored rule"), None);
     assert_eq!(line("a false positive"), None);
+    // The real plan's every rule written as the scan reads it, so none is
+    // missed: a FAIL or an IGNORE, `{id: <n>, action: <it>}`.
+    let real = read("security/zap.yaml");
+    let rules = real.matches("- {id: ").count();
+    let read_as =
+        real.matches(", action: FAIL}").count() + real.matches(", action: IGNORE}").count();
+    assert!(rules > 0, "security/zap.yaml decides no rule");
+    assert_eq!(
+        read_as, rules,
+        "a rule of security/zap.yaml the scan does not read"
+    );
 }
