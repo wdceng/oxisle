@@ -1328,23 +1328,105 @@ fn every_grid_column_can_shrink() {
 /// shell's region sends every form through htmx, and htmx 4's default
 /// queues a second submit, which Enter in a field sends whatever the button
 /// shows: a second post, with a reset token the first one used up. A
-/// search as you type names `replace` instead.
+/// search as you type names `replace` instead. Every other element htmx
+/// sends with too (`hx-get`, `hx-post`…), and none set by `.attr(…)`,
+/// outside its tag, where this reading would miss it (a sister project's,
+/// `/alignment` guards 52, 2026-12-14).
 #[test]
 fn every_form_names_its_hx_sync() {
+    const SENDERS: [&str; 5] = ["hx-get=", "hx-post=", "hx-put=", "hx-patch=", "hx-delete="];
     let mut forms = 0;
     for (relative, text) in files() {
         let code: Vec<&str> = code_lines(&text).map(|(_, line)| line).collect();
         let code = code.join("\n");
-        for (at, _) in code.match_indices("<form") {
+        let senders = SENDERS.iter().flat_map(|sender| {
+            code.match_indices(sender)
+                .filter_map(|(at, _)| code[..at].rfind('<'))
+        });
+        for at in code.match_indices("<form").map(|(at, _)| at).chain(senders) {
             let tag = &code[at..code[at..].find('>').map_or(code.len(), |end| at + end)];
             assert!(
                 tag.contains("hx-sync="),
-                "src/{relative}: a <form> without hx-sync:\n{tag}"
+                "src/{relative}: a <form> or an htmx sender without hx-sync:\n{tag}"
             );
             forms += 1;
         }
+        for sender in SENDERS {
+            let name = sender.trim_end_matches('=');
+            assert!(
+                !code.contains(&format!(".attr(\"{name}\"")),
+                "src/{relative}: `{name}` set with .attr(…): write it in its tag, beside its hx-sync"
+            );
+        }
     }
     assert!(forms > 0, "no <form> found: has BusyForm moved?");
+}
+
+/// Every post is `BusyForm`'s: its `hx-sync`, its sending state and its
+/// failure said; never a plain `<form method="post">` beside it (a sister
+/// project's, `/alignment` guards 51, 2026-12-14). The parts page's dialog
+/// held one until then, with nothing to send.
+#[test]
+fn every_post_is_the_busy_form() {
+    assert_one_home(
+        "method=\"post\"",
+        &["views/layout.rs"],
+        "`BusyForm` (views/layout.rs)",
+    );
+}
+
+/// The one file field, the account's picture: a second would need the
+/// upload's limits, its shrinking island and its time limit again (a
+/// sister project's, `/alignment` guards 67, 2026-12-14).
+#[test]
+fn the_file_field_is_the_pictures() {
+    assert_one_home(
+        "type=\"file\"",
+        &["views/account.rs"],
+        "the account's picture field (views/account.rs), its limits in src/uploads.rs",
+    );
+}
+
+/// A field's length limit is its constant, beside the rule that checks it:
+/// a number in a `maxlength` or a `minlength` fails, as the code field's
+/// `"6"` did beside the codes' `DIGITS` until 2026-12-14 (a sister
+/// project's, `/alignment` guards 63). The `#[validate]` limits are
+/// `NAME_MIN`, `NAME_MAX` already.
+#[test]
+fn every_field_limit_is_its_constant() {
+    let mut found = Vec::new();
+    for digit in '0'..='9' {
+        for attribute in ["maxlength=", "minlength="] {
+            for value in [
+                format!("\"{digit}"),
+                format!("{digit}"),
+                format!("{{{digit}"),
+                format!("{{ {digit}"),
+                format!("{{\"{digit}"),
+            ] {
+                found.extend(outside_home(&format!("{attribute}{value}"), &[]));
+            }
+        }
+    }
+    found.extend(outside_home_by(&[], |line| {
+        let tight: String = line.split_whitespace().collect();
+        tight.contains("length(")
+            && ["min=", "max="].into_iter().any(|key| {
+                tight.match_indices(key).any(|(at, _)| {
+                    tight[at + key.len()..].starts_with(|c: char| c.is_ascii_digit())
+                })
+            })
+    }));
+    found.extend(outside_home_by(&[], |line| {
+        let tight: String = line.split_whitespace().collect();
+        (tight.starts_with("min=") || tight.starts_with("max="))
+            && tight[4..].starts_with(|c: char| c.is_ascii_digit())
+    }));
+    assert!(
+        found.is_empty(),
+        "a field's limit written by hand; read its constant (`PASSWORD_MAX`, `NAME_MAX`, `DIGITS`):\n{}",
+        found.join("\n")
+    );
 }
 
 /// Whether a request asks for a page is read in one place: the not-found

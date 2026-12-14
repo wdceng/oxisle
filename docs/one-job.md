@@ -73,6 +73,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A link's 44px tap target, the shell's own links too. Guarded (`every_small_link_is_a_tap_target`) | `tap_target!` | `src/views/classes.rs` |
 | A link on its own line, the next step from a page; an auth form's ways on, under it. Guarded (`underline`, `hover:text-primary`) | `LINK`; `NextSteps` | `src/views/classes.rs`, `src/views/layout.rs` |
 | A password's rule (8 to 128 characters), anywhere one is set | `password_problem` | `src/models/users.rs` |
+| A field's length limit, in its `maxlength`, `minlength` or `#[validate]`. Guarded (no number typed) | its rule's constant: `PASSWORD_MIN`, `PASSWORD_MAX`, `NAME_MIN`, `NAME_MAX`, the codes' `DIGITS` | `src/models/users.rs`, `src/models/sign_ins.rs` |
 | A new account's name (2 to 100 characters, one line) and email, checked before anything else; a typed or pasted name made one line and composed before the check and the save | `name_or_email_problem`, from `Validator` (`one_line`); `one_line_text` | `src/models/users.rs` |
 | An email address as it is stored and looked up: lowercase, its domain in ASCII (UTS-46). Guarded | `normalized_email` | `src/models/users.rs` |
 | A name in one Unicode form (NFC), so a letter pasted decomposed is stored as the one typed. Guarded | `composed` | `src/models/users.rs` |
@@ -105,7 +106,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A step just done, said above the form | `SaidLine` (`SAID`, `role="status"`), never the refusal's line, as the account page and the code's "a new code" | `src/views/layout.rs`, `src/views/classes.rs` |
 | A grid's columns. Guarded | `grid-cols-N` or `minmax(0,1fr)`, never a plain `1fr` | `tests/one_job.rs` |
 | A colour where CSS can't reach (`theme-color`, the manifest). The Android app reads the `theme-color` tag for its status bar, never a copy of its own. Each the hex of its role in `style/tailwind.css`; guarded, the pair changed together | `SURFACE_HEX`, `BRAND_HEX` | `src/views/layout.rs` |
-| A form, and its submit button while htmx sends it. Guarded (no `disabled`, every form's `hx-sync`, the sending state in `BusyForm` alone) | `BusyForm`: `hx-sync="this:drop"` and `aria-busy` through Alpine; a failure a second try may cure keeps the form and says `NOT_SENT` under it; `BUTTON`: the `busy:` variant, delayed 200 ms (`busy:delay-200`), never `disabled` | `src/views/layout.rs`, `src/views/classes.rs`, `style/tailwind.css` |
+| A form, and its submit button while htmx sends it. Guarded (no `disabled`, every form's and htmx sender's `hx-sync`, the sending state and every `method="post"` in `BusyForm` alone) | `BusyForm`: `hx-sync="this:drop"` and `aria-busy` through Alpine; a failure a second try may cure keeps the form and says `NOT_SENT` under it; `BUTTON`: the `busy:` variant, delayed 200 ms (`busy:delay-200`), never `disabled` | `src/views/layout.rs`, `src/views/classes.rs`, `style/tailwind.css` |
 | A click on what loads a page sets Alpine's state, never flips it. Guarded | `open = true`, never `open = !open` | `tests/requests/races.rs` |
 | A tap outside closes at its end. Guarded | `pointerup` on the window, `$el.contains($event.target)` tested; never `pointerdown`, never Alpine's `.outside` | `tests/one_job.rs` |
 | Less motion when the visitor asks. Guarded | the one Reduce Motion rule, never `motion-reduce:` per class | `style/tailwind.css` |
@@ -176,7 +177,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A query of the app's own, its values bound; never `sqlx::query(…)` or SQL built from text. Guarded | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
 | Text compared in SQL: as stored, normalized once; never SQLite's `lower`, `upper`, `LIKE`, `COLLATE` or `NOCASE`, which know A to Z alone. Guarded | `normalized_email`, `composed` | `src/models/users.rs` |
 | A transaction of the app's own, and every write that hands rows back (`RETURNING`, sqlx #4563). Guarded | `sql::write`: `BEGIN IMMEDIATE` | `src/sql.rs` |
-| A picture someone uploads: checked, made with fixed settings, kept outside the site's folder, named by its hash, served for a year | `uploads::avatar`, `make_avatar` (off the async threads, a `Place` among `AT_ONCE`), `keep`, `forget`, `name_of`; `settings.uploads.path`; served by `controllers::uploads` | `src/uploads.rs`, `src/controllers/uploads.rs` |
+| A picture someone uploads, through the one file field, the account's (guarded): checked, made with fixed settings, kept outside the site's folder, named by its hash, served for a year | `uploads::avatar`, `make_avatar` (off the async threads, a `Place` among `AT_ONCE`), `keep`, `forget`, `name_of`; `settings.uploads.path`; served by `controllers::uploads` | `src/uploads.rs`, `src/controllers/uploads.rs` |
 | An element focused without scrolling the page | `focus_quietly` | `src/islands.rs` |
 | A photo shrunk in the browser before it goes | a file field's `data-shrink` and `data-shrink-under`, the `shrink` the `Navigation` island arms | `src/islands/shrink.rs` |
 | A user's avatar | `avatars::of`, `set`, `in_use`; the folder `Avatars`; every file change in `uploads::in_turn` | `src/models/avatars.rs` |

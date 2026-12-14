@@ -131,10 +131,8 @@ pub fn PartsPage() -> impl IntoView {
             "Open the dialog"
         </button>
         <Dialog id=DIALOG_ID title="A dialog">
-            <form method="post" hx-sync="this:drop">
-                <p class="mt-4">"What it asks."</p>
-                <DialogCancel target=DIALOG_ID />
-            </form>
+            <p class="mt-4">"What it asks."</p>
+            <DialogCancel target=DIALOG_ID />
         </Dialog>
         <Fold summary="A fold">
             <p>"What it holds."</p>
