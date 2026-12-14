@@ -107,9 +107,10 @@ Then, by subject:
 `api-index.md` and `sea-orm-index.md` are the complete public surfaces of
 `loco_rs` and `sea-orm`, generated from rustdoc JSON and grouped by module.
 
-**They are loco-rs 1.3.1's and sea-orm 2.0.4's,** made by Loco's own
+**They are loco-rs 1.4.0's and sea-orm 2.0.4's,** made by Loco's own
 `cargo xtask agent-skill` in a scratch copy of Loco's repository at that
-release's commit, its `sea-orm` pinned to the lock's version (2026-12-10).
+release's commit, its `sea-orm` pinned to the lock's version (2026-12-14;
+1.4.0 has no tag, its commit is 34fe822).
 At an upgrade, make them again the same way and bring both files over;
 until then a name missing here may exist, and the registry source answers
 instead (the escape hatch below).

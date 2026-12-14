@@ -45,7 +45,7 @@ Its first six tasks were merged into main before the epic had a branch
 | E2t2 | Merged | The docs' lines that call Java 27 a Mac's default, since the Macs keep Java 21 alone (2026-11-30) | d599db4 |
 | E2t3 | Merged | Android's activity library 1.10.1 to 1.13.0: its edge-to-edge now follows a configuration change itself, and a test of Back, rebuilt in 1.12 | bec9a06 |
 | E2t4 | Merged | A note to the sister app's session: its own edge-to-edge call under activity 1.13 | none, a message |
-| E2t5 | Planning | Loco 1.4.0, two weeks old on 2026-12-14, on the go of 2026-12-14: its version and lock, the Loco skill's indexes from its release commit 34fe822 (no 1.4.0 tag) | |
+| E2t5 | Coding | Loco 1.4.0, two weeks old on 2026-12-14, on the go of 2026-12-14: its version and lock, the Loco skill's indexes from its release commit 34fe822 (no 1.4.0 tag) | |
 | E2t6 | Merged | The start page offline: the manifest's `ACCESS_NETWORK_STATE`, so the webview knows it is offline and says "No internet connection"; its test starts the app offline | 7c7255c |
 | E2t7 | Merged | Cross-site posts refused by tower-http's `CsrfLayer` on every route, the `Origin` checked where an old browser sends no `Sec-Fetch-Site`, in place of the extractor; tower-http 0.7.1 (2026-12-01) | 5d90a51 |
 | E2t8 | Merged | The advisories checked with every suite run: `cargo audit` over the three locks and `npm audit` (2026-12-01) | fe6db48 |
