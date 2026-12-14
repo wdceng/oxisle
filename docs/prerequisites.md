@@ -229,7 +229,7 @@ Appium and its XCUITest driver, which drive the iOS app on its Simulators
 runtime, the newest; safaridriver drives Safari alone):
 
 ```bash
-npm install -g appium@3.9.0 && appium driver install xcuitest@12.22.8
+npm install -g appium@3.9.1 && appium driver install xcuitest@12.22.8
 ```
 
 WebDriverAgent, the driver's runner on the Simulator, built for the

@@ -113,12 +113,12 @@ sqlx = { version = "0.9.1", default-features = false, features = [
 # footer, computed at render time. Default features stay on: Sea-ORM needs
 # them.
 chrono = { version = "0.4.45", optional = true }
-# The digest a session's row keeps of its secret (src/secret.rs). The
-# version Loco's own dependencies already lock.
-sha2 = { version = "0.10.9", optional = true }
-# A mailed code's digits drawn evenly (src/secret.rs, `drawn`). The version
-# Loco's own `hash::random_string` uses.
-rand = { version = "0.9.5", optional = true }
+# The digest a session's row keeps of its secret (src/secret.rs) and an
+# upload's name (src/uploads.rs). The newer line sqlx already locks.
+sha2 = { version = "0.11.3", optional = true }
+# A mailed code's digits drawn evenly (src/secret.rs, `drawn`). The newer
+# line Leptos and uuid already lock.
+rand = { version = "0.10.4", optional = true }
 # The work after the answer, waited for at a stop (src/after.rs): its
 # `TaskTracker`. The version Loco's own dependencies already lock.
 tokio-util = { version = "0.7.20", features = ["rt"], optional = true }
