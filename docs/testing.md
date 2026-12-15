@@ -875,7 +875,7 @@ cargo test --manifest-path e2e/Cargo.toml --lib
 | `edge` | 5161 | 9516 | Edge |
 | `firefox` | 5162 | 9517 | Firefox |
 | `safari` | 5163 | 9518 | Safari |
-| `iphone` | 5164 | 9519 | Safari, iPhone 18 Pro Simulator, iOS 27.2 |
+| `iphone` | 5164 | 9519 | Safari, iPhone 18 Pro Simulator, iOS 27.3 |
 | `android` | 5166 | 9521 | Chrome, `android-phone` emulator on 5560 |
 | `android-tablet` | 5167 | 9522 | Chrome, `android-tablet` emulator on 5562 |
 | `ipad-air` | 5168 | 9523 | Safari, iPad Air 11-inch (M4) upright: the middle layout |
@@ -884,8 +884,8 @@ cargo test --manifest-path e2e/Cargo.toml --lib
 | `firefox-beta` | 5178 | 9533 | Firefox Developer Edition |
 | `safari-beta` | 5179 | 9534 | Safari Technology Preview |
 | `app-android-17` | 5180 | 9535 | the Android app, Android 17, `android-phone-full` emulator on 5570 |
-| `app-ios-27` | 5182 | 9537 | the iOS app, Appium, iPhone 18 Pro Max Simulator, iOS 27.2; WebDriverAgent on 8222 |
-| `app-ipad-27` | 5183 | 9538 | the iOS app, Appium, iPad Pro 11-inch (M5) Simulator, iPadOS 27.2; WebDriverAgent on 8223 |
+| `app-ios-27` | 5182 | 9537 | the iOS app, Appium, iPhone 18 Pro Max Simulator, iOS 27.3; WebDriverAgent on 8222 |
+| `app-ipad-27` | 5183 | 9538 | the iOS app, Appium, iPad Pro 11-inch (M5) Simulator, iPadOS 27.3; WebDriverAgent on 8223 |
 
 5181 is the security scan's site (`security/scan.sh`).
 
@@ -1188,7 +1188,7 @@ Traps that looked like site bugs and weren't:
   second-tab test checks first and skips with the reason.
 - **iOS 27 Simulators time out "connecting to a Safari instance"** until
   Xcode has been opened once after its update to install its parts.
-- **iOS 27.2 is drivable only added as its disk image**
+- **iOS 27.3 is drivable only added as its disk image**
   (`xcrun simctl runtime add <the .dmg>`); its cryptex finds no session
   hosts. iOS 27.1 has only the iPhone Duo.
 - **No driver sees a real iPhone's safe areas.** Turn a phone with Safari's
@@ -1544,7 +1544,7 @@ Beyond the app lanes' own tests (above), no driver runs the app on a
 phone: a script takes its pictures, and the rest is by hand. After an app change, and after a deploy that changes the
 shell's edges (the header, the footer, anything fixed). Eight devices: the
 iPhone 18 Pro, iPhone 17e, iPad Pro 13-inch (M5), iPad Air 11-inch (M4) and
-iPad mini (A17 Pro) Simulators (iOS 27.2; the 17e the newest "e" model the
+iPad mini (A17 Pro) Simulators (the newest iOS that has each, 27.3; the 17e the newest "e" model the
 tools offer, the mini 744 wide upright, below `md`, so the phone's layout
 on an iPad), the iPhone Duo's on iOS 27.1 (Apple's
 foldable, open about 466×678 points, its status bar a strip at the right

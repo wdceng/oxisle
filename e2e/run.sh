@@ -193,7 +193,7 @@ fi
 # Simulators' its runtime; the lane named by its major. A new major changes
 # it here, in the ports' and the devices' `case` below, in
 # e2e/.config/nextest.toml's profiles and in tests/scripts.rs.
-declare -A app_systems=([app-android]=17 [app-ios]=27.2 [app-ipad]=27.2)
+declare -A app_systems=([app-android]=17 [app-ios]=27.3 [app-ipad]=27.3)
 app_lanes="app-android-${app_systems[app-android]%%.*} app-ios-${app_systems[app-ios]%%.*} app-ipad-${app_systems[app-ipad]%%.*}"
 if [[ -n $app_system && $app_system != "${app_systems[$kind]%%.*}" ]]; then
   echo "no lane $browser: the apps' lanes are $app_lanes, each on its platform's newest system" >&2
@@ -945,7 +945,7 @@ start_device() {
           exit 1
         }
       fi
-      local runtime=${E2E_IOS:-27.2}
+      local runtime=${E2E_IOS:-27.3}
       [[ $browser == *-low ]] && runtime=${E2E_IOS_LOW:-17.5}
       [[ $app_platform == ios ]] && runtime=${E2E_IOS:-${app_systems[$kind]}}
       device=$(xcrun simctl list devices -j | python3 -I -c '
