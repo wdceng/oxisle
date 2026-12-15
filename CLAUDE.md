@@ -32,6 +32,7 @@ doing one thing.
 | `docs/tried-and-dropped.md` | Before suggesting something: what failed, and why. Never suggested again without a new reason |
 | `docs/one-job.md` | Before adding a component, a constant or a helper |
 | `docs/epics.md` | Before starting work: the work by epic and task, the ids' one home |
+| `docs/skills.md` | Before using or changing a skill: each folder in `.claude/skills/` its row (`tests/one_job.rs`) |
 | `docs/security.md` | Before touching auth, sessions, headers or the CSP; it's updated in the same commit |
 | `docs/development.md`, `docs/testing.md` | Commands, environments, builds (release builds, `--split`), generators, checks |
 | `docs/development.md`, "Start a new project" | Starting a new project from this template |
@@ -118,6 +119,11 @@ their files changed, its output in `target/claude/check/`. Then the tests:
 ci/check.sh
 cargo test
 ```
+
+**A browser change's own tests run on Chrome, the one lane** (`ci_lane`,
+`ci/lib.sh`): name them on the commit before its run,
+`git notes --ref=ci-lane add -m '<part of a test's name>' <hash>`, one word,
+never an `-E` expression; without the note a browser change's run is red.
 
 After a migration or a new or changed `query!`, refresh the SQLx cache
 (`docs/development.md`) and commit `.sqlx/` with the change.
