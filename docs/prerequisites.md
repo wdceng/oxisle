@@ -160,13 +160,6 @@ an "iPad Air 11-inch (M4)":
 xcrun simctl list devices 'iOS 27.3'
 ```
 
-The iPad mini the app's pictures use, which iOS 27.3 does not make itself,
-once:
-
-```bash
-xcrun simctl create "iPad mini (A17 Pro)" com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
-```
-
 - **After every Xcode update, `sudo xcodebuild -runFirstLaunch` again.**
   Without Xcode's new parts safaridriver opens no session on any
   Simulator.
@@ -400,18 +393,11 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 - **Xcode 27 has no Simulator app:** its window is DeviceHub
   (`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`).
 
-The iPhone Duo, Apple's foldable, is only on iOS 27.1.
-
-iOS 27.1 beside 27.3 (about 8 GB):
-
-```bash
-xcodebuild -downloadPlatform iOS -buildVersion 27.1
-```
-
-The Duo, once:
+The iPhone Duo, Apple's foldable, for the app's pictures; iOS 27.3 does
+not make it itself. Once:
 
 ```bash
-xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-1
+xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
 ```
 
 Android, with the SDK from `brew install --cask android-commandlinetools`.
