@@ -48,7 +48,7 @@ if ! on_run_mac; then
   echo "$(stamp) on $(mac_of), the runs are on $ci_run_mac: nothing started"
   exit 0
 fi
-if [[ $ci_battery == wait ]] && pmset -g batt 2>/dev/null | head -1 | grep -q "'Battery Power'"; then
+if [[ $ci_battery == wait ]] && grep -q "'Battery Power'" < <(pmset -g batt 2>/dev/null | head -1); then
   echo "$(stamp) on battery: nothing started, waiting for power"
   exit 0
 fi
