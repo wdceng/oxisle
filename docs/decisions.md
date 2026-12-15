@@ -100,6 +100,10 @@ moves to `tried-and-dropped.md`.
   0.2.5, Tailwind v4.2.1 and wasm-opt as 0.3.12's, so only the number moved.
   `cargo install-update -a` is held on both pins and on sqlx-cli 0.9.1
   (`prerequisites.md`, 2.4), so a tools' round never moves one alone.
+- 2026-12-15: **The results log on the M5, the Mac the runs are on**, the
+  maintainer's call, as two sister projects keep theirs: on the M1 a line
+  was lost whenever the M1 was off, and the M1 is the flagship project's
+  alone.
 - 2026-12-15: **The iOS lanes on iOS 27.3 a day after its release**, the
   maintainer's call, an exception to the two weeks (it would have come on
   2026-12-28): Xcode 27.3 was on both Macs already, and the lanes run on
