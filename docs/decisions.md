@@ -100,6 +100,11 @@ moves to `tried-and-dropped.md`.
   0.2.5, Tailwind v4.2.1 and wasm-opt as 0.3.12's, so only the number moved.
   `cargo install-update -a` is held on both pins and on sqlx-cli 0.9.1
   (`prerequisites.md`, 2.4), so a tools' round never moves one alone.
+- 2026-12-15: **The iOS lanes on iOS 27.3 a day after its release**, the
+  maintainer's call, an exception to the two weeks (it would have come on
+  2026-12-28): Xcode 27.3 was on both Macs already, and the lanes run on
+  the newest system. Android stays on 37.0 until 37.2's two weeks
+  (2026-12-17).
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

@@ -833,7 +833,7 @@ The phones:
   push.
 - **Built with the iOS 27 SDK, an app may need `UIApplicationSceneManifest`
   in its `Info.plist` to launch** (Tauri #15719, cargo-mobile2 #519, both
-  open). Ours has none and starts on the Simulator with Xcode 27.2; a real
+  open). Ours has none and starts on the Simulator with Xcode 27.3; a real
   device or an App Store build is unchecked.
 - **The app's webview lies under the status bar** on iOS, iPadOS and
   Android (`viewport-fit=cover`; `enableEdgeToEdge` in `MainActivity.kt`):

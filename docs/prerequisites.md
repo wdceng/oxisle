@@ -144,20 +144,27 @@ sudo xcode-select -s /Applications/Xcode.app && sudo xcodebuild -license accept 
 The iOS whose Simulator safaridriver drives (about 8 GB):
 
 ```bash
-xcodebuild -downloadPlatform iOS -buildVersion 27.2
+xcodebuild -downloadPlatform iOS -buildVersion 27.3
 ```
 
-Once after the download, iOS 27.2 as a disk image:
+Once after the download, iOS 27.3 as a disk image:
 
 ```bash
-A=$(grep -l 24B114 /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime/*.asset/Info.plist | head -1) && xcrun simctl runtime add "$(dirname "$A")"/AssetData/Restore/*.dmg
+A=$(grep -l 24C64 /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime/*.asset/Info.plist | head -1) && xcrun simctl runtime add "$(dirname "$A")"/AssetData/Restore/*.dmg
 ```
 
 The devices; it lists an "iPhone 18 Pro", an "iPad Pro 13-inch (M5)" and
 an "iPad Air 11-inch (M4)":
 
 ```bash
-xcrun simctl list devices 'iOS 27.2'
+xcrun simctl list devices 'iOS 27.3'
+```
+
+The iPad mini the app's pictures use, which iOS 27.3 does not make itself,
+once:
+
+```bash
+xcrun simctl create "iPad mini (A17 Pro)" com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
 ```
 
 - **After every Xcode update, `sudo xcodebuild -runFirstLaunch` again.**
@@ -165,7 +172,7 @@ xcrun simctl list devices 'iOS 27.2'
   Simulator.
 - **The runtime must be added as its disk image.** `-downloadPlatform`
   installs a cryptex, on which safaridriver finds "no session hosts".
-  `24B114` is iOS 27.2's build: change it with the runtime.
+  `24C64` is iOS 27.3's build: change it with the runtime.
 
 Android (the command-line tools, no Android Studio).
 
@@ -225,7 +232,7 @@ M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/la
 ### The iOS app's lanes
 
 Appium and its XCUITest driver, which drive the iOS app on its Simulators
-(`e2e/run.sh app-ios-27`, `app-ipad-27`, each on iOS 27.2's Simulator
+(`e2e/run.sh app-ios-27`, `app-ipad-27`, each on iOS 27.3's Simulator
 runtime, the newest; safaridriver drives Safari alone):
 
 ```bash
@@ -244,9 +251,9 @@ appium driver run xcuitest build-wda --name "iPhone 18 Pro Max"
   13 needs Appium 4. The pins are an islands app's on this stack, from
   2026-11-06; newer releases unchecked.
 - **WebDriverAgent needs the Xcode of the Simulator's iOS:** an older
-  Xcode could not build it for the iOS 27.2 Simulator.
+  Xcode could not build it for the iOS 27.3 Simulator.
 - **The Simulators:** the iPhone 18 Pro Max (`E2E_IPHONE_APP`) and the iPad
-  Pro 11-inch (M5) (`E2E_IPAD_APP`), on iOS 27.2 (`E2E_IOS`).
+  Pro 11-inch (M5) (`E2E_IPAD_APP`), on iOS 27.3 (`E2E_IOS`).
 - **The app's build** needs Rust's iOS Simulator target
   (`aarch64-apple-ios-sim`, section 7, "The App").
 
@@ -395,7 +402,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 
 The iPhone Duo, Apple's foldable, is only on iOS 27.1.
 
-iOS 27.1 beside 27.2 (about 8 GB):
+iOS 27.1 beside 27.3 (about 8 GB):
 
 ```bash
 xcodebuild -downloadPlatform iOS -buildVersion 27.1
