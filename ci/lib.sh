@@ -12,7 +12,7 @@
 # any other refused. The browser lane `--lane` runs (e2e/run.sh's), and
 # the app's folder, its Rust tests run and its fmt and clippy checked on
 # a change there; '' for none.
-ci_log_mac=M1
+ci_log_mac=M5
 ci_log=Developer/oxisle-ci-results.log
 ci_run_mac=M5
 # shellcheck disable=SC2034 # read by ci/run.sh

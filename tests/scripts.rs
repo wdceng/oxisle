@@ -1579,7 +1579,7 @@ fn a_full_runs_half_logs_each_lane_and_round() {
     // Safari is never asked to quit from a test.
     let path = stand_ins(
         &scratch,
-        &[("sysctl", "echo 'Apple M1 Max'"), ("osascript", "exit 0")],
+        &[("sysctl", "echo 'Apple M5 Pro'"), ("osascript", "exit 0")],
     );
     let half = |name: &str| {
         let _ = fs::remove_file(scratch.path().join("results.log"));
@@ -1601,36 +1601,36 @@ fn a_full_runs_half_logs_each_lane_and_round() {
     assert_eq!(
         half("test"),
         [
-            format!("{hash} e9t1-words chrome M1 green: 9 passed, 0 flaky, 0 failed, 0 skipped"),
-            format!("{hash} e9t1-words round M1 green: 1 high, exit 0"),
+            format!("{hash} e9t1-words chrome M5 green: 9 passed, 0 flaky, 0 failed, 0 skipped"),
+            format!("{hash} e9t1-words round M5 green: 1 high, exit 0"),
             format!(
-                "{hash} e9t1-words chrome-low M1 red: 6 passed, 0 flaky, 3 failed, 0 skipped; e2e::moves a_reload_comes_back,e2e::moves a_swap_keeps_the_focus,e2e::swaps a_slow_answer_shows"
+                "{hash} e9t1-words chrome-low M5 red: 6 passed, 0 flaky, 3 failed, 0 skipped; e2e::moves a_reload_comes_back,e2e::moves a_swap_keeps_the_focus,e2e::swaps a_slow_answer_shows"
             ),
-            format!("{hash} e9t1-words round M1 red: 2 low, exit 1"),
+            format!("{hash} e9t1-words round M5 red: 2 low, exit 1"),
             format!(
-                "{hash} e9t1-words chrome-beta M1 green: 9 passed, 1 flaky, 0 failed, 0 skipped"
+                "{hash} e9t1-words chrome-beta M5 green: 9 passed, 1 flaky, 0 failed, 0 skipped"
             ),
-            format!("{hash} e9t1-words round M1 green: 3 beta, exit 0"),
-            format!("{hash} e9t1-words full M1 done: the test half"),
+            format!("{hash} e9t1-words round M5 green: 3 beta, exit 0"),
+            format!("{hash} e9t1-words full M5 done: the test half"),
         ]
     );
     assert_eq!(
         half("dev"),
         [
-            format!("{hash} e9t1-words android M1 green: 50 passed, 0 flaky, 0 failed, 3 skipped"),
+            format!("{hash} e9t1-words android M5 green: 50 passed, 0 flaky, 0 failed, 3 skipped"),
             format!(
-                "{hash} e9t1-words android-tablet M1 red: -1 passed, 2 flaky, 0 failed, 3 skipped"
+                "{hash} e9t1-words android-tablet M5 red: -1 passed, 2 flaky, 0 failed, 3 skipped"
             ),
-            format!("{hash} e9t1-words round M1 red: 1 high, exit 1"),
+            format!("{hash} e9t1-words round M5 red: 1 high, exit 1"),
             format!(
-                "{hash} e9t1-words android-low M1 red: did not boot (target/e2e/android-low/boot.txt)"
+                "{hash} e9t1-words android-low M5 red: did not boot (target/e2e/android-low/boot.txt)"
             ),
             format!(
-                "{hash} e9t1-words android-tablet-low M1 red: did not run, nextest left no summary (target/e2e/android-tablet-low/run.txt)"
+                "{hash} e9t1-words android-tablet-low M5 red: did not run, nextest left no summary (target/e2e/android-tablet-low/run.txt)"
             ),
-            format!("{hash} e9t1-words round M1 red: 2 low, exit 0"),
-            format!("{hash} e9t1-words round M1 red: 3 apps, no lane ran, exit 101"),
-            format!("{hash} e9t1-words full M1 done: the dev half"),
+            format!("{hash} e9t1-words round M5 red: 2 low, exit 0"),
+            format!("{hash} e9t1-words round M5 red: 3 apps, no lane ran, exit 101"),
+            format!("{hash} e9t1-words full M5 done: the dev half"),
         ]
     );
     let dirs = read(scratch.path().join("target-dirs").to_str().expect("UTF-8"));
@@ -1928,20 +1928,20 @@ fn a_line_goes_to_the_one_log_and_names_its_mac() {
         assert!(said.status.success(), "{}", stderr(&said));
     };
 
-    send("Apple M5 Pro");
+    send("Apple M1 Max");
     assert_eq!(
         read(&format!("{}/ssh-args", scratch.str())).trim(),
-        "m1 cat >> ~/Developer/oxisle-ci-results.log"
+        "m5 cat >> ~/Developer/oxisle-ci-results.log"
     );
-    assert_eq!(read(&format!("{}/ssh-got", scratch.str())), "a line M5\n");
+    assert_eq!(read(&format!("{}/ssh-got", scratch.str())), "a line M1\n");
     let local = scratch.path().join("Developer/oxisle-ci-results.log");
     assert!(!local.exists(), "a log written on the Mac that keeps none");
 
     scratch.write("Developer/.keep", "");
-    send("Apple M1 Max");
+    send("Apple M5 Pro");
     assert_eq!(
         read(local.to_str().expect("UTF-8")),
-        "a line M1\n",
+        "a line M5\n",
         "the line appended where the log lives"
     );
 }
