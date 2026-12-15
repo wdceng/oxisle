@@ -1190,7 +1190,7 @@ Traps that looked like site bugs and weren't:
   Xcode has been opened once after its update to install its parts.
 - **iOS 27.3 is drivable only added as its disk image**
   (`xcrun simctl runtime add <the .dmg>`); its cryptex finds no session
-  hosts. iOS 27.1 has only the iPhone Duo.
+  hosts.
 - **No driver sees a real iPhone's safe areas.** Turn a phone with Safari's
   Web Inspector open and run the measuring line (`development.md`, "Phones
   on their side").
@@ -1544,9 +1544,9 @@ Beyond the app lanes' own tests (above), no driver runs the app on a
 phone: a script takes its pictures, and the rest is by hand. After an app change, and after a deploy that changes the
 shell's edges (the header, the footer, anything fixed). Eight devices: the
 iPhone 18 Pro, iPhone 17e, iPad Pro 13-inch (M5), iPad Air 11-inch (M4) and
-iPad mini (A17 Pro) Simulators (the newest iOS that has each, 27.3; the 17e the newest "e" model the
-tools offer, the mini 744 wide upright, below `md`, so the phone's layout
-on an iPad), the iPhone Duo's on iOS 27.1 (Apple's
+iPad mini (A20 Pro) Simulators (iOS 27.3; the 17e the newest "e" model the
+tools offer, the mini 756 wide upright, below `md`, so the phone's layout
+on an iPad), the iPhone Duo's, also on iOS 27.3 (Apple's
 foldable, open about 466×678 points, its status bar a strip at the right
 side; `prerequisites.md`), the `android-phone-full` and
 `android-tablet-full` emulators (a Pixel 10 and a Pixel Tablet at full

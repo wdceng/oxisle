@@ -75,7 +75,7 @@ slug() { tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g'; }
 # pixels, comes out its real size; the shared `android-phone` and
 # `android-tablet` run at half density and double it (docs/testing.md, The
 # app on the phones).
-simulators=("iPhone 18 Pro" "iPhone 17e" "iPad Pro 13-inch (M5)" "iPad Air 11-inch (M4)" "iPad mini (A17 Pro)" "iPhone Duo")
+simulators=("iPhone 18 Pro" "iPhone 17e" "iPad Pro 13-inch (M5)" "iPad Air 11-inch (M4)" "iPad mini (A20 Pro)" "iPhone Duo")
 emulators=(android-phone-full android-tablet-full)
 
 # Which of the devices this Mac has, so a platform with none is not built.
