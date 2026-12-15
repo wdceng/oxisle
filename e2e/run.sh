@@ -1013,7 +1013,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
       # on the GPU and in software alike; 37.2.12 holds. Refused before it
       # starts rather than lost mid-lane.
       local emulator_version
-      emulator_version=$("$android_sdk/emulator/emulator" -version 2>/dev/null | grep -m1 -oE 'version [0-9.]+' | cut -d' ' -f2 || true)
+      emulator_version=$(grep -m1 -oE 'version [0-9.]+' < <("$android_sdk/emulator/emulator" -version 2>/dev/null) | cut -d' ' -f2 || true)
       if [[ $emulator_version == 37.2.13* ]]; then
         echo "emulator $emulator_version crashes in its OpenGL layer: back to 37.2.12 (docs/prerequisites.md, the devices)" >&2
         exit 1
@@ -1023,7 +1023,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
       # never raises it). With a device on it, another lane's emulator or
       # a phone on USB (`cargo tauri android dev`, its `adb reverse`), it
       # stays.
-      if "$adb" devices 2>/dev/null | grep -qE $'\t(device|offline|unauthorized)$'; then
+      if grep -qE $'\t(device|offline|unauthorized)$' < <("$adb" devices 2>/dev/null); then
         echo "the adb server kept as found, a device on it" >&2
       else
         "$adb" kill-server >/dev/null 2>&1 || true
@@ -1061,7 +1061,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
       local engine=com.android.chrome
       [[ $kind == app-android ]] && engine=com.google.android.webview
       local chrome
-      chrome=$("$adb" -s "$device" shell dumpsys package "$engine" | grep -m1 -o 'versionName=[0-9]*' | cut -d= -f2)
+      chrome=$(grep -m1 -o 'versionName=[0-9]*' < <("$adb" -s "$device" shell dumpsys package "$engine") | cut -d= -f2)
       # The top bar's Chrome as new as the Play Store makes it, then held for
       # the run, so it never moves under a running lane and strands its
       # driver: the Play Store on, Chrome watched until its version holds
@@ -1073,7 +1073,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
         while ((held < 30 && watched < 90)); do
           sleep 5
           watched=$((watched + 5))
-          now=$("$adb" -s "$device" shell dumpsys package "$engine" | grep -m1 -o 'versionName=[0-9]*' | cut -d= -f2 || true)
+          now=$(grep -m1 -o 'versionName=[0-9]*' < <("$adb" -s "$device" shell dumpsys package "$engine") | cut -d= -f2 || true)
           if [[ -z $now ]]; then
             held=0
           elif [[ $now == "$chrome" ]]; then
@@ -1095,7 +1095,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
         # build, then fresh (`android_watch`), left on its start page, which
         # waits for the site.
         for _ in $(seq 1 30); do
-          "$adb" -s "$device" shell pm path android 2>/dev/null | grep -q '^package:' && break
+          grep -q '^package:' < <("$adb" -s "$device" shell pm path android 2>/dev/null) && break
           sleep 2
         done
         built_app=$apk

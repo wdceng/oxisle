@@ -70,8 +70,8 @@ setTimeout(() => process.exit(1), 10000);
 # The app the phone shows on top, by its package; empty in the moment
 # between two apps, which `set -e` must not take for a failure.
 on_top() {
-  "$adb" -s "$serial" shell dumpsys activity activities |
-    grep -m1 topResumedActivity | grep -oE '[A-Za-z0-9_.]+/' | head -1 | tr -d / || true
+  grep -m1 topResumedActivity < <("$adb" -s "$serial" shell dumpsys activity activities) |
+    grep -oE '[A-Za-z0-9_.]+/' | head -1 | tr -d / || true
 }
 
 # The five links in `<main>`, put in afresh before each tap: id, address,
