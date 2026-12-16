@@ -1380,7 +1380,7 @@ fn summary(scratch: &Scratch, lane: &str, output: &str) -> String {
     let said = run(
         &format!(
             "e2e=$3\n{}\n{}\nsummary \"$1\" \"$2\"",
-            function("ci/shared/lib.sh","nextest_counts"),
+            function("ci/shared/lib.sh", "nextest_counts"),
             function("e2e/run.sh", "summary")
         ),
         &[lane, out.to_str().expect("UTF-8"), scratch.str()],
@@ -1486,7 +1486,7 @@ fn a_refused_lane_shows_none_of_the_last_runs_tests() {
         &format!(
             "e2e=$3\n{}\n{}\n{}\nfresh_lane \"$1\"\nsummary \"$1\" \"$2\"",
             function("e2e/run.sh", "fresh_lane"),
-            function("ci/shared/lib.sh","nextest_counts"),
+            function("ci/shared/lib.sh", "nextest_counts"),
             function("e2e/run.sh", "summary")
         ),
         &[
@@ -2834,7 +2834,7 @@ fn a_lane_sent_term_runs_its_cleanup() {
 #[test]
 fn a_term_stops_the_running_step() {
     let lib = ["stop_tree", "step", "stop_step"]
-        .map(|name| function("ci/shared/lib.sh",name))
+        .map(|name| function("ci/shared/lib.sh", name))
         .join("\n");
     let scratch = Scratch::new("step-term");
     let pids = scratch.path().join("pids");
