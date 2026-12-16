@@ -7,9 +7,11 @@
 # first, and `set -euo pipefail`. As an islands app on this stack splits it.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$here" || exit 1
-# A command given its seconds (`in_time`), as the browser lanes' devices.
-# shellcheck source=e2e/lib/in_time.sh
-source "$here/../e2e/lib/in_time.sh"
+# A command given its seconds (`in_time`, shared CI's lib), as the
+# browser lanes' devices.
+root=$(cd "$here/.." && pwd)
+# shellcheck source=ci/lib.sh
+source "$root/ci/lib.sh"
 
 # The site: the dev loop's, the development config's own address
 # (config/development.yaml, `host`), unless the script was given one.
@@ -257,7 +259,7 @@ emulator_up() {
   # in an islands app on this stack, 2026-10-29): its answer waited for,
   # then the install tried up to five times.
   for _ in $(seq 1 30); do
-    "$adb" -s "$serial" shell pm path android 2>/dev/null | grep -q '^package:' && break
+    grep -q '^package:' < <("$adb" -s "$serial" shell pm path android 2>/dev/null) && break
     sleep 2
   done
   for try in 1 2 3 4 5; do

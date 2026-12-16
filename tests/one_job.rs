@@ -1794,17 +1794,17 @@ fn tracked_lines(under: &str, holds: impl Fn(&str) -> bool) -> Vec<String> {
     found
 }
 
-/// A script's command given its seconds is `in_time`, in
-/// `e2e/lib/in_time.sh` alone, sourced by the lanes and the device
-/// scripts; the device scripts had none, and a Simulator that never booted
-/// hung them (2026-12-11).
+/// A script's command given its seconds is `in_time`, in shared CI's lib
+/// alone (`ci/shared/lib.sh`), loaded through `ci/lib.sh` by the lanes and
+/// the device scripts; the device scripts had none, and a Simulator that
+/// never booted hung them (2026-12-11).
 #[test]
 fn a_scripts_time_limit_has_one_home() {
     let found: Vec<String> = tracked_lines("", |line| line.trim_start().starts_with("in_time() {"))
         .into_iter()
-        .filter(|line| !line.starts_with("e2e/lib/in_time.sh:"))
+        .filter(|line| !line.starts_with("ci/shared/lib.sh:"))
         .collect();
-    assert_none_outside("in_time() {", &found, "`in_time` (`e2e/lib/in_time.sh`)");
+    assert_none_outside("in_time() {", &found, "`in_time` (`ci/shared/lib.sh`)");
 }
 
 /// The address check: a box's address found, the loopback and a version
