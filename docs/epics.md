@@ -4,239 +4,239 @@ The work by epic and task. A task has a branch of its own
 (`e1t7-words`), from main, or from the task before it while that one is
 unmerged; a sub-task, a follow-up of its task, `e1t6s2-words`. A task
 merges into main on its green run (`testing.md`, Merging); an epic is its
-tasks' ids here, no branch (since 2026-12-10; epic branches before). The
-ids live here and in the branch names alone; anywhere else the work is
-named in words with its date.
+tasks' ids here, no branch. The ids live here and in the branch names
+alone; anywhere else the work is named in words with its date.
+
+**Merged:** the commit on main that first carried the task, 8
+characters; `none` where no commit was made.
 
 | Epic | Name | What it holds | Blocked by |
 |---|---|---|---|
-| E1 | A sister app's week | What an islands app on this stack built in the week to 2026-11-29, applied here: the tasks below | — |
-| E2 | Upkeep | Audits, upgrades and the Macs' tools that came up after the first epic: the tasks below | — |
+| E1 | Another app's week | What an islands app on this stack built in the week to 2026-11-29, applied here | — |
+| E2 | Upkeep | Audits, upgrades, guards, CI and the Macs' tools | — |
 
-## E1: a sister app's week
-
-Its first six tasks were merged into main before the epic had a branch
-(2026-11-29 and 11-30).
+## E1: another app's week
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E1t1 | Merged | Gradle 9.9.2 (four High advisories), AGP 9.3.3, uuid 1.29.2 | 2f26572 |
-| E1t1s2 | Merged | uuid 1.29.3, two weeks old on 2026-12-01, in both locks that hold it | 66c4ee0 |
-| E1t2 | Merged | `brace-expansion` held at 5.0.13 by an npm override until 5.1.0 is two weeks old | ed605d3 |
-| E1t2s2 | Merged | The override at 5.1.0, two weeks old on 2026-12-07, not dropped: npm would take 5.1.4 of that day; cross-spawn's two new advisories and minimatch's low one on the dependency list; merged through `e2-upkeep`, the epic's branch deleted 2026-12-03 | e9921e4 |
-| E1t3 | Merged | Each indexable page its own absolute canonical; the 192px icon linked | 091ab7b |
-| E1t3s2 | Merged | After a move in place and after Back, the head's canonical and `og:url` the page shown, not the first one loaded: htmx's partials, from an islands app on this stack (2026-11-30) | 817052d |
-| E1t3s3 | Merged | No empty `<!>` in the head after a move to a page with no canonical, the partial's exact content tested, and a guard: the canonical and `og:url` written in the layout alone (2026-12-01) | a620750 |
-| E1t4 | Merged | The page's region an Alpine root, so the first page's region is let go as it leaves; its memory test | 0b00ec4 |
-| E1t5 | Merged | A lazy island's chunk refused once wakes it after a move home: its test | 09cedc8 |
-| E1t6 | Merged | The home page's `WebSite` JSON-LD; `/sitemap.xml`; production's `robots.txt` naming it; one list of public pages | a1c4756 |
-| E1t6s2 | Merged | Every absolute address one way (`absolute`), guarded; production refuses to boot on the template's domain | afe069f |
-| E1t7 | Merged | Go-live: Search Console, the sitemap submitted, Bing, PageSpeed, in production's deploy doc; the epics' ids guarded | 74219ea |
-| E1t8 | Merged | A long-files guard: 800 lines before the tests, the long ones named with their reason | 7b9f596 |
-| E1t9 | Merged | Keeping the test Mac awake during long runs: in the maintainer's own file, kept out of git | none, no commit |
+| E1t1 | Merged | Gradle 9.9.2 (four High advisories), AGP 9.3.3, uuid 1.29.2 | 2f26572f |
+| E1t1s2 | Merged | uuid 1.29.3 in both locks that hold it | d596142e |
+| E1t2 | Merged | `brace-expansion` held at 5.0.13 by an npm override | ed605d3d |
+| E1t2s2 | Merged | The override at 5.1.0; cross-spawn's and minimatch's advisories on the dependency list | 4d59ab38 |
+| E1t3 | Merged | Each indexable page its own absolute canonical; the 192px icon linked | 091ab7bd |
+| E1t3s2 | Merged | The canonical and `og:url` follow a move in place and Back | 4a16d4e1 |
+| E1t3s3 | Merged | No empty `<!>` in the head after a move; the canonical written in the layout alone, guarded | f3da7112 |
+| E1t4 | Merged | The page's region an Alpine root, so the first page's region is let go; its memory test | 0b00ec47 |
+| E1t5 | Merged | A lazy island's refused chunk wakes it after a move home: its test | 09cedc83 |
+| E1t6 | Merged | The home page's `WebSite` JSON-LD, `/sitemap.xml`, `robots.txt`, one list of public pages | a1c47569 |
+| E1t6s2 | Merged | Every absolute address one way (`absolute`); production refuses the template's domain | afe069f2 |
+| E1t7 | Merged | Go-live in production's deploy doc: Search Console, Bing, PageSpeed; the ids guarded | d9b8d800 |
+| E1t8 | Merged | A long-files guard: 800 lines before the tests, the long ones named with their reason | 1f24eedc |
+| E1t9 | Merged | Keeping the test Mac awake during long runs, in the maintainer's own file | none |
 
 ## E2: upkeep
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E2t1 | Merged | An SEO audit of the starter, read-only: 0 Critical, High or Medium, 5 Low (`.claude/seo.md`, Last audit) | none, a report |
-| E2t1s2 | Merged | The audit's five Lows fixed: an https host refused otherwise, http to https at go-live, the sign-in linked from every page, the noindex comments, the home title's tagline | d8061e3 |
-| E2t1s3 | Merged | The header's sign-in left out of pages that know their visitor is signed in | c609a0d |
-| E2t2 | Merged | The docs' lines that call Java 27 a Mac's default, since the Macs keep Java 21 alone (2026-11-30) | d599db4 |
-| E2t3 | Merged | Android's activity library 1.10.1 to 1.13.0: its edge-to-edge now follows a configuration change itself, and a test of Back, rebuilt in 1.12 | bec9a06 |
-| E2t4 | Merged | A note to the sister app's session: its own edge-to-edge call under activity 1.13 | none, a message |
-| E2t5 | Merged | Loco 1.4.0, two weeks old on 2026-12-14, on the go of 2026-12-14: its version and lock, the Loco skill's indexes from its release commit 34fe822 (no 1.4.0 tag); merged with E2t70, the branch built on it | 87aee076 |
-| E2t6 | Merged | The start page offline: the manifest's `ACCESS_NETWORK_STATE`, so the webview knows it is offline and says "No internet connection"; its test starts the app offline | 7c7255c |
-| E2t7 | Merged | Cross-site posts refused by tower-http's `CsrfLayer` on every route, the `Origin` checked where an old browser sends no `Sec-Fetch-Site`, in place of the extractor; tower-http 0.7.1 (2026-12-01) | 5d90a51 |
-| E2t8 | Merged | The advisories checked with every suite run: `cargo audit` over the three locks and `npm audit` (2026-12-01) | fe6db48 |
-| E2t9 | Merged | The throwaway site's build, start and stop in one file, `e2e/lib/site.sh`, for the browser lanes and the scan (2026-12-01) | 0fabdf8 |
-| E2t9s2 | Merged | A security scan of the throwaway site: ZAP's baseline, Nuclei, and our own forged cross-site posts, each with the answer it must get (2026-12-01) | d6b214b |
-| E2t9s3 | Merged | The README names the cross-site check, the advisories and the scan (2026-12-01) | 8f203a8 |
-| E2t10 | Merged | The December upgrades, every release two weeks old: nix, Tauri, thirtyfour, axe-core, lifecycle; the majors nix 0.32 and AGP 9.5 each a commit of its own. Held with Loco: sha2 0.11 and rand 0.10 (a second copy beside Loco's), axum-test 21 and validator 0.21 (Loco requires 17 and 0.20; neither builds) (2026-12-01) | 89d27ad |
-| E2t10s2 | Waiting | mac_address 1.2.2 in `Cargo.lock` alone (`cargo update -p mac_address --precise 1.2.2`, no version line moves): it asks for nix ^0.32, so the lock's unbuilt nix 0.31.4, kept by Sea-ORM's optional mac_address 1.2.1, goes; released 2026-12-03, until 2026-12-17 (the go of 2026-12-10) | — |
-| E2t11 | Merged | sqlx 0.9.1, and `close_stuck` gone with the bug it worked around; htmx 4.0.2 with its two extensions; Tauri 2.12.7. On the maintainer's word a day before two weeks (2026-12-01) | 411762b |
-| E2t12 | Merged | The skills' copies brought up to the maintainer's (test-coverage, tools, deps-upgrades, seo-audit, review, ux-audit, deps-check), `/deps-align` added; the coverage and tools lists given the security scan, the throwaway site and cargo-audit (2026-12-01) | 1df0683 |
-| E2t13 | Merged | The template's leftovers from a check of it as a template: the site's language one constant (`LANG`), guarded; the hex colours guarded against the stylesheet; the app's link schemes a call, a mail and a text, the two messengers gone; the start list given the README, the licences, `SECURITY.md`, the audits' records and the name guards; the island collector's lines moved to tried-and-dropped (2026-12-01) | 493e1af |
-| E2t14 | Merged | `libsqlite3-sys` 0.40.0 (SQLite 3.54.1), so RUSTSEC-2026-0459's exception goes: sqlx 0.9.1 allowed it, the lock had not moved (2026-12-02) | 0e21778 |
-| E2t15 | Merged | The utilities and offsites lists (`.claude/utilities.md`, `.claude/offsites.md`), the utilities log, the two skills' copies (2026-12-02) | d0179aa |
-| E2t15s2 | Merged | Both skills' copies compare two projects alone, as the maintainer's own do since the same day; the utilities list in their new shape, no log (2026-12-02) | 4db49dd |
-| E2t16 | Merged | The security scan signed in and attacking, ZAP's own plan in place of the baseline, as an islands app on this stack runs it; a name too long for the system answered with the 404, not a 500 (2026-12-02) | 40de956 |
-| E2t16s2 | Merged | ZAP reaches the signed-out pages and their forms (`/forgot`, `/reset`, `/verify`, their posts), sent first by its `requestor`: a signed-in visitor's `/login` links none, so the scan reached 18 routes, now 24; Spring4Shell on `/register` a false positive, the refused form's 400 (2026-12-07) | 979bb82 |
-| E2t16s3 | Merged | The scan gives a verdict: the forms' own bucket raised for the run, since kept it refused 1,149 of ZAP's attacks; Nuclei drops a host after 100 network errors, not 30, since a few timeouts in Docker's proxy dropped the site in 3 of 4 scans (2026-12-07) | 80429b0 |
-| E2t17 | Merged | The browser tests' bar named `high` (`all` its alias) and a full run's script over both Macs in three rounds (2026-12-02) | 0036222 |
-| E2t18 | Merged | The hand-written scripts' guards, the JS helpers' unit tests in Node, `npm test` and `format:check`, the testing doc's sections for them (2026-12-02) | 4795747 |
-| E2t19 | Merged | Every Alpine expression in the views checked by the CSP build's own parser in Node, so one it refuses fails the lint, not a browser (2026-12-02) | a3be4dc |
-| E2t20 | Merged | ESLint over the hand-written JS and the JSON, beside the stylesheet's (2026-12-02) | 14a6d21 |
-| E2t21 | Merged | The iOS app's lanes, the iPhone's and the iPad's, as an islands app on this stack runs its own; an app's lane refused beside other lanes, its build stopped with it (2026-12-02) | 8a4f533 |
-| E2t22 | Merged | Small leftovers of the template's check: `security.txt`'s language from `LANG`, guarded; a stale line on islands; Tauri's template's unused JUnit and Espresso; Loco's `testing-core` in place of `testing` (2026-12-02) | bd39895 |
-| E2t23 | Merged | Names composed (NFC) and addresses' domains in ASCII when saved and looked up, so a pasted look-alike is the same name or address, as an islands app on this stack reads them; passwords as typed (2026-12-02) | 9449b67 |
-| E2t24 | Merged | A loading bar while a page moves in place, Back and Forward included, and a line when it did not load in place of the plain load, as an islands app on this stack shows them (2026-12-02) | 34d3b03 |
-| E2t25 | Merged | The first admin made through a one-time link the command line prints, no password on the command line; the task's welcome mail sent before its process ends (2026-12-02) | 5ddae69 |
-| E2t26 | Merged | The async patterns written down (`docs/async.md`), and the WASM's budget, today's sizes measured once (2026-12-02) | 153c6f1 |
-| E2t27 | Merged | The deploy docs' gaps from comparing them with an islands app on this stack's: the database kept and rolled back with the binary, its rollback rehearsed at go-live, its integrity checked as the service user, nightly encrypted backups pulled off the box with a dated restore, the certificates' end dates, the origin key's file checked, the journal's oldest line, an uptime monitor, last night's restart proved, the box's disk and updates (2026-12-02) | 6cb5580 |
-| E2t28 | Merged | The store docs' gaps: the first App Store build's certificate and profile, the reviewer kit as steps, the end dates to watch; Play's upload and pre-launch report, a lost upload key's reset, production's asset links naming Play's key alone (2026-12-02) | 424eaf0 |
-| E2t29 | Merged | A lane that ends while `lanes_running` reads it no longer stops run.sh, a lane or the scan without a word, from a finding another app on this stack relayed (2026-12-02) | fbe280f |
-| E2t30 | Merged | The whole project's review, auth and security: a password set in one write with what it ends, a session opened only for the password checked, the code step in one write, reset and verification tokens kept as digests, a link mailed at most once in 30 minutes, a sign-up's error no longer "check your mail", an upload's own time limit, the mails naming the app (2026-12-05) | afb6933 |
-| E2t31 | Merged | The review's islands, accessibility and look findings: a gateway's page never empties the region, a kept form keeps its focus, the refused field focused and marked on every form, the deletion's refusal on the page, the page's background and every colour a role, one shape for the buttons and one look for a label, the shrink's hold in the busy look and per form, `Navigation` first in the body, the glue's `hx-query` (2026-12-05) | 2b45928 |
-| E2t31s2 | Merged | The review's test of the shrink's hold per form: two forms on one page, a large picture in one and a small one in the other, each marked by its own run and released by it, the large one shrunk into its field; red on the hold counted for the whole page (2026-12-07) | 8f28072 |
-| E2t31s3 | Merged | The review's finding on the deletion sent after its fifteen minutes ran out: refused, its dialog opens again by itself, its line and the password field in it, focused, opened by `Navigation`'s dialogs, never Alpine; its browser test red first (2026-12-07) | 42a11af |
-| E2t31s4 | Merged | The full bars' failures at ef52706 (2026-12-08): the 404/500/403 test's faked pages keep the app's headers (a page naming no build loads plainly since the review's islands fix); the lost move's line marked by the page itself, shown shorter than a poll (6/6 green in Chrome). iOS fires no `beforeunload`, so a page being left showed the not-loaded line: the line now waits 250 ms and `pagehide` hides it (the maintainer's pick; a slow next page still shows it until it arrives, probed in the iPhone Simulator). The late-failure test's two quick taps lost the first click on android-tablet: Home pressed once the link's request is on its way | af3c186 |
-| E2t31s5 | Merged | An address typed on iOS while Back's page waits (2026-12-08, the review of E2t31s4): Back's plain load after no answer took the visitor back from it (probed in the iPhone Simulator); it now waits as the line does and `pagehide` calls it off (the maintainer's pick) | 0c32511 |
-| E2t32 | Merged | The review's guards and scripts findings: the page CSP pinned whole, every page's name a `pages` constant, one escape, one FNV, one wait in words, the security contact's domain read as the host's, the avatar's address and a route's log line in one place each; run.sh's summary counts what never ran, a refused lane shows no old counts, a stopped lane ends its tests; the scan's forged post fails on a 5xx (2026-12-05) | 035683e |
-| E2t32s2 | Merged | A lane stopped by TERM, run once (the review's finding, coded and never run): its tests, site, Mailpit and driver ended, but the browser the driver had started ran on; the driver now ended with its process tree (2026-12-07) | 773ca5f |
-| E2t33 | Merged | The review's test findings: one list of every page for the page-wide checks, the HTTPS cookie read and the boot's call pinned, the harness's own tests in every run, the code's renewal, the auth bucket on all nine posts, a picture two accounts show, the streak's restart and the purge, a picture turned by its EXIF, the files' cache and bucket, the glue without htmx; the account's problems in one match, the settings read in place, 20 browsers listed, indexes for the avatar and an account's rows, the avatar's hash off the async threads (2026-12-05) | 22898f6 |
-| E2t34 | Merged | The review's docs findings: Node and `npm ci` named for the suite, the versions, the profiles, the islands that ship, the colour roles, six configs, the body limit, `HOST`, the deploy docs' shared bullets and staging's `stg.` host, the security page's advisories, helpers and uploads, the config comments, the review and coverage lists (2026-12-05) | 634ec0a |
-| E2t35 | Merged | The epics' rows brought up to date; Leptos's double `.wasm` download in Safari, closed upstream as not planned, on the dependency list (2026-12-07) | 99b7897 |
-| E2t36 | Merged | Android's activity remade by a display-size change leaves one page: the old webview destroyed in `onDestroy`, which Tauri leaves running (tauri #16668), as an islands app on this stack does; its test on the app lane (2026-12-07) | 2568de4 |
-| E2t36s2 | Merged | The app lane's settings tests start from Android's own text size, Bold text and display size: a failed test's last step, setting one back, was lost when the emulator stopped right after, and a text size of 1.3 left behind failed every later run (2026-12-07) | 8891192 |
-| E2t37 | Merged | The loopback rule kept through `nftables.service`'s start, reload and stop, each a flush of every table: a drop-in loads it again, the boot's unit started at once, never a stop of the service on a shared box; in the three deploy docs, as an islands app on this stack keeps its own (2026-12-07) | 8f365e3 |
-| E2t38 | Merged | Android's text size and Bold text followed in place, the page kept: `fontScale` and `fontWeightAdjustment` in the activity's `configChanges`, the webview's text zoom set at the change; a guard in the app's tests and two tests on the app lane, as an islands app on this stack (2026-12-07) | 10d7d5e |
-| E2t39 | Merged | serde_json 1.0.157 at once for RUSTSEC-2026-0650 and -0649 (`cargo audit` red on all three locks before it); regex 1.13.2, AGP 9.5.2 and lifecycle-process 2.11.1, two weeks old; as an islands app on this stack took them (2026-12-07) | f93762f |
-| E2t40 | Merged | Caddy passes `CF-Connecting-IP` on only from Cloudflare's addresses (`cloudflare_peer`), so a process on the box holding the origin key no longer picks its own bucket; in the three deploy docs and the security page, as an islands app on this stack after its audit (2026-12-07) | 23d1a67 |
-| E2t41 | Merged | Android's Bold text drawn by the site: the app's word at the end of the webview's user agent, `data-bold-text` on `<html>`, every weight a step up, the open page marked at the change; guarded, a request test, the app lane's Bold text test; the iPhone's next, as E2t41s2 (2026-12-07) | f3118a8 |
-| E2t41s2 | Merged | The iPhone's Bold text needs no plugin: its WebKit draws the system font's text bolder by itself (the Simulator's Safari, Bold Text off and on); the decision and the architecture say so, and that it holds while the site keeps the system font (2026-12-07) | 48859f6 |
-| E2t41s3 | Merged | The iPhone app itself checked under Bold Text, its page bolder by WebKit alone; the decision says so (2026-12-07) | 2816fc1 |
-| E2t42 | Merged | The site's approach named once: a hypermedia-driven application (HDA), a boosted MPA, in the README's introduction, used in CLAUDE.md, with its decision; and the rule for a full load, only where something outside the region must change or no page came, in the architecture's moves in place; as an islands app on this stack (the maintainer's call, 2026-12-07) | 42add06 |
-| E2t42s2 | Merged | The README's introduction without the decision's attribution, which lives in the decisions alone, and "their region" for "parts", as the starter swaps (2026-12-07) | 17ee0b2 |
-| E2t42s3 | Merged | The README's introduction says the site has the feel of an SPA, as the repo's About line does (2026-12-07) | 86c81f8 |
-| E2t43 | Merged | Data answered only where a browser's or a platform's API asks for it: the files that may answer JSON listed with their reasons, none of the islands reading it, guarded (`data_answers_stay_in_their_homes`, red on a probe first); the review list's hypermedia row naming them and the full loads' home; as an islands app on this stack (2026-12-07) | 744411d |
-| E2t44 | Merged | The low bar's desktop Chrome 124 in place of 114, as an islands app on this stack has it (the maintainer's call, 2026-12-08, every project the same): 114 drew no ring nor backdrop, and it was no longer on the test machine; the Back test allows Chrome 124's plain-text style, which the CSP refuses | 27c058f |
-| E2t45 | Merged | One iPad web lane, the Air upright, as an islands app on this stack has it (the maintainer's go, 2026-12-08, every project the same): `ipad` and `ipad-low`, the 13-inch's, gone (`Browser::Ipad` with them), `ipad-low`'s device none of iOS 17.5's; `run.sh` refusing the two names; the 2026-10-29 lanes decision noted as replaced | 0479bc4 |
-| E2t46 | Merged | The app installs from iOS 26, Android 15 (API 35) and macOS 14.5, as an islands app on this stack has it (the maintainer's go, 2026-12-08): `tauri.conf.json` and the generated projects alike, two tests in the app's lib.rs holding them | 670268c |
-| E2t46s2 | Merged | Android's Bold text read without its check for Android 11 and older, which the Android 15 floor never runs (2026-12-08) | 9b07931 |
-| E2t47 | Merged | The low bar's desktop browsers refused off their floors, Chrome 124 and Firefox 128 read from the binary's `--version`, as an islands app on this stack has it (the maintainer's go, 2026-12-08); a test in `tests/scripts.rs` | ef8420e |
-| E2t47s2 | Merged | The test of a lane ending while `lanes_running` reads it calls the function plainly, not inside `$(…)`, where it passed without the `lsof` guard (probed), as an islands app on this stack fixed it (2026-12-08) | 58334f3 |
-| E2t48 | Merged | The template named OxIsle, only Rust and the islands in its name (the maintainer's call, 2026-12-08); the README cut to Laravel's shape, its tables moved to the architecture and development docs; GitHub's rename and the folders' next | 652e697 |
-| E2t48s2 | Merged | The folders follow the name: the test machine's repo and results log as `oxisle-ci`, the local rules' paths and the utilities skill's example with them; the maintainer's folder and the development Mac's checkout moved at the session's end (2026-12-08) | 69eb85d |
-| E2t48s3 | Merged | The README's motivation back as "Why OxIsle", after About: one compiler from the database to the app, the JavaScript there is (htmx, Alpine's CSP build, two helpers typed with JSDoc and checked by TypeScript), no Node in the build, built first in a larger app; the C toolchain and the mail catcher in the first run, prerequisites and security in the docs table, a security section; the stack line dropped (2026-12-08) | a21838e |
-| E2t48s4 | Merged | The AI skills listed in `docs/skills.md`, a row each, guarded against the folders; the README's docs table with it, one-job and tried-and-dropped (2026-12-08) | 906ada9 |
-| E2t49 | Merged | The secrets' examples written as an islands app on this stack has them: a comment above each mail variable naming its deploy doc, staging's empty values `replace_me` like the others (2026-12-08) | c155090 |
-| E2t50 | Merged | Every address constant a mounted route, and every redirect to one, as an islands app on this stack checks them (2026-12-08): a request test reading the constants from the source, a guard on literal redirects; the sign-in lands on `home::PATH` | 3371d3b |
-| E2t51 | Merged | A guest's pages, as an islands app on this stack has them (2026-12-08): `Guest` sends a signed-in person from the sign-in and the sign-up to the account, the "You're signed in" page gone; a canary over the guest pages | aeda7a9 |
-| E2t52 | Merged | A sign-in leads back to the page that sent it, as an islands app on this stack has it (2026-12-08): a 15-minute cookie set where a page load is refused for want of a session, the site's own path alone, used once, taken away at a sign-out and the account's deletion | f29b9ef |
-| E2t53 | Merged | A stop waits for the work after the answer, as an islands app on this stack does (2026-12-08): `after::spawn` on tokio-util's `TaskTracker`, `App::serve` waiting 15 s, the mails and the uploads' turn through it, a mail 5 s at most, a guard on a bare spawn; `TimeoutStopSec=135` in the three units (each server's unit edited by hand) | 5fe455e |
-| E2t54 | Merged | Secrets kept out of the logs, as an islands app on this stack keeps them (2026-12-08): a `Password` type with a redacted `Debug`, a hand-written `Debug` on `Signed` and the token holders, guarded; `Serialize` dropped from the starter's login, register and reset params | a27e0d1 |
-| E2t55 | Merged | A refused field asserted in one place, as an islands app on this stack does (2026-12-08): `assert_field_refused` and `assert_none_refused` in the request tests' helpers, the refusal tests moved onto them | e49ffcf |
-| E2t56 | Merged | The browser tests' script aligned with an islands app on this stack's (2026-12-09): its refusals, waits, sessions, tests and the emulators' names, in the sub-tasks | 878eb61a |
-| E2t56s1 | Merged | The browser tests aligned with the sister projects' (2026-12-09), `run.sh`'s refusals and names: every refusal's doc pointer real, the dropped iPad's names gone, a half refused beside `E2E_LANES`, bash below 4 refused, lanes started by the script's path, every refusal's reason in the summary; the floors written outside the test docs; the Chrome lane and its command in `CLAUDE.md`; the 13-inch iPad decision says one project keeps its lane | af4e0d38 |
-| E2t56s2 | Merged | `run.sh`'s waits: the build guard seeing a running scan, "did not run" in the summary, the Simulator's boot held to a time limit, the emulator's wait ended when it exits | af4e0d38 |
-| E2t56s3 | Merged | The harness's sessions: a hung session's browser ended, a broken lane listing the tests it never ran, a time limit on a session's opening and its driver requests, `engine.txt` | af4e0d38 |
-| E2t56s4 | Merged | Scripts tests: the desktop floor's refusal run, the low Android lanes' "not 124", every bar's real lanes once, an open Safari stopping its lane alone, a build refused beside a run going, a taken port refused before the build | af4e0d38 |
-| E2t56s5 | Merged | The emulators' AVDs named by variables (`E2E_AVD_PHONE`, `_TABLET`, `_PHONE_LOW`, `_TABLET_LOW`, `_APP`), their defaults the AVDs of today, named in the prerequisites; the go 2026-12-09 | 878eb61a |
-| E2t57 | Merged | The apps' scripts, tests and lanes (2026-12-09): the in-page scripts as files, the app tests, the lanes by system, the app mark, in the sub-tasks | 489d7657 |
-| E2t57s1 | Merged | The app's start page script a file of its own, linted and unit-tested: the network's return asks at once, a silent check cut at its limit; Retry draws its press on iOS | af4e0d38 |
-| E2t57s2 | Merged | The Android app's in-page scripts files of their own, not Kotlin strings, unit-tested; the page told its bars' room under webview 144 | af4e0d38 |
-| E2t57s3 | Merged | The apps: a renderer crash survived (Android's `RenderGuard`). The iPhone following Dynamic Type up to the largest normal size and no pinch in the apps' pages need the site to know it is in the app (a user-agent word, `Vary: User-Agent`), a new job: asked of the maintainer, 2026-12-09 | af4e0d38 |
-| E2t57s4 | Merged | App tests: Retry tapped, a new tab's link to the system, another scheme opening nowhere, a turn keeping the page, the page clear of the bars, the renderer's crash survived (Android), another site's link back on the same document (Android); compiled, not run until the maintainer calls the app lanes | 4f113a77 |
-| E2t57s5 | Merged | App lanes' runs: iOS in a second checkout beside Android's (`E2E_IOS_CHECKOUT`), the app started twice before the tests and its crashes read; not run until the maintainer calls the app lanes | 60301242 |
-| E2t57s6 | Merged | App lanes on a release build, opt-in (`E2E_APP_RELEASE=1`), run only when the maintainer calls the app lanes (the maintainer's call and go, 2026-12-09) | 882fb9fd |
-| E2t57s7 | Merged | The app mark: the apps' word ` oxisle-app` in the user agent (Android's activity, the iOS app's own plugin), `data-app`, the apps' viewport with no pinch, `Vary: User-Agent`, the iOS app's text following Dynamic Type; the go 2026-12-09. Sources opened 2026-12-09: Apple's HIG Typography (updated 2025-12-16, "Make sure your app's layout adapts to all font sizes"), WKWebView `customUserAgent` and `applicationNameForUserAgent`, the iOS 26 and Android 16 notes (nothing on these); Material 3's typography page would not render | bd3516b2 |
-| E2t57s8 | Merged | The app lanes named by their system: `app-android-17`, `app-ios-27`, `app-ipad-27` from `run.sh`'s `app_systems` table, a lane named for another system refused with the lanes; `apps` runs the three; the go 2026-12-09, no app lane run until the maintainer calls one | 489d7657 |
-| E2t58 | Merged | The scan's config, script and tests (2026-12-09), no scan run, in the sub-tasks | 01d7442a |
-| E2t58s1 | Merged | The scan's config: docker pulls by digest in the prerequisites, the local `.DS_Store` false positive in ZAP and Nuclei, Nuclei's `exclude-templates` key; the go 2026-12-09, no scan run until the maintainer calls one | 882fb9fd |
-| E2t58s2 | Merged | `scan.sh`: the signed-out forms scanned signed out, POST /login attacked, Nuclei's lost requests counted, a form never posted failing the run, forged posts surviving a dead site with a time limit, Nuclei's container removed on a stop, shellcheck in the lint; the go 2026-12-09, no scan run until the maintainer calls one | a1da62ea |
-| E2t58s3 | Merged | The scan's scripts tests: the old bash, refusals before the build, its ports none of the lanes', the bucket raise, the 5xx count, Nuclei's findings and lost requests, the forged posts' and ZAP's verdicts; the go 2026-12-09 | 01d7442a |
-| E2t59 | Merged | The one-job, pages', sign-in and config guards, and a password asked again counted per account (2026-12-09), in the sub-tasks | ef0d1450 |
-| E2t59s1 | Merged | The one-job guards the sister projects have (2026-12-09): the browser's own timers called in the Job's home alone; a write handing rows back (`RETURNING`) inside `sql::write`'s transaction (sqlx #4563); every test file compiled; the tests that boot the app pinned to nextest's one-thread group; Alpine's `.outside` refused in any form; `hx-boost`, `hx-target` and `hx-push-url` in the region's home; a rule's words saying its limit constants, the name's now `NAME_MIN` and `NAME_MAX`; the go 2026-12-09 | 2a2e0d24 |
-| E2t59s2 | Merged | The pages' guards (2026-12-09): the canonical and `og:url` in one home, the app's in-page scripts and start page read too; the manifest's icons `any`, never `maskable`; the stylesheet's busy look built from the shrink island's mark; every rendered Alpine expression parsed by the CSP build's parser, the vendored file matched byte for byte, the reader and the parser self-tested; the go 2026-12-09 | 2518ab41 |
-| E2t59s3 | Merged | The sign-in's guards (2026-12-09): every way in closed in one place (`Session::close_ways_in`), "sign out every other browser" closing a sign-in waiting for its code too; the second step's code on a bucket of its own (`rate_limit.second_step`), both buckets pinned by value per env; the go 2026-12-09. The password asked again moved to E2t59s5 | 058d6256 |
-| E2t59s4 | Merged | The config tests (2026-12-09): the nightly restart on only where deployed, at 3:00 in the configured zone, UTC in the template and pinned in every env (the maintainer's call: each deployer sets it); the test config's `get_env` reading no shell variable, so a `HOST`, `PORT` or `E2E_*` set there changes nothing; the go 2026-12-09 | 49dec80a |
-| E2t59s5 | Merged | A password asked again (the account's new password, its deletion) counted per account: each a row (`auth_events`), a wait after five wrong ones as the code's, the owner mailed at the fifth, the session proven when right, all through `Signed::confirm_password`; guarded by `every_password_asked_again_tells_of_the_guesses`; one wait line, "Too many wrong tries"; the go 2026-12-09 | ef0d1450 |
-| E2t60 | Merged | The apps' scripts in one home, the iOS floor in every file, no TV launcher (2026-12-09), in the sub-tasks | 0045d657 |
-| E2t60s1 | Merged | The apps' scripts in their one home (2026-12-09): the app mark's Swift read by the guard that refuses a script in the Swift or the Kotlin; its read of WebKit's user agent an in-page script of its own (`in-page/agent.js`), handed to the plugin at the start (`mark`) and run by its one helper; Rust checked for iOS and Android, the Swift package built for the Simulator, no app lane run until the maintainer calls one; the go 2026-12-09 | 0045d657 |
-| E2t60s2 | Merged | The iOS floor in every file (2026-12-09): the Podfile's platform at 26.0 (15.0 until then), the Podfile and the app mark's `Package.swift` read by the floor's test; the go 2026-12-09 | 0045d657 |
-| E2t60s3 | Merged | The Android app's TV launcher (`LEANBACK_LAUNCHER` and the leanback feature, from Tauri's template) dropped and guarded (the maintainer's call and go, 2026-12-09) | 0045d657 |
-| E2t61 | Merged | The maintainer's calls of 2026-12-09: one fold, no hot-reload check, three servers' shapes, the test database, the pool, the reload port, in the sub-tasks | f7152a5e |
-| E2t61s1 | Merged | The one fold (the maintainer's call, 2026-12-09): the native `Fold` kept, `<details` refused outside `views/parts.rs`; one-job.md says a fold that needs animation or Alpine moves to an Alpine fold; the go 2026-12-09 | 4946d97f |
-| E2t61s2 | Merged | The hot-reload check dropped (the maintainer's call, 2026-12-09): `tests/templates.rs` removed whole, its `git rm` handed to the maintainer, its row out of `docs/testing.md`; no project runs `--hot-reload`, and rstml 0.13.1 reads an unbraced value as the macro does; the go 2026-12-09 | 4946d97f |
-| E2t61s3 | Merged | Three servers, three jobs (the maintainer's calls, 2026-12-09): staging takes production's shape (the mail secrets with no default, info, JSON, no backtraces), pinned by `staging_is_shaped_like_production`; dev-server keeps its debug level and placeholders, with a test of its own; the twin test retired; `decisions.md`, `staging.md` and `deploy_checks.rs` made true; `CLAUDE.md`'s line handed to the maintainer; the go 2026-12-09 | 4946d97f |
-| E2t61s4 | Merged | The test database (the maintainer's call, 2026-12-09): `config/test.yaml` reads `TEST_DATABASE_URL` alone, its own default, never `DATABASE_URL`, guarded; the commands in `CLAUDE.md` and `CLAUDE.local.md` handed to the maintainer; the go 2026-12-09 | 4946d97f |
-| E2t61s5 | Merged | The pool (the maintainer's call, 2026-12-09): development 10, the servers 10, the tests 1, the browser tests 10, pinned in `tests/config.rs`; the go 2026-12-09 | 4946d97f |
-| E2t61s6 | Merged | The reload port (the maintainer's call, 2026-12-09): 5159, the block's last port, never a server's, in `Cargo.toml` and the local CSPs; `the_servers_ports_and_the_reload_are_in_one_order` pins the block's order; the go 2026-12-09 | af574db9 |
-| E2t61s7 | Merged | `CLAUDE.md` made true for the calls of 2026-12-09: staging's and dev-server's shapes, the tests' own `TEST_DATABASE_URL`; the maintainer's word 2026-12-09 | f7152a5e |
-| E2t62 | Merged | The code, app and config guards widened (2026-12-09), in the sub-tasks | e3867e7c |
-| E2t62s1 | Merged | The code guards widened (2026-12-09): Leptos's timer helpers refused in their `_with_handle` forms too; a transaction begun only by `sql::write`, `.begin(` refused elsewhere; every file in `public/` on the versioned list, both ways; the go 2026-12-09 | e3867e7c |
-| E2t62s2 | Merged | The app's guards (2026-12-09): Android tells the page of Bold text at its first page and at every switch (the iPhone's WebKit bolds by itself, no code to guard); Back on the first page sends the app to the background; a remade activity destroys its webview; the activity keeps its page and ends cleanly; the start page's CSP whole; the go 2026-12-09 | e3867e7c |
-| E2t62s3 | Merged | The config guards (2026-12-09): the security baseline whole in every env (no ninth header, CORS, panics, the request log and its id held); the browser tests' site its own port, host and database; development and e2e on localhost, never wiping; migrations at every start; the servers' mail over TLS, no SQL log, info; the example secrets both ways; the timeouts in order (a mail's 5 s, the request's 15 s, htmx's 60 s; an upload's 110 s, its form's 115 s, the CDN's 125 s), `SEND_LIMIT` public for it; the go 2026-12-09 | e3867e7c |
-| E2t62s4 | Merged | `safe-area.js`'s 2 px boundary tested both sides (2026-12-09); the go 2026-12-09 | e3867e7c |
-| E2t63 | Merged | The advisories line (2026-12-09): audited afresh at every suite run, never carried over from another hash; green while only accepted advisories remain, red on a new one, npm's held against `.claude/deps.md` by `tools/npm-audit.mjs`; the go 2026-12-09 | e17288be |
-| E2t64 | Merged | The runs at a hash (2026-12-09 and 12-10): `ci/run.sh`, the results log, `ci/check.sh`, `ci/merge.sh` and the watcher, in the sub-tasks | a206337a |
-| E2t64s1 | Merged | The results log's one line (2026-12-09): date, hash, branch, run, where, green or red, the count; one run, one line; a hand check's line; `e2e/full.sh` writes the branch; the advisories block no merge (the maintainer's call); nextest goes on past a failure; the go 2026-12-09 | e7f896fc |
-| E2t64s2 | Merged | The runs at a hash, `ci/run.sh` (the maintainer's name, 2026-12-09): the suite, the lint, the app's Rust tests after a change in `src-tauri/`, and the advisories, each whatever the one before found, its output kept by hash and its line; the log's line and nextest's summary read once, `ci/lib.sh`, for it and the browser tests' scripts; the advisories one script over the three locks and npm, `ci/advisories.mjs`; tested in `tests/scripts.rs`; the go 2026-12-09 | 1e56db5a |
-| E2t64s3 | Merged | npm's two weeks held by `.npmrc` (`min-release-age`, npm 11.20+), the override dropped, a fix's one command `npm update <package> --min-release-age=0`; the accepted list with the allowed warnings and the yanked crates, each with its end; cross-spawn's end 7.1.2 on 2026-12-13 (the maintainer's call); the go 2026-12-09 | a68da2c5 |
-| E2t64s4 | Merged | Rust's crash reports into `target/` and ignored; one Rust floor, 1.100; the JS tests and `ci/` type-checked by `jsconfig.node.json` with `@types/node` 24.19.4, apart from the page's scripts, its three errors fixed; the go 2026-12-09 | e9c94ced |
-| E2t64s5 | Merged | The advisories' script at `security/advisories.mjs`, its name kept (the maintainer's call, 2026-12-09: one path in every project); the runner, the tests, the configs and the docs that name it; the go 2026-12-09 | 88952c67 |
-| E2t64s6 | Merged | Both two-week rules pinned by value, `both_two_week_rules_hold` (the maintainer's name, 2026-12-09): cargo's `global-min-publish-age` in `[registry]` and npm's `min-release-age`, each once, read as text with no new crate; the go 2026-12-09 | 2aa98618 |
-| E2t64s7 | Merged | The runner installs the hash's npm packages before the suite, whose Alpine test reads them: else a run read the last hash's `node_modules`, and a fresh checkout failed; a failed install one red `run` line and the end, tested; the go 2026-12-09 | 05605aab |
-| E2t64s8 | Merged | `ci/lib.sh` the one home of the runs' values (the log's Mac, alias and path); the Mac on a line `M1` or `M5` read from its chip, in `ci/run.sh` and `e2e/full.sh` (the maintainer's call, 2026-12-09); the log appended on its Mac, sent over ssh from any other, never written on another; the hand line `hand <check>` (the maintainer's call); the go 2026-12-09 | 8b60114e |
-| E2t64s9 | Merged | The runner's start: `ci/run.sh <hash> <branch>`, launched from the hash's own copy, a lock (`shlock`, waited on while a live run holds it), the wrong Mac refused (`ci_run_mac`), the fetch and checkout inside, each failed start one red `run` line, outputs in `target/ci/<hash>/`; `ci/lib.sh` on plain bash 3.2; the go 2026-12-09 | a10d8b8c |
-| E2t64s10 | Merged | The runner's flags: `--app`/`--no-app` in place of `CI_APP`, `--chrome none\|all\|<filter>` (none by default, the lane's own line, a filter named), `--carried-from <hash> <why>` from a green suite alone (`carried` in the line's shape); the lane lines read in `ci/lib.sh` for the runner and `e2e/full.sh`; the go 2026-12-09 | 7b869580 |
-| E2t64s11 | Merged | The advisories' wording: each cargo id with its crate and lock, the gone accepted ids named in the last line where npm answered, a report-less answer's first 300 bytes and its errors kept; the project's own values (`LOCKS`, `DEPS`) at the script's top; the go 2026-12-09 | 30cc883a |
-| E2t64s12 | Merged | The gone ignores' history in `.claude/deps.md` ("Ignores gone", four ids with their day and cause); the README's badge and `architecture.md` to the 1.100 floor; Actions off, a dated decision; the go 2026-12-09 | 30cc883a |
-| E2t64s13 | Merged | The runner's values: the lane and the app's folder in `ci/lib.sh`'s block (`ci_lane`, `ci_app`, `''` for none), `--lane none\|all\|<filter>` in place of `--chrome`, a flag the block has no value for refused; the suite `--workspace`; origin as the Mac's own repo takes main beside the branch (testing.md); `e2e/full.sh`'s lines through the lib's `line`; the go 2026-12-09 | 169d8350 |
-| E2t64s14 | Merged | `ci/run.sh` in `development.md`'s shellcheck command, `ci/lib.sh` checked through the scripts that source it (alone it reads `hash` and `where` as unset); docs only; the go 2026-12-09 | 8b63d737 |
-| E2t64s15 | Merged | A lane's line red where its `boot.txt` does not say `booted` (its summary may be the last run's) or its passed count is below zero, in `ci/lib.sh`'s `lane_lines`, so a full run and the runner's `--lane` both hold it; the go 2026-12-09 | cab27f2a |
-| E2t64s16 | Merged | The accepted list's npm ids read from its `### npm` part alone (one `###` part a kind in `.claude/deps.md`), so another kind's GHSA id is never read as an npm one gone; a full run's round line green only where every lane was green and `run.sh` exited 0, red otherwise, in place of `done`; the go 2026-12-09 | eabd032b |
-| E2t64s17 | Merged | `--lane`'s word in `testing.md`: a part of a test's name (`--lane swaps::`), never an `-E` expression, which matches none and logs the lane red with 0 tests; docs only; the go 2026-12-09 | bcfa756d |
-| E2t64s18 | Merged | A red lane line and a red lint line name their failed tests, as the suite's and the app's do (the lane's from its nextest output through `ci/lib.sh`'s `failed_names`, which the suite's and the app's now share; the lint's from node's `✖` lines); the results log's hash given as 8 characters in `testing.md`; the go 2026-12-09 | 5303c329 |
-| E2t64s19 | Merged | A retried lane's failures named too: nextest lists them as `TRY 2 FAIL` after its summary, which `failed_names` missed, so a red lane line named nothing (`e2e/.config/nextest.toml` retries once); the go 2026-12-09 | a4371acb |
-| E2t64s20 | Merged | The maintainer's own file (out of git) launches the runner as `testing.md` gives it, in place of the old suite command; the go 2026-12-09 | none, no commit |
-| E2t64s21 | Merged | `ci/merge.sh`, the one way `main` and an epic's branch move: a green tip alone, merged in a temporary worktree, read back, the task's branch deleted; the verdict a git note `ci/run.sh` marks on the hash (a carry from a run's own green mark alone), fetched by the merge from the run Mac's checkout; the go 2026-12-09 | 4873117b |
-| E2t64s22 | Merged | `ci/check.sh`, a task's checks at once as far as its change reaches (fmt, both halves' clippy, the browser tests' crate where `e2e/` changed, the lint where JS, a jsconfig, `package.json` or a stylesheet changed), built in `target/claude`; the runs and lanes drop a caller's `CARGO_TARGET_DIR`; `ci/merge.sh` makes an epic's branch from main at its first task's merge; the browser tests' moves file formatted, which the new check found red; the go 2026-12-09 | 4873117b |
-| E2t64s23 | Merged | `ci/merge.sh` takes the instruction files' branch (`claude-<words>`) into `main` alone, on the same green mark, then deletes it; `ci/check.sh`'s browser-half clippy on its own crate where a project has one (`ci_wasm_package`, `''` here); the go 2026-12-09 | 4873117b |
-| E2t64s24 | Merged | No epic branches (trunk-based, the maintainer's call 2026-12-10): `ci/merge.sh` takes a task's branch or the instruction files' into `main` alone, never makes or keeps an epic's branch, and reads the hash's own mark alone (an epic tip's second-parent mark is gone with the epics); the review skill's scope against `main`; the go 2026-12-10 | ae60da72 |
-| E2t64s25 | Merged | `ci/check.sh` checks the app: where `ci_app`'s folder changed, its fmt and its whole workspace's clippy in it (`app-fmt`, `app-clippy`), built in the same folder as the rest; the go 2026-12-10 | f983852e |
-| E2t64s26 | Merged | A push starts the run: `ci/watch.sh`, main's copy, every 2 minutes under launchd on the run Mac (`ci/watch.plist`), runs the oldest task tip with no mark, once, nothing on battery or beside a run, never a merge; a browser change (`ci_browser_paths`) is red without its lane's tests named in the hash's `refs/notes/ci-lane` note; the go 2026-12-10 | 92de54e8 |
-| E2t64s27 | Merged | After a merge `ci/merge.sh` brings the run checkout's origin to the merged `main`, so the watcher runs main's copy: this repo's own `main` fast-forwarded (checked out nowhere, or in a clean folder; else said), or pushed to the repo `ci_run_origin` names; the go 2026-12-10 | a206337a |
-| E2t65 | Merged | The rules CLAUDE.md keeps as words, enforced: a guard, a test or a lint each; the go 2026-12-10 | aa304cb1 |
-| E2t65s1 | Merged | An island lives in `src/islands.rs` or `src/islands/` alone (`every_island_lives_in_the_islands_module`, red on a probe first) | f01a79ee |
-| E2t65s2 | Merged | CLAUDE.md's `PUBLIC_PAGES` line pinned: every GET route a signed-out visitor is drawn a page at is in `PUBLIC_PAGES` or named with its reason (`NOT_PUBLIC`: the deleted line, reset, verify), else `every_page_a_visitor_opens_is_public_or_named` fails (red on a probe first); the account pages' sign-in and the guest pages were pinned already | b8695e36 |
-| E2t65s3 | Merged | Cargo `[lints]` in place of CLAUDE.md's words: `unsafe_code` forbidden, `unwrap_used`, `expect_used` and `allow_attributes` denied (tests free, `clippy.toml`), the three workspaces the same list and every crate on it, guarded (`every_crate_takes_the_one_list_of_lints`); 8 sites found, all fixed: `build.rs`'s four `expect`s one `#![expect]` with its reason, the playground's `#[allow]` an `#[expect]`, three `#[allow]`s of lints never on removed | 490e7303 |
-| E2t65s4 | Merged | `ci/prepare.sh`: `cargo sqlx prepare` against a copy of the development database with its `-wal` and `-shm`, never the file itself, refused where the copy lacks the newest migration, the copy removed; the script byte for byte the sister copies', its values `ci_dev_database` and `ci_migrations` | 351caad0 |
-| E2t65s5 | Merged | CLAUDE.md's config-policy line pinned: every key under a `config/*.yaml`'s `middlewares` (a layer, a setting, a header) named in a code line of `tests/config.rs`, else `every_middleware_key_is_named_in_these_tests` fails (red on a probe header first) | aa304cb1 |
-| E2t66 | Merged | The alignment's rows brought here: the guards (s1), the skills (s2, s4), the docs (s3, s5, s6), the ci scripts (s7 to s9) | 6e97caa9 |
-| E2t66s1 | Merged | Five guards, each red on a probe first: a link's 44px tap target one macro, `tap_target!`, the header's two repeats folded in (by the job, not a sister's value: there a padding cancelled by a margin); a mail a view, `mail_template` in no file of the workspace (Loco's generated mailer sends views, no exception); Android's permissions exactly the internet and the network's state; each example secrets file names every secret the boot checks (`deploy_checks::SECRETS`) and leaves `replace_me` for none other; each server's host and security mailbox by value. `views/layout.rs` past 800 lines with it held two jobs: the controls' classes split to `views/classes.rs` (re-exported by the shell, the guards' homes with them), the same look | f996563d |
-| E2t66s2 | Merged | The alignment's skills rows: the copies of the maintainer's skills brought level with their source, the skills list and the review list completed; 13 steps, done on the go of 2026-12-10 | 37990fc2 |
-| E2t66s3 | Merged | The alignment's docs rows, read 2026-12-10 at main 0db6f87e: 25 steps, on the go of 2026-12-10 with the maintainer's calls (the release try's own database, decisions by topic, the upstream script retired, the deploy checks reading the verdict) | 0aec3ea7 |
-| E2t66s4 | Merged | The skills rows left out of s2, on the maintainer's calls of 2026-12-10: the two maintainer-only skills not copied, named in the skills list as such (its guard reads them as rows with no folder); the starter the model for a missing list (already so); the Loco skill's indexes regenerated for the locked loco-rs 1.3.1 and sea-orm 2.0.4 by Loco's own `cargo xtask agent-skill`, and its opening worded for any project, the parts a project's `CLAUDE.md` may replace in one table | 0db6f87e |
-| E2t66s5 | Merged | The alignment's docs rows, second pass, read 2026-12-10 at main 0aec3ea7: 13 steps, on the go of 2026-12-10; step 6 held for a probe in another project, done in s6 | 015a11f6 |
-| E2t66s6 | Merged | s5's held step 6, once a probe in another project reproduced it (cargo-leptos 0.3.12): the full build served by the binary cargo-leptos built, never `cargo loco start`, which rebuilds the server without the debug `--cfg erase_components`, so no island wakes; the same gotcha under development.md's server-only start | a0d24107 |
-| E2t66s7 | Merged | shellcheck in `ci/check.sh` where a script changed, the template for the sister copies (the go of 2026-12-10): every script, tracked or new, but `ci/lib.sh`'s `ci_shellcheck_skip`, only the files that are sourced alone; the app's three device scripts made clean in place of skipped, which found `screens.sh` reading a `name` that `devices.sh` never set; development.md's typed line now the check's own | e5798052 |
-| E2t66s8 | Merged | A daily advisories audit of main by `ci/watch.sh`, the template for the sister copies (the go of 2026-12-10): on a day's first pass that starts no run, at main's tip in a worktree of the run checkout, one results-log line, no mark; red is reported, never blocking by itself; the advisories' line one function of `ci/lib.sh`'s, a run's and the watcher's; the watcher's tests each with a temporary folder of their own (two tests' tips shared a hash and its copy of `ci/run.sh`) | 64088098 |
-| E2t66s9 | Merged | The shared ci scripts kept one (the go of 2026-12-10): `ci/run.sh` and `ci/merge.sh` byte for byte from the flagship's, `ci/lib.sh`'s new `ci_app_sources` (`''` here: the app's tests read no file outside `src-tauri/`, held so by a test): the app's tests run where such a file changed too, and a merge deletes the source in `ci_run_origin` too, only at the merged tip | 6e97caa9 |
-| E2t67 | Merged | lettre 0.11.26 taken at once for RUSTSEC-2026-0665 to -0669 (2026-12-09), each checked against the code: -0665 not built, -0666 reached but a visitor's text is short and the browser's label a fixed word, -0667 server-only, -0668 no header name of ours, -0669 no SMTP command or parameter of a visitor's; an advisory now blocks the merge until it is fixed (the maintainer's call, 2026-12-10) | 0aec3ea7 |
-| E2t68 | Merged | The whole project's review, its first group (one-job drift, redundant code, bugs; 2026-12-11), its two findings fixed on the go of 2026-12-11: an avatar's file written to its part, flushed and synced before the rename, the part taken away on a failed write, where a power cut could leave a short file under its hash, cached a year; a right sign-in code closing its sign-in in its own write, where a second post of it in the moment between opened a second session, and a sign-in closed meanwhile (`Checked::Gone`) going back to the password without a wrong try counted | f9e63215 |
-| E2t68s2 | Merged | The whole project's review, all seventeen passes (2026-12-11), its app findings fixed on the go of 2026-12-11: a password asked again checked in a task of its own; a new password or the account's deletion only while its session is open; a database error no longer the expired-link page; a new link decided in its one write, the forgot and new-mail forms answering before their lookup; the sign-in recorded in its session's write; the code page's `mailed` read; no typed name in a mail; a refused cross-site post rate-limited; a failed mail logged without the server's text; one mail bucket for the site; the dialog's reopen mark used once; the quiet button's busy look; the scroll kept on Back; a long address wrapped; the held picture form's buttons kept in the Tab order; the tokens indexed; two tests; the docs made true | 9c37f020 |
-| E2t68s3 | Merged | The whole project's review (2026-12-11), its script and app-start findings fixed on the go of 2026-12-11: the app's start page says so where the hand-over to the site never leaves, and waits for the app's word on a phone or a tablet alone; its colours held to the site's by a guard; the screenshot and link scripts build in their own target folder; a Simulator's or an emulator's boot held to three minutes, a hung `emu kill` to twenty seconds, the time limit in one sourced file; the iOS lanes' summary read from their own checkout; a release build refused on a bar; `ANDROID_HOME` read first; Safari's press waits for its element; Ctrl-C stops the Linux build's whole box | ac05149d |
-| E2t68s4 | Merged | The whole project's review (2026-12-11), its three findings in the ci scripts every project shares, fixed on the go of 2026-12-11: a carry only from an ancestor's green run, never over a red mark, its advisories audited afresh; the merged branch deleted on the remote only at the merged tip; a TERM or Ctrl-C stops a run's step before its lock goes, and a lane's cleanup runs on it too | f3f3b0b4 |
-| E2t68s5 | Merged | A hash's verdict keeps every run's lines, from a sister project's change of 2026-12-12, taken on the go of 2026-12-12 so the ci copies are one again: a later green filter no longer hides a red one; `waiting` while a browser change's lane note's filter has not run, which the watcher then runs; a carry only where docs and tests alone changed; a `none` lane note red | bcd1f266 |
-| E2t68s6 | Merged | The tests the whole project's review (2026-12-11) left out, on the go of 2026-12-12: an empty mail bucket holds the welcome, the forgotten password's and a new welcome's mail to an unverified address, no link written; a refused cross-site post spends a site-wide token; a lane sent TERM runs its cleanup | 44c2727b |
-| E2t69 | Merged | The security upgrades of 2026-12-14, on that day's go: Alpine's CSP build 3.17.6 (its fixes to attribute binding and CSP expressions), cross-spawn 7.1.2 (its advisories, two weeks old), eslint 10.16.0; minimatch in s2; serde 1.0.230 and pin-project-lite 0.2.19 stay held to their two weeks (`.claude/deps.md`) | 5af7e3a6 |
-| E2t69s2 | Merged | minimatch 11.0.10 for its advisory, its ignore out of the dependency list, and tailwind-csstree 0.4.3, on the go of 2026-12-14, both released 2026-11-30, two weeks old by the date | 90fadca2 |
-| E2t70 | Merged | Tauri 2.13.0 with tauri-build and tauri-plugin 2.8.0 (2026-11-28), on the go of 2026-12-14: `/tauri-deps-check` first, which found wry 0.58's Back turned on from `doUpdateVisitedHistory`, now passed on by the render guard (its test red without it); the Linux build's gtk-rs 0.19 drops two allowed warnings; tauri-cli 2.13.0 the maintainer's install | 87aee076 |
-| E2t70s1 | Merged | Back on the app's first page sends it to the background again under Tauri 2.13, whose callback is off there (tauri#16548; the Back test red at E2t74's hash, alone too), from the flagship's merged fix, on the maintainer's go relayed from `/alignment` (2026-12-14): `MainActivity`'s own `toBackground` callback added first, Android 16's system callback before the activity starts, the guard in its new shape; the install-update pins (sqlx-cli 0.9.1, cargo-leptos, the Tauri CLI); merged with E2t74 | 0d52b01c |
-| E2t71 | Merged | AGP 9.5.3 (a minor, 2026-11-25), on the go of 2026-12-14: a debug APK built with it first in a scratch worktree, on Tauri 2.13.0 and tauri-cli 2.12.6, then its two lines | 5d59aa65 |
-| E2t72 | Merged | The year's cache only on a file's own answers (200, 206, 304), never on a wrong method's 405, a folder's 307 or an error, found by the review of Loco 1.4.0's `spa` against our files (2026-12-14), on that day's go | 968603d8 |
-| E2t73 | Merged | serde 1.0.230 and pin-project-lite 0.2.19 in all three locks, their releases in them yanked, taken at once whatever their age (the maintainer's call, 2026-12-14), on that day's go | c5965db7 |
-| E2t74 | Merged | The deps gaps of `/alignment deps` (2026-12-14), on the maintainer's go relayed from it: tauri-cli 2.13.0 in the prerequisites, Gradle's wrapper 9.9.3 with its checked sum and a guard for it, sha2 0.11.3 in the root's and the app's locks, `@types/estree` 1.0.11 (ESLint's, two weeks old); then the cargo-leptos pin 0.3.13 (its lock's tools the same as 0.3.12's), docs and CI only; an Android app lane at its hash | 0d52b01c |
-| E2t75 | Merged | The docs and skills rows of `/alignment` all areas (2026-12-14), on the maintainer's go relayed from it: the pins said one way (cargo-leptos 0.3.13, Loco 1.4, Tauri 2.13.0) and dated, the merged rows marked, the full build's loop stopped first, the scan's section named as the others', the updates' testing period and npm's bounded escape, the release try's database out of the shipped folder, the deploy docs' section names, the skills' lists and copies | 5c6bba58 |
-| E2t76 | Merged | Every migration in one transaction (`/alignment` all areas, 2026-12-14, on the maintainer's go relayed from it): `use_transaction` on the five that lacked it, Loco's `users` among them, and the flagship's guard over `migration/src`, probed red on the old five; the migration skill says every one | 5c6bba58 |
-| E2t77 | Merged | The deps rows of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it): every crate of the three locks at its line's newest release two weeks old (published by 2026-11-30), a `--precise` each, never a resolver override; matchit, target-lexicon and generic-array held where a crate pins them exactly (crypto-common 0.1.7 asks generic-array 0.14.7); our own sha2 0.11.3 (its digest hexed by `HEXLOWER`, the same digits) and rand 0.10.4 (`RngExt`); npm's regexpp, css-tree, mdn-data, flatted and source-map-js; Appium 3.9.1's install line (the maintainer's install) | 5c6bba58 |
-| E2t78 | Merged | The scan rows of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it), no scan run: ZAP 2.17.1 by its digest and templates v10.5.3, held alike in the docs by a test; started by another path, it starts again by its own; a `scan` line in the results log, red with its exit where it stopped midway, both containers removed; ZAP's and Nuclei's own exits judged; a forged post let through only with the form's own 200, pinned by a request test, as are the forms the plan posts to first; the refusals counted by the layer's own line; every rule of the plan FAIL or IGNORE; the README's every failure | dff0c442 |
-| E2t79 | Merged | The ci rows of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it): `ci/run.sh` and `ci/watch.sh` byte for byte from the sister copies' newest, but their project names in neutral words (this repo is public); a TERM stops a run's or a lane's step with all it started (`step`, `stop_step`, `stop_tree` now in `ci/lib.sh`, e2e/run.sh's own gone); the watcher reruns a hash red for its lane not run alone once its lane note comes (the plan of 2026-12-14); an unsound or notice cargo warning red unless `.cargo/audit.toml` ignores it; the local lint's paths every file Prettier reads; the watcher's and merge's refusals tested | dff0c442 |
-| E2t80 | Merged | The e2e script rows of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it): the apps' bar beside a second checkout copies the iPhone's and iPad's boot and results back where the full run reads them; the full run quits Safari only where it runs and reads another run by the lanes' own pattern; tests for a TERM stopping the full run's bar, a missing chromedriver fetched for its Chrome, and every refusal of a lane named by the bar's boot line, which found three it did not name (the build's refusal beside a running lane, the low bar's and the emulator's by their values) | dff0c442 |
-| E2t81 | Merged | The apps' test rows of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it): the iPhone's and iPad's own tests of the text following iOS's size, no pinch, a turn keeping the page and the header clear of the status bar (the driver's turn behind `Page::turned`, one call for both platforms; the Simulator's text size and a two-finger spread); a browser test's reload by the one `Page::reload`, guarded (the driver's refresh and a page's own `location.reload` refused elsewhere); Retry's press on the start page waits for a decision (the site has no press) | dff0c442 |
-| E2t81s2 | Merged | E2t81's held row, `/alignment` apps 5, on its ruling (2026-12-14): the site has no press, so the start page's Try again draws none either, no scale and no tap highlight, its label not selectable; guarded, a press given to the site fails until the start page has it too | dff0c442 |
-| E2t82 | Merged | The guards of `/alignment` all areas (2026-12-14, on the maintainer's go relayed from it), first the ten with nothing to change: every query a checked macro, no SQL folding text by case, Reduce Motion one rule, no typed arrow, no hover fill before its one easing; the server's release profiles unwinding, htmx's config key by key, every drawing file a Tailwind source, lettre without tracing, no npm overrides beside the two-week rules. The other 23 rows (views, CSS, the server, the pool) in its sub-tasks | dff0c442 |
-| E2t82s2 | Merged | The views' guards of `/alignment` all areas (2026-12-14): a section's heading and a small grey note each one constant (`SECTION_TITLE`, `NOTE`), the hand-written copies moved onto them; guarded with every heading size, the filled button, the link's look, white or black with an opacity, every `autofocus` on a condition but the code page's field, and a browser test's centring by the one `TO_MIDDLE`. Corners by role (guards 42) not here: the template keeps Tailwind's default look, no shape roles (decision of 2026-10-04); shape utilities made at first were taken out the same day | dff0c442 |
-| E2t82s3 | Merged | The server's guards of `/alignment` all areas (2026-12-14): the site's origin read by `settings::site_address` alone (ten readers moved), an upload's body limit by `uploads::upload_route`, a request made again from its parts by `RequestHead` and `no-store` by `no_store` (twelve and five by hand), each guarded; the redirect guard reads a call across lines, axum's `Redirect` too; the pool waits 10 s for a connection and keeps one ten minutes in every environment, held by the config test | dff0c442 |
-| E2t82s4 | Merged | The forms' guards of `/alignment` all areas (2026-12-14): every post `BusyForm`'s (the parts page's dialog held a plain one with nothing to send), every htmx sender's `hx-sync` and none set by `.attr`, a field's limit its constant (the code field's `"6"` now `DIGITS`), the one file field. Not here: a swapped page's heading taking the focus (guards 80; `Navigation` alone moves it, to `<main>`), the browser tests' page list (85; they keep none), more hex copies (61; no night colour, the manifest reads the two constants, the icons are bitmaps). Alpine's states made before the region (55): `docs/decisions.md` | dff0c442 |
-| E2t82s5 | Merged | The last two rows of E2t82's (`/alignment` guards 14 and policy 40, 2026-12-14): the long files' guard reads the browser tests' harness and every plugin crate of the app's, found by itself; the islands script's three untested branches tested (a wake that fails kept quiet, a text node passed over, a link and an island inside what is added) | dff0c442 |
-| E2t83 | Merged | The apps' guards of `/alignment` all areas (2026-12-14): tests in the app's crate for what held unpinned (no capability, no URL scheme, no devtools in a store's build, no pod, only the activity open, one Android system and the release shrunk, the adaptive icon's layers, plain HTTP and the task's launch mode, the JNI keep rule's signatures, Android asked once, every Swift command the Swift's and answered off the main queue, the iPhone's name, target, entitlements and signing) and the iPhone's language the site's, in the config tests; the iPhone's backup kept off the app's data, new in its plugin. Not here: the app's logo (117; the template has none), more launch and native colours (115, 116; no mark, no night, every colour drawn held) | ffbe16b1 |
-| E2t83s2 | Merged | The scripts' tests hold the run's lock through one helper (a sister project's, `/alignment` 2026-12-14): a holder that lives until the test drops it, in place of a five-second sleep that ended early under load; the lock-wait test keeps its short holder, which must end by itself | ffbe16b1 |
-| E2t84 | Merged | The rows of `/alignment` all areas marked Merged (2026-12-15): E2t78 to E2t82s5 at dff0c442, E2t83 and its sub-task at ffbe16b1 | fd301cc6 |
-| E2t85 | Merged | The iOS lanes and the Safari Simulators on iOS 27.3 (2026-12-15, the maintainer's call, before its two weeks): `e2e/run.sh`'s two defaults, the docs' versions, build and devices, the iPad mini made on 27.3 for the app's pictures; the lanes run once at the new hash | 2f1e6323 |
-| E2t85s2 | Merged | shellcheck 0.12.0's new pipe warning (SC2337, 2026-12-15, relayed from `/alignment`): a `grep -q` or `grep -m1` reads a process substitution, never a pipe that `pipefail` could fail on its early exit; seven places in the watcher, the browser tests' script and the links script, as the sister copies have it | 7a7a3262 |
-| E2t86 | Merged | The app's pictures on iOS 27.3 (2026-12-15): the iPad mini (A20 Pro) that 27.3 brings in place of the A17 Pro that left with 27.2, the iPhone Duo made on 27.3, iOS 27.1 no longer downloaded | d5b16751 |
-| E2t87 | Merged | The results log on the Mac the runs are on (`/alignment` ci 52, the maintainer's go 2026-12-15): `ci_log_mac` moved, its two tests from that Mac's side; the old log copied over whole and kept where it was | 930c8f3a |
-| E2t88 | Testing | This list made true (2026-12-16): the stale rows marked, the missing hashes and task rows filled, the rows in id order, the finished plans out (git keeps them); a ruling that lived here alone moved to the decisions; a path on the maintainer's disk refused by the names guard | |
+| E2t1 | Merged | An SEO audit, read-only: 5 Low (`.claude/seo.md`) | none |
+| E2t1s2 | Merged | The audit's five Lows fixed | fa3919e5 |
+| E2t1s3 | Merged | The header's sign-in left out where the visitor is known signed in | 7c934a22 |
+| E2t2 | Merged | The docs no longer call Java 27 a Mac's default; the Macs keep Java 21 | 6c32d606 |
+| E2t3 | Merged | Android's activity 1.13.0: edge-to-edge follows a configuration change; a Back test | fa3919e5 |
+| E2t4 | Merged | A note to another app's session on its edge-to-edge call | none |
+| E2t5 | Merged | Loco 1.4.0 and the Loco skill's indexes from its release commit | 87aee076 |
+| E2t6 | Merged | The start page offline: `ACCESS_NETWORK_STATE`; its test starts the app offline | 8ff4ec7a |
+| E2t7 | Merged | Cross-site posts refused by tower-http's `CsrfLayer` on every route; tower-http 0.7.1 | f3da7112 |
+| E2t8 | Merged | `cargo audit` over the three locks and `npm audit` with every suite run | f3da7112 |
+| E2t9 | Merged | The throwaway site's build, start and stop in one file, `e2e/lib/site.sh` | 883edc2d |
+| E2t9s2 | Merged | A security scan of the throwaway site: ZAP, Nuclei and our own forged posts | 883edc2d |
+| E2t9s3 | Merged | The README names the cross-site check, the advisories and the scan | c9008b53 |
+| E2t10 | Merged | The December upgrades, two weeks old; nix 0.32 and AGP 9.5 each a commit | 2501c6fa |
+| E2t10s2 | Waiting | mac_address 1.2.2 in `Cargo.lock` alone, dropping nix 0.31.4; from 2026-12-17 | — |
+| E2t11 | Merged | sqlx 0.9.1 (`close_stuck` gone), htmx 4.0.2 and its extensions, Tauri 2.12.7 | df45fba2 |
+| E2t12 | Merged | The skills' copies level with their source; `/deps-align` added | 2059231e |
+| E2t13 | Merged | The template's leftovers: `LANG` one constant, hex colours guarded, link schemes trimmed | 96341491 |
+| E2t14 | Merged | `libsqlite3-sys` 0.40.0 (SQLite 3.54.1); RUSTSEC-2026-0459's exception gone | d7ee3dca |
+| E2t15 | Merged | The utilities and offsites lists and their skills' copies | d7ee3dca |
+| E2t15s2 | Merged | Both skills compare two projects alone | d7ee3dca |
+| E2t16 | Merged | The scan signed in, on ZAP's own plan; an overlong name answered 404, not 500 | d7ee3dca |
+| E2t16s2 | Merged | ZAP reaches the signed-out pages and forms: 24 routes | 4d59ab38 |
+| E2t16s3 | Merged | The scan gives a verdict: the forms' bucket raised for it, Nuclei's error limit 100 | 491bcb9b |
+| E2t17 | Merged | The browser bar named `high` (`all` its alias); a full run over both Macs in three rounds | d7ee3dca |
+| E2t18 | Merged | The scripts' guards, the JS helpers' Node tests, `npm test` and `format:check` | d7ee3dca |
+| E2t19 | Merged | Every Alpine expression checked by the CSP build's own parser in the lint | d7ee3dca |
+| E2t20 | Merged | ESLint over the hand-written JS and the JSON | d7ee3dca |
+| E2t21 | Merged | The iPhone's and iPad's app lanes; an app lane refused beside other lanes | 014c3da2 |
+| E2t22 | Merged | `security.txt`'s language from `LANG`; unused JUnit and Espresso out; Loco's `testing-core` | 8f9cb6c4 |
+| E2t23 | Merged | Names in NFC and domains in ASCII when saved and looked up; passwords as typed | 8f9cb6c4 |
+| E2t24 | Merged | A loading bar while a page moves in place, and a line when it did not load | 14ca7c46 |
+| E2t25 | Merged | The first admin made through a one-time link; the welcome mail sent before the task ends | 8f9cb6c4 |
+| E2t26 | Merged | The async patterns (`docs/async.md`) and the WASM's budget | 8f9cb6c4 |
+| E2t27 | Merged | The deploy docs' gaps: rollback, backups, restore, certificates, monitoring, the box | c9fb87c3 |
+| E2t28 | Merged | The store docs' gaps: App Store signing, the reviewer kit, Play's upload and key reset | c9fb87c3 |
+| E2t29 | Merged | A lane ending while `lanes_running` reads it no longer stops run.sh | c9fb87c3 |
+| E2t30 | Merged | The whole project's review, auth and security: sessions, tokens as digests, mails | 97cfc69f |
+| E2t31 | Merged | The review's islands, accessibility and look findings | 97cfc69f |
+| E2t31s2 | Merged | The shrink's hold per form, tested with two forms on one page | d5630d1d |
+| E2t31s3 | Merged | A deletion sent after its fifteen minutes: refused, its dialog reopens, focused | 4d59ab38 |
+| E2t31s4 | Merged | The full bars' failures: faked error pages' headers, the lost move's line, iOS's `pagehide` | de3be947 |
+| E2t31s5 | Merged | An address typed on iOS while Back's page waits is no longer lost | de3be947 |
+| E2t32 | Merged | The review's guards and scripts findings: one escape, one FNV, run.sh's summary | 97cfc69f |
+| E2t32s2 | Merged | A lane stopped by TERM ends the browser its driver started | 11d4ae07 |
+| E2t33 | Merged | The review's test findings: one list of every page, the buckets, the avatar | 97cfc69f |
+| E2t34 | Merged | The review's docs findings made true | 97cfc69f |
+| E2t35 | Merged | The epics' rows up to date; Safari's double `.wasm` download on the dependency list | 24a2110f |
+| E2t36 | Merged | Android's remade activity destroys its old webview (tauri #16668); its app-lane test | ef447f4f |
+| E2t36s2 | Merged | The app lane's settings tests start from Android's own text size and Bold text | 775cd0a5 |
+| E2t37 | Merged | The loopback rule kept through `nftables.service`'s start, reload and stop | 79a2ce6c |
+| E2t38 | Merged | Android's text size and Bold text followed in place, the page kept | 60804752 |
+| E2t39 | Merged | serde_json 1.0.157 for RUSTSEC-2026-0649/0650; regex, AGP 9.5.2, lifecycle | 4d59ab38 |
+| E2t40 | Merged | Caddy passes `CF-Connecting-IP` only from Cloudflare's addresses | 4d59ab38 |
+| E2t41 | Merged | Android's Bold text drawn by the site: the app's word in the user agent, `data-bold-text` | 491bcb9b |
+| E2t41s2 | Merged | The iPhone's Bold text needs no plugin: WebKit bolds the system font itself | ff3b8ec6 |
+| E2t41s3 | Merged | The iPhone app checked under Bold Text | ef527069 |
+| E2t42 | Merged | The site named a hypermedia-driven application, a boosted MPA; the full-load rule | 4d59ab38 |
+| E2t42s2 | Merged | The README's introduction without the decision's attribution | 1b7ff522 |
+| E2t42s3 | Merged | The README says the site feels like an SPA | 083e80e1 |
+| E2t43 | Merged | Data answered only where an API asks for it, its files listed, guarded | 3ba70903 |
+| E2t44 | Merged | The low bar's desktop Chrome 124 in place of 114 | 94608447 |
+| E2t45 | Merged | One iPad web lane, the Air upright; `ipad` and `ipad-low` gone | 4e5b3e4d |
+| E2t46 | Merged | The app installs from iOS 26, Android 15 and macOS 14.5, held by two tests | d576fa62 |
+| E2t46s2 | Merged | Android's Bold text read without its Android 11 check | 23057969 |
+| E2t47 | Merged | The low bar's desktop browsers refused off their floors, read from `--version` | 23057969 |
+| E2t47s2 | Merged | The `lanes_running` test calls the function plainly, not in `$(…)` | 23057969 |
+| E2t48 | Merged | The template named OxIsle; the README cut to Laravel's shape | 3eaf60b5 |
+| E2t48s2 | Merged | The run repo and results log named `oxisle-ci` | f379fe80 |
+| E2t48s3 | Merged | The README's "Why OxIsle", the first run's tools, a security section | fd13b7af |
+| E2t48s4 | Merged | The AI skills listed in `docs/skills.md`, guarded against the folders | 9141dcb5 |
+| E2t49 | Merged | The secrets' examples: each mail variable names its deploy doc; `replace_me` throughout | f339e8d6 |
+| E2t50 | Merged | Every address constant a mounted route, every redirect to one; a request test, a guard | b5facc7e |
+| E2t51 | Merged | `Guest` sends a signed-in person from the sign-in and sign-up to the account | b5facc7e |
+| E2t52 | Merged | A sign-in leads back to the page that sent it, by a 15-minute cookie used once | b5facc7e |
+| E2t53 | Merged | A stop waits for the work after the answer: `after::spawn` on a `TaskTracker` | b5facc7e |
+| E2t54 | Merged | Secrets kept out of the logs: `Password` with a redacted `Debug`, guarded | af5ef49a |
+| E2t55 | Merged | A refused field asserted in one place: `assert_field_refused`, `assert_none_refused` | 4f26ad04 |
+| E2t56 | Merged | The browser tests' script: refusals, waits, sessions, tests, emulator names | 878eb61a |
+| E2t56s1 | Merged | `run.sh`'s refusals and names: each with its doc pointer and its reason in the summary | af4e0d38 |
+| E2t56s2 | Merged | `run.sh`'s waits: the build guard, "did not run", time limits on boots | af4e0d38 |
+| E2t56s3 | Merged | The harness's sessions: a hung browser ended, untested names listed, time limits | af4e0d38 |
+| E2t56s4 | Merged | Scripts tests: floors, every bar's lanes once, refusals before the build | af4e0d38 |
+| E2t56s5 | Merged | The emulators' AVDs named by variables (`E2E_AVD_*`) | 878eb61a |
+| E2t57 | Merged | The apps' scripts, tests and lanes, and the app mark | 489d7657 |
+| E2t57s1 | Merged | The app's start page script a file, linted and unit-tested | af4e0d38 |
+| E2t57s2 | Merged | The Android app's in-page scripts as files, unit-tested | af4e0d38 |
+| E2t57s3 | Merged | A renderer crash survived (Android's `RenderGuard`) | af4e0d38 |
+| E2t57s4 | Merged | App tests: Retry, links to the system, a turn, the bars, the renderer's crash | 4f113a77 |
+| E2t57s5 | Merged | iOS app lanes in a second checkout (`E2E_IOS_CHECKOUT`), crashes read | 60301242 |
+| E2t57s6 | Merged | App lanes on a release build, opt-in (`E2E_APP_RELEASE=1`) | 882fb9fd |
+| E2t57s7 | Merged | The app mark: ` oxisle-app` in the user agent, `data-app`, no pinch, Dynamic Type | bd3516b2 |
+| E2t57s8 | Merged | The app lanes named by their system: `app-android-17`, `app-ios-27`, `app-ipad-27` | 489d7657 |
+| E2t58 | Merged | The scan's config, script and tests | 01d7442a |
+| E2t58s1 | Merged | The scan's config: images by digest, the `.DS_Store` false positive, `exclude-templates` | 882fb9fd |
+| E2t58s2 | Merged | `scan.sh`: signed-out forms, POST /login, lost requests counted, containers removed | a1da62ea |
+| E2t58s3 | Merged | The scan's scripts tests | 01d7442a |
+| E2t59 | Merged | The one-job, pages', sign-in and config guards; a password asked again counted | ef0d1450 |
+| E2t59s1 | Merged | One-job guards: timers, `RETURNING` in `sql::write`, Alpine's `.outside`, `hx-boost` | 2a2e0d24 |
+| E2t59s2 | Merged | The pages' guards: one canonical home, `any` icons, every Alpine expression parsed | 2518ab41 |
+| E2t59s3 | Merged | The sign-in's guards: `Session::close_ways_in`, the second step's own bucket | 058d6256 |
+| E2t59s4 | Merged | The config tests: the nightly restart, `get_env` reading no shell variable | 49dec80a |
+| E2t59s5 | Merged | A password asked again counted per account (`auth_events`), the owner mailed at five | ef0d1450 |
+| E2t60 | Merged | The apps' scripts in one home, the iOS floor in every file, no TV launcher | 0045d657 |
+| E2t60s1 | Merged | The app mark's script `in-page/agent.js`, run by its one helper | 0045d657 |
+| E2t60s2 | Merged | The Podfile's platform at 26.0, read by the floor's test | 0045d657 |
+| E2t60s3 | Merged | Android's TV launcher dropped and guarded | 0045d657 |
+| E2t61 | Merged | One fold, no hot-reload check, three servers' shapes, the test database, the pool | f7152a5e |
+| E2t61s1 | Merged | The native `Fold` kept, `<details` refused outside `views/parts.rs` | 4946d97f |
+| E2t61s2 | Merged | The hot-reload check dropped (`tests/templates.rs` removed) | 4946d97f |
+| E2t61s3 | Merged | Staging shaped like production, dev-server keeps debug; each pinned by a test | 4946d97f |
+| E2t61s4 | Merged | `config/test.yaml` reads `TEST_DATABASE_URL` alone, guarded | 4946d97f |
+| E2t61s5 | Merged | The pool: 10 in development and on the servers, 1 in tests, 10 in browser tests | 4946d97f |
+| E2t61s6 | Merged | The reload port 5159, the block's last; the ports' order pinned | af574db9 |
+| E2t61s7 | Merged | `CLAUDE.md` made true for staging, dev-server and `TEST_DATABASE_URL` | f7152a5e |
+| E2t62 | Merged | The code, app and config guards widened | e3867e7c |
+| E2t62s1 | Merged | Code guards: `_with_handle` timers, `.begin(` outside `sql::write`, `public/` versioned | e3867e7c |
+| E2t62s2 | Merged | The app's guards: Bold text, Back to the background, the webview destroyed, the CSP | e3867e7c |
+| E2t62s3 | Merged | Config guards: the security baseline, the e2e site, mail over TLS, the timeouts' order | e3867e7c |
+| E2t62s4 | Merged | `safe-area.js`'s 2 px boundary tested both sides | e3867e7c |
+| E2t63 | Merged | The advisories audited afresh each run; red on a new one, npm's held by `tools/npm-audit.mjs` | e17288be |
+| E2t64 | Merged | The runs at a hash: `ci/run.sh`, the results log, `ci/check.sh`, `ci/merge.sh`, the watcher | a206337a |
+| E2t64s1 | Merged | The results log's one line: date, hash, branch, run, where, verdict, count | e7f896fc |
+| E2t64s2 | Merged | `ci/run.sh`: suite, lint, the app's tests and advisories at a hash; `ci/lib.sh` | 1e56db5a |
+| E2t64s3 | Merged | npm's two weeks by `.npmrc` (`min-release-age`); the accepted list with ends | a68da2c5 |
+| E2t64s4 | Merged | Crash reports into `target/`; one Rust floor, 1.100; `ci/` type-checked | e9c94ced |
+| E2t64s5 | Merged | The advisories' script at `security/advisories.mjs` | 88952c67 |
+| E2t64s6 | Merged | Both two-week rules pinned by value, `both_two_week_rules_hold` | 2aa98618 |
+| E2t64s7 | Merged | The runner installs the hash's npm packages before the suite | 05605aab |
+| E2t64s8 | Merged | `ci/lib.sh` the runs' values' home; the Mac read from its chip; the log on its Mac | 8b60114e |
+| E2t64s9 | Merged | The runner's start: from the hash's copy, a lock, the wrong Mac refused | a10d8b8c |
+| E2t64s10 | Merged | The runner's flags: `--app`, `--no-app`, `--carried-from` | 7b869580 |
+| E2t64s11 | Merged | The advisories' wording: each id with its crate and lock; `LOCKS`, `DEPS` at the top | 30cc883a |
+| E2t64s12 | Merged | The gone ignores in `.claude/deps.md`; the README badge at 1.100; Actions off | 30cc883a |
+| E2t64s13 | Merged | `ci_lane`, `ci_app` in the lib's block; `--lane none\|all\|<filter>`; the suite `--workspace` | 169d8350 |
+| E2t64s14 | Merged | `ci/run.sh` in the shellcheck command; `ci/lib.sh` checked through its callers | 8b63d737 |
+| E2t64s15 | Merged | A lane line red where `boot.txt` is not `booted` or the count is below zero | cab27f2a |
+| E2t64s16 | Merged | The accepted npm ids read from `### npm` alone; a round line red unless all green | eabd032b |
+| E2t64s17 | Merged | `--lane` takes a part of a test's name, never an `-E` expression | bcfa756d |
+| E2t64s18 | Merged | Red lane and lint lines name their failed tests (`failed_names`); 8-character hashes | 5303c329 |
+| E2t64s19 | Merged | A retried lane's `TRY 2 FAIL` named too | a4371acb |
+| E2t64s20 | Merged | The maintainer's own file launches the runner as `testing.md` gives it | none |
+| E2t64s21 | Merged | `ci/merge.sh`: a green tip alone, merged in a worktree; the verdict a git note | 4873117b |
+| E2t64s22 | Merged | `ci/check.sh`, a task's checks in `target/claude`; caller's `CARGO_TARGET_DIR` dropped | 4873117b |
+| E2t64s23 | Merged | `ci/merge.sh` takes `claude-<words>` into main; `ci_wasm_package` | 4873117b |
+| E2t64s24 | Merged | No epic branches: `ci/merge.sh` merges a task into main alone | ae60da72 |
+| E2t64s25 | Merged | `ci/check.sh` checks the app's fmt and clippy where `ci_app` changed | f983852e |
+| E2t64s26 | Merged | A push starts the run: `ci/watch.sh` under launchd; a browser change needs its lane note | 92de54e8 |
+| E2t64s27 | Merged | After a merge the run checkout's origin moves to the merged main | a206337a |
+| E2t65 | Merged | CLAUDE.md's word rules enforced, a guard, test or lint each | aa304cb1 |
+| E2t65s1 | Merged | An island lives in `src/islands.rs` or `src/islands/` alone | f01a79ee |
+| E2t65s2 | Merged | Every page a signed-out visitor opens is in `PUBLIC_PAGES` or `NOT_PUBLIC` | b8695e36 |
+| E2t65s3 | Merged | Cargo `[lints]`: no `unsafe`, `unwrap`, `expect` or `#[allow]`; every crate on one list | 490e7303 |
+| E2t65s4 | Merged | `ci/prepare.sh`: `cargo sqlx prepare` on a copy of the dev database | 351caad0 |
+| E2t65s5 | Merged | Every `middlewares` key named in `tests/config.rs` | aa304cb1 |
+| E2t66 | Merged | Guards (s1), skills (s2, s4), docs (s3, s5, s6), CI scripts (s7 to s9) | 6e97caa9 |
+| E2t66s1 | Merged | Five guards: `tap_target!`, mails as views, Android's permissions, secrets, hosts | f996563d |
+| E2t66s2 | Merged | The skills' copies level with their source; the skills and review lists completed | 37990fc2 |
+| E2t66s3 | Merged | The docs, first pass: 25 steps | 0aec3ea7 |
+| E2t66s4 | Merged | The Loco skill's indexes for loco-rs 1.3.1; two skills named as not copied | 0db6f87e |
+| E2t66s5 | Merged | The docs, second pass: 13 steps | 015a11f6 |
+| E2t66s6 | Merged | The full build served by its binary, never `cargo loco start` (no island wakes) | a0d24107 |
+| E2t66s7 | Merged | shellcheck in `ci/check.sh` where a script changed; the device scripts made clean | e5798052 |
+| E2t66s8 | Merged | A daily advisories audit of main by `ci/watch.sh`, one log line, no mark | 64088098 |
+| E2t66s9 | Merged | `ci/run.sh` and `ci/merge.sh` one with the other copies; `ci_app_sources` | 6e97caa9 |
+| E2t67 | Merged | lettre 0.11.26 for RUSTSEC-2026-0665 to -0669; an advisory blocks the merge | 0aec3ea7 |
+| E2t68 | Merged | Review, first group: an avatar's file synced before its rename; a code closes its sign-in | f9e63215 |
+| E2t68s2 | Merged | Review, all seventeen passes: the app's findings fixed | 9c37f020 |
+| E2t68s3 | Merged | Review: the scripts' and the app start page's findings fixed | ac05149d |
+| E2t68s4 | Merged | Review: the CI scripts' carry, branch deletion and TERM fixed | f3f3b0b4 |
+| E2t68s5 | Merged | A hash's verdict keeps every run's lines; `waiting` until the lane note's filter runs | bcd1f266 |
+| E2t68s6 | Merged | The tests the review left out: the empty mail bucket, the cross-site token, TERM | 44c2727b |
+| E2t69 | Merged | Alpine's CSP build 3.17.6, cross-spawn 7.1.2, eslint 10.16.0 | 5af7e3a6 |
+| E2t69s2 | Merged | minimatch 11.0.10 for its advisory; tailwind-csstree 0.4.3 | 90fadca2 |
+| E2t70 | Merged | Tauri 2.13.0; the render guard passes wry 0.58's `doUpdateVisitedHistory` | 87aee076 |
+| E2t70s1 | Merged | Back on the first page sends the app to the background again (tauri#16548) | 0d52b01c |
+| E2t71 | Merged | AGP 9.5.3, built first in a scratch worktree | 5d59aa65 |
+| E2t72 | Merged | The year's cache only on a file's own 200, 206 and 304 | 968603d8 |
+| E2t73 | Merged | serde 1.0.230 and pin-project-lite 0.2.19 in all three locks, their releases yanked | c5965db7 |
+| E2t74 | Merged | tauri-cli 2.13.0, Gradle 9.9.3 with its sum, sha2 0.11.3, cargo-leptos 0.3.13 | 0d52b01c |
+| E2t75 | Merged | The docs' pins said one way; the skills' lists and copies | 5c6bba58 |
+| E2t76 | Merged | Every migration in one transaction (`use_transaction`), guarded | 5c6bba58 |
+| E2t77 | Merged | Every crate at its line's newest release two weeks old; sha2 0.11.3, rand 0.10.4 | 5c6bba58 |
+| E2t78 | Merged | The scan: ZAP 2.17.1 by digest, a `scan` log line, ZAP's and Nuclei's exits judged | dff0c442 |
+| E2t79 | Merged | `ci/run.sh` and `ci/watch.sh` one with the other copies; `step`, `stop_tree` in the lib | dff0c442 |
+| E2t80 | Merged | The full run's apps bar, Safari's quit, and every refusal of a lane named | dff0c442 |
+| E2t81 | Merged | iPhone and iPad tests: text size, no pinch, a turn; one `Page::reload`, guarded | dff0c442 |
+| E2t81s2 | Merged | The start page's Try again draws no press, as the site; guarded | dff0c442 |
+| E2t82 | Merged | Ten guards that needed no change; the rest in the sub-tasks | dff0c442 |
+| E2t82s2 | Merged | The views' guards: `SECTION_TITLE`, `NOTE`, headings, buttons, `autofocus`, `TO_MIDDLE` | dff0c442 |
+| E2t82s3 | Merged | The server's guards: `site_address`, `upload_route`, `RequestHead`, `no_store`, the pool | dff0c442 |
+| E2t82s4 | Merged | The forms' guards: `BusyForm`, `hx-sync`, field limits as constants, one file field | dff0c442 |
+| E2t82s5 | Merged | The long-files guard reads the harness and plugins; the islands script's branches tested | dff0c442 |
+| E2t83 | Merged | The apps' guards in the app's crate; the iPhone's backup off the app's data | ffbe16b1 |
+| E2t83s2 | Merged | The scripts' tests hold the run's lock through one helper | ffbe16b1 |
+| E2t84 | Merged | E2t78 to E2t83s2 marked Merged | fd301cc6 |
+| E2t85 | Merged | The iOS lanes and Safari Simulators on iOS 27.3 | 2f1e6323 |
+| E2t85s2 | Merged | shellcheck 0.12.0's SC2337: `grep -q` reads a process substitution, seven places | 7a7a3262 |
+| E2t86 | Merged | The app's pictures on iOS 27.3: the iPad mini (A20 Pro), the iPhone Duo | d5b16751 |
+| E2t87 | Merged | The results log on the Mac the runs are on (`ci_log_mac`) | 930c8f3a |
+| E2t88 | Merged | This list made true; a path on the maintainer's disk refused by the names guard | 11760eaf |
+| E2t88s1 | Testing | Every row cut to about 100 characters; the Merged column's one rule | |
