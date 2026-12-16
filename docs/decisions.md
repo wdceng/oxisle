@@ -587,6 +587,9 @@ moves to `tried-and-dropped.md`.
   failed every swap in Chrome 124 to 145 (#4182); `delete
   Document.parseHTMLUnsafe` stays for Chrome 150 to 156. `keep_scroll`
   stays too: #4198 is not in it.
+- 2026-12-14: **Alpine's states made before the region stay out** until
+  a heap snapshot here shows the leak they cured in an islands app on
+  this stack: a cure is taken with its leak, not before.
 
 ## Security
 

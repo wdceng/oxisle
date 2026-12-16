@@ -1709,8 +1709,10 @@ fn no_tracked_file_names_the_maintainer() {
 /// islands app on this stack", a machine its role, its name and address in
 /// the git-ignored `CLAUDE.local.md` (the maintainer's call, 2026-11-19).
 /// The skills' lists under `.claude/` hold no address either; the deploy
-/// docs' example addresses are the documentation ranges. The names are
-/// kept in halves so this file doesn't hold them.
+/// docs' example addresses are the documentation ranges. No path on the
+/// maintainer's disk either: the private plans' folder, or a home folder
+/// but the docs' `/Users/<you>`. The names are kept in halves so this file
+/// doesn't hold them.
 #[test]
 fn no_tracked_file_names_another_project_or_a_machine() {
     let words: Vec<String> = [["e", "cs"], ["l", "js"], ["ecq", "ta"], ["w", "dc"]]
@@ -1725,15 +1727,20 @@ fn no_tracked_file_names_another_project_or_a_machine() {
         ["the m", "1"],
         ["the m", "5"],
         ["ssh m", "1"],
+        ["~/developer/", "plans"],
     ]
     .iter()
     .map(|halves| halves.concat())
     .collect();
+    let home = ["/us", "ers/"].concat();
     let named = |line: &str| {
         let line = line.to_lowercase();
         line.split(|c: char| !c.is_ascii_alphanumeric())
             .any(|word| words.iter().any(|named| named == word))
             || parts.iter().any(|part| line.contains(part))
+            || line
+                .match_indices(home.as_str())
+                .any(|(at, _)| !line[at + home.len()..].starts_with('<'))
     };
     let mut found = tracked_lines("", named);
     found.extend(tracked_lines(".claude/", holds_an_address));
