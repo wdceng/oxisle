@@ -9,7 +9,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 ## When
 
-- **A browser change** (a path in `ci/lib.sh`'s `ci_browser_paths`: the islands, the views, `render.rs`, `public/`, `style/`, `e2e/`): its own tests on Chrome, those alone, on the task's commit, by its hash, before its merge (Running a change's own tests, below).
+- **A browser change** (a path in `ci/settings.sh`'s `ci_browser_paths`: the islands, the views, `render.rs`, `public/`, `style/`, `e2e/`): its own tests on Chrome, those alone, on the task's commit, by its hash, before its merge (Running a change's own tests, below).
 - **Every other lane, every bar:** only when the maintainer asks ("run e2e", "run the lanes"). A go on a change is not a go to run them.
 - While developing: write the test and compile it, `cd e2e && cargo fmt --check && CARGO_TARGET_DIR=../target/claude-e2e cargo clippy --all-targets -- -D warnings`. A plan lists it as "written, not run".
 

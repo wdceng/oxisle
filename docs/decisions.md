@@ -1006,6 +1006,12 @@ moves to `tried-and-dropped.md`.
 
 ## Working
 
+- 2026-12-16: **The CI scripts are shared CI's, shipped as a copy at its
+  pin** (the maintainer's call): one copy for every project, pinned by
+  hash; its repo is private, so this public template keeps the pinned
+  files in `ci/shared/`, brought by `ci/pin.sh` and held to the pin by
+  a test, and a project made from it needs no access. A changed test is
+  never carried (shared CI's rule).
 - 2026-12-10: **An advisory blocks the merge until it is fixed** (the
   maintainer's call), replacing 2026-12-09's "blocks no merge" (now in
   `tried-and-dropped.md`): the
