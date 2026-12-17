@@ -14,6 +14,13 @@ reason.
   page they were on; a line over the page now says it didn't load
   (`decisions.md`).
 
+- **A dropdown panel as a native popover** (dropped 2026-12-17 in a shop
+  on this stack). A popover lies in the browser's top layer, over
+  everything the page draws: a layer the page meant above it (a
+  falling-snow overlay) stayed under the panel. Every panel now opens the
+  menu's way, Alpine's state on its box; only modal dialogs use the top
+  layer.
+
 - **A dialog as a native popover** (2026-11-04, dropped 2026-11-17). It
   opened and closed with no script at all, but the page under it stayed
   reachable: Tab left the dialog for the page under the veil. A modal
