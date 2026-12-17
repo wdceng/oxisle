@@ -46,9 +46,6 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 # shellcheck source=ci/lib.sh
 source "$root/ci/lib.sh"
-hash=$(git rev-parse --short=8 HEAD)
-branch=$(branch_of)
-where=$(mac_of)
 
 # The bar running now, stopped with this script: a TERM or a Ctrl-C reaches
 # it, never left running alone.
@@ -85,18 +82,19 @@ round() {
   kill "$shown" 2>/dev/null || true
   wait "$shown" 2>/dev/null || true
   shown=
-  lines=$(lane_lines "$out")
+  lines=$("$ci_bin" lane-lines "$out")
+  # Each `line` exits 1 on a red one: said, and the rounds go on.
   while read -r lane verdict counts; do
     [[ -n $lane ]] || continue
     [[ $verdict == green ]] || all_green=0
-    line "$lane" "$verdict" "$counts"
+    "$ci_bin" line "$lane" "$verdict" "$counts" || true
   done <<<"$lines"
   if [[ -z $lines ]]; then
-    line round red "$name, no lane ran, exit $status"
+    "$ci_bin" line round red "$name, no lane ran, exit $status" || true
   elif ((all_green && status == 0)); then
-    line round green "$name, exit $status"
+    "$ci_bin" line round green "$name, exit $status"
   else
-    line round red "$name, exit $status"
+    "$ci_bin" line round red "$name, exit $status" || true
   fi
   rm -f "$out"
   out=
@@ -123,4 +121,4 @@ else
   round "2 low" low env E2E_HALF=dev
   round "3 apps" apps env
 fi
-line full "done" "the $half half"
+"$ci_bin" line full "done" "the $half half"

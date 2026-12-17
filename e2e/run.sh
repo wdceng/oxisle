@@ -208,9 +208,22 @@ self="$root/e2e/run.sh"
 # The site's build, start and stop, shared with the scan (security/).
 # shellcheck source=e2e/lib/site.sh
 source "$root/e2e/lib/site.sh"
-# nextest's summary read, shared with the suite's runner (ci/).
+# Shared CI's binary (ci/lib.sh): nextest's summary read, a step's stop,
+# a command given its seconds, shared with the suite's runner.
 # shellcheck source=ci/lib.sh
 source "$root/ci/lib.sh"
+
+# A command run as a step (shared CI's `step`), its process kept in
+# `stepping` so the exit trap stops it: a foreground child gets no signal.
+stepping=
+run_step() {
+  "$ci_bin" step -- "$@" &
+  stepping=$!
+  local status=0
+  wait "$stepping" || status=$?
+  stepping=
+  return "$status"
+}
 
 # The families' lanes, the devices first, each family longest first: a
 # device boots slower beside lanes already running, and the short lanes
@@ -274,7 +287,7 @@ summary() {
   # (its iOS lanes write their files there).
   local e2e=${3:-$e2e}
   local counts passed flaky failed skipped=0
-  counts=$(nextest_counts "$out")
+  counts=$("$ci_bin" nextest-counts "$out")
   # No summary: the lane stopped before its tests (no boot, a port taken),
   # said so, never counts that read as nothing failed, as an islands app
   # on this stack says it (2026-12-03).
@@ -957,7 +970,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
       local said
       said=$(xcrun simctl boot "$device" 2>&1) || true
       # Booted within three minutes, like an emulator, or the lane stops.
-      if ! said+=$(in_time 180 xcrun simctl bootstatus "$device" -b 2>&1); then
+      if ! said+=$("$ci_bin" in-time 180 -- xcrun simctl bootstatus "$device" -b 2>&1); then
         # Once more after the Simulator service starts afresh, and only when
         # the boot's own words say the runtime is not there (SimError 401,
         # "runtime profile not found"): after a Mac's restart the service
@@ -972,7 +985,7 @@ print(found[0] if found else "")' "$runtime" "$device_name")
         killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
         sleep 3
         xcrun simctl boot "$device" 2>/dev/null || true
-        if ! in_time 180 xcrun simctl bootstatus "$device" -b >/dev/null 2>&1; then
+        if ! "$ci_bin" in-time 180 -- xcrun simctl bootstatus "$device" -b >/dev/null 2>&1; then
           echo "the $device_name Simulator did not boot" >&2
           exit 1
         fi
@@ -1245,18 +1258,21 @@ rm -rf "$lane/failures"
 touch "$lane/started"
 
 app_lock=
-# The lane's tests (`boot_test`, the run below) each a `step` (ci/lib.sh),
-# so a lane stopped by TERM ends them too; a foreground child gets no
-# signal and would run on into the lane's folder.
+# The lane's tests (`boot_test`, the run below) each a `run_step`, so a
+# lane stopped by TERM ends them too; a foreground child gets no signal
+# and would run on into the lane's folder.
 driver_pid=
 stop() {
-  stop_step
+  if [[ -n $stepping ]]; then
+    "$ci_bin" stop-tree "$stepping"
+    wait "$stepping" 2>/dev/null || true
+  fi
   # The driver with the browser it started: the driver alone ended, a
   # session the stopped tests left open kept its browser running.
-  [[ -z $driver_pid ]] || stop_tree "$driver_pid"
+  [[ -z $driver_pid ]] || "$ci_bin" stop-tree "$driver_pid"
   # An app's build the lane started, stopped before its lock goes.
   if [[ -f $lane/app-build.pid ]]; then
-    stop_tree "$(cat "$lane/app-build.pid")"
+    "$ci_bin" stop-tree "$(cat "$lane/app-build.pid")"
     rm -f "$lane/app-build.pid"
   fi
   stop_device
@@ -1305,7 +1321,7 @@ export E2E_BROWSER=$browser E2E_BASE="http://localhost:$site" E2E_DRIVER="http:/
 boot_test() {
   local out=$1
   shift
-  step cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "$@" \
+  run_step cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "$@" \
     -E 'test(=boot::the_lane_opens_its_home_page)' >"$lane/$out" 2>&1
 }
 
@@ -1430,12 +1446,11 @@ elif [[ -n $own ]]; then
   set -- "${given[@]}"
   [[ -n $narrowed ]] || filter=(-E "$own")
 fi
-# The lane's tests, their output kept as they run.
-lane_tests() {
-  cargo nextest run --manifest-path e2e/Cargo.toml --profile "$browser" "${filter[@]}" "$@" 2>&1 |
-    tee "$lane/nextest.txt"
-}
-step lane_tests "$@" || failed=1
+# The lane's tests, their output kept as they run: one program for the
+# step, so the pipe runs in a bash of its own.
+# shellcheck disable=SC2016 # expanded by that bash, from its arguments
+run_step bash -c 'set -o pipefail; cargo nextest run --manifest-path e2e/Cargo.toml --profile "$1" "${@:3}" 2>&1 | tee "$2"' \
+  lane-tests "$browser" "$lane/nextest.txt" ${filter[@]+"${filter[@]}"} "$@" || failed=1
 emulator_crash
 
 # The tests that don't apply to this browser, and why.

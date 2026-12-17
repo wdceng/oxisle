@@ -22,7 +22,7 @@ Read by `/deps-check`. Three workspaces, each with its own lock: the root (`Carg
 
 ## Accepted advisories
 
-One `###` part a kind; shared CI's `advisories.mjs` reads `### npm` alone.
+One `###` part a kind; shared CI's advisories (`ci/shared/src/advisories.rs`) read `### npm` alone.
 
 ### Cargo
 
@@ -32,13 +32,13 @@ In `.cargo/audit.toml`, each with its reason:
 
 ### npm
 
-npm has no ignore file: shared CI's `advisories.mjs` reads the ids below, green while only these remain:
+npm has no ignore file: shared CI's advisories read the ids below, green while only these remain:
 
 None since 2026-12-14.
 
 ### Allowed warnings
 
-Which `cargo audit` prints and passes (shared CI's `advisories.mjs` keeps them in its output):
+Which `cargo audit` prints and passes (shared CI's advisories keep them in their output):
 
 - Unmaintained, the root lock: `chrono` (RUSTSEC-2026-0543) and `chrono-tz` (RUSTSEC-2026-0555), ours, the nightly restart's; `unsafe-libyaml` (RUSTSEC-2024-0449), through Loco's `serde_yaml_ng` and the config tests' `serde_yaml`. No fix; each ends when its user leaves it.
 - Unmaintained, the app's lock, its Linux build alone: `zbus_names`, `zvariant`, `zvariant_derive` (RUSTSEC-2026-0371, -0370, -0372), through `tauri-plugin-opener`'s zbus. End with the plugin on a newer zbus.

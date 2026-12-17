@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Shared CI's files at a hash brought into ci/shared/, and the hash named
-# in ci/pin: this template ships its copy, since shared CI's repo is
-# private (docs/testing.md, Shared CI). From the project's repo, with
-# shared CI's repo on this Mac (SHARED_CI_REPO, else
+# Shared CI's crate at a hash brought into ci/shared/, and the hash named
+# in xtask/pin: this template ships its copy, since shared CI's repo is
+# private (docs/testing.md, Shared CI); xtask/ builds it by path. From the
+# project's repo, with shared CI's repo on this Mac (SHARED_CI_REPO, else
 # ~/Developer/shared-ci):
 #
 #   ci/pin.sh <hash> [<tag>]
 #
-# The copy is the whole tree at the hash but shared CI's own `.claude/`,
-# `docs/`, `tests/`, Cargo files and `.gitignore`; tests/scripts.rs holds
-# the copy to the pin.
+# The copy is the crate alone: its Cargo.toml, README.md and src/;
+# tests/scripts.rs holds the copy to the pin. Then xtask/Cargo.lock:
+# `cargo update --manifest-path xtask/Cargo.toml -p shared-ci`.
 set -euo pipefail
 
 if [[ $# -lt 1 || $# -gt 2 ]]; then
@@ -31,7 +31,6 @@ fi
 
 rm -rf "$root/ci/shared"
 mkdir -p "$root/ci/shared"
-git -C "$shared" archive "$full" -- . ':(exclude).claude' ':(exclude)docs' ':(exclude)tests' \
-  ':(exclude)Cargo.toml' ':(exclude)Cargo.lock' ':(exclude).gitignore' | tar -x -C "$root/ci/shared"
-echo "$full${tag:+ $tag}" >"$root/ci/pin"
+git -C "$shared" archive "$full" -- Cargo.toml README.md src | tar -x -C "$root/ci/shared"
+echo "$full${tag:+ $tag}" >"$root/xtask/pin"
 echo "ci/pin.sh: ci/shared/ at $full${tag:+ ($tag)}"

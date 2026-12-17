@@ -24,7 +24,7 @@ security/scan.sh
   - Nuclei exited other than 0, skipped the site as unresponsive, or lost it on more than 10 requests (a busy Mac: run it on a quiet one);
   - the site answered any request with a 5xx, or a signed-out form had no post from the scan;
   - a forged post got another answer than its own, or none within 10 s.
-- **Its verdict** is a `scan` line in the results log (`ci/lib.sh`), green or red with its counts; red with its exit where it stopped midway, both scanners' containers removed.
+- **Its verdict** is a `scan` line in the results log (shared CI's `line`, through `ci/lib.sh`), green or red with its counts; red with its exit where it stopped midway, both scanners' containers removed.
 - **The rest is read by a person** and checked in the code and the config: real, decided (with its reason), or noise. A real one is a task of its own.
 - **Our forged posts are a verdict:** five POSTs to `/forgot` a browser could send, from another site (its `Origin`, `Sec-Fetch-Site: cross-site`, `same-site`) refused with a 403 and logged, from our own page let through with the form's own 200 (`tests/requests/scan_posts.rs`).
 - **The site's bucket and the forms' own raised** for the run (`E2E_RATE_BURST`, `E2E_AUTH_BURST`, `config/e2e.yaml`), past what the attacks send, so the forms are attacked, not answered with a 429; their limit itself is tested by `tests/requests/rate_limit.rs`.

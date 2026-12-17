@@ -208,13 +208,12 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
-| Shared CI's scripts, one copy for every project | `ci/pin.sh` brings them; never edited here | `ci/shared/`, `ci/pin` |
-| A results line, to its one log | `line`, `to_log` | `ci/shared/lib.sh` |
-| A hash's verdict: marked by its run, read by the merge | `mark` (`git notes --ref=ci`), `verdict_of` | `ci/shared/run.sh`, `ci/shared/lib.sh` |
-| A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `ci/merge.sh`, never by hand | `ci/merge.sh` |
-| The checks a task passes before its commit | `ci/check.sh` | `ci/check.sh` |
-| A pushed task tip's run, started | `ci/watch.sh` under launchd, never a second watcher | `ci/watch.sh`, `ci/watch.plist` |
-| A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/run.sh` |
-| A path list matched against a change | `any_matches` | `ci/shared/lib.sh` |
+| Shared CI, one crate for every project, run by this project's settings | `cargo xtask <word>`; `ci/pin.sh` brings its copy, never edited here | `ci/shared/`, `xtask/pin`, `xtask/src/main.rs` |
+| A results line, to its one log | `"$ci_bin" line`, through `ci/lib.sh` | `ci/shared/src/log.rs` |
+| A hash's verdict: marked by its run, read by the merge | `git notes --ref=ci` | `ci/shared/src/notes.rs` |
+| A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `ci/merge.sh` (`cargo xtask merge`), never by hand | `ci/shared/src/merge.rs` |
+| The checks a task passes before its commit | `ci/check.sh` (`cargo xtask check`) | `ci/shared/src/check.rs` |
+| A pushed task tip's run, started | the watcher under launchd, never a second one | `ci/watch.plist`, `ci/shared/src/watch.rs` |
+| A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
 | The SQLx cache refreshed, from a copy of the development database | `ci/prepare.sh` | `ci/prepare.sh` |
-| A script's command given its seconds (a lane, a device step) | `in_time`, through `ci/lib.sh` | `ci/shared/lib.sh` |
+| A script's command given its seconds (a lane, a device step) | `"$ci_bin" in-time`, through `ci/lib.sh` | `ci/shared/src/words.rs` |

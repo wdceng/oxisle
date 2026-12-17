@@ -315,17 +315,20 @@ inputs.
 
 ### Shared CI
 
-The run, merge, watch and check scripts are shared CI's, one copy for
-every project, pinned by hash. Its repo is private, so this template
-ships its copy in `ci/shared/`; a project made from it needs no access.
+The run, merge, watch and check are shared CI's, one Rust crate for
+every project, run by this project's `xtask` (`cargo xtask <word>`;
+`cargo xtask` lists them). Its repo is private, so this template ships
+the crate's copy in `ci/shared/` and builds it by path; a project made
+from it needs no access.
 
 | File | Holds |
 |---|---|
-| `ci/settings.sh` | this project's values, every one set |
-| `ci/pin` | the full hash of shared CI, then its tag where it has one |
-| `ci/shared/` | shared CI's files at that hash but its own tests, docs and Cargo files, never edited here |
-| `ci/lib.sh` | the settings, then `ci/shared/` at the pin, unpacked once a hash into `~/Developer/shared-ci@<hash>` |
-| `ci/run.sh`, `ci/merge.sh`, `ci/watch.sh`, `ci/check.sh` | the commands as before, each running shared CI's script through `ci/lib.sh` |
+| `xtask/src/main.rs` | this project's settings, every one set |
+| `xtask/Cargo.toml`, `xtask/Cargo.lock` | shared CI by path to its copy, a workspace of its own |
+| `xtask/pin` | the full hash of shared CI, then its tag where it has one |
+| `ci/shared/` | shared CI's crate at that hash (`Cargo.toml`, `README.md`, `src/`), never edited here |
+| `ci/lib.sh` | shared CI's binary as `ci_bin`, for the scripts (`"$ci_bin" step`, `in-time`, `line`) |
+| `ci/check.sh`, `ci/merge.sh` | `cargo xtask check` and `cargo xtask merge` |
 
 A new version of shared CI, from its repo on this Mac
 (`SHARED_CI_REPO`, else `~/Developer/shared-ci`); prints the hash it
@@ -335,11 +338,17 @@ brought:
 ci/pin.sh <hash> [<tag>]
 ```
 
+Then the lock, its pin moved:
+
+```bash
+cargo update --manifest-path xtask/Cargo.toml -p shared-ci
+```
+
 - **The copy is held to the pin:** `the_shared_copy_is_the_pinned_tree`
-  compares `ci/shared/` with shared CI's tree at the pin, file for file,
-  where this Mac has its repo; a project with none skips it, said.
-- **A run stays exact:** a hash's run reads `ci/lib.sh`, the pin and
-  `ci/shared/` at that hash.
+  compares `ci/shared/` with shared CI's crate at the pin, file for
+  file, where this Mac has its repo; a project with none skips it, said.
+- **A run stays exact:** a hash's run is that hash's own xtask, its
+  settings and its copy.
 
 ### The runs at a hash
 
@@ -355,8 +364,8 @@ The checkout, made once, a clone of the working folder; prints nothing:
 git clone -q ~/Developer/<project> ~/Developer/<project>-ci
 ```
 
-`ci/run.sh`, launched from
-the hash's own copy in that checkout: one run at a time (a lock in
+`cargo xtask run`, the hash's own xtask in that checkout: one run at a
+time (a lock in
 `target/ci/`, the next run waiting on it), the hash and `main` fetched
 and the hash checked out, its npm packages installed (`npm ci`, which the
 suite's Alpine test reads too), then the suite (`--workspace`, every
@@ -365,25 +374,23 @@ the advisories and the lane, each run
 whatever the one before found, its output kept in
 `target/ci/<hash>/<run>.txt`, its line in the results log (below), and
 last the hash's verdict marked on it (below). Exits 1 when a line is
-red. The hash fetched, its copy run, from the checkout, the copy named by
-its hash, as `ci/watch.sh` names it: one fixed name let a second launch
-rewrite a script still running:
+red. The branch fetched, from the checkout:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:ci/run.sh > /tmp/<project>-run-<hash>.sh && bash /tmp/<project>-run-<hash>.sh <hash> <branch>
+cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch>
 ```
 
 The same with a change's own tests on the lane, the flag after the
 branch:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:ci/run.sh > /tmp/<project>-run-<hash>.sh && bash /tmp/<project>-run-<hash>.sh <hash> <branch> --lane <part of a test's name>
+cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
 ```
 
 The whole lane, on the maintainer's word or where a plan names it:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:ci/run.sh > /tmp/<project>-run-<hash>.sh && bash /tmp/<project>-run-<hash>.sh <hash> <branch> --lane all
+cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane all
 ```
 
 A commit of docs or tests alone after a run, its suite's line carried
@@ -392,7 +399,7 @@ marked it green and the commit comes from it, with docs and tests alone
 changed since:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:ci/run.sh > /tmp/<project>-run-<hash>.sh && bash /tmp/<project>-run-<hash>.sh <hash> <branch> --carried-from <earlier hash> <why>
+cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --carried-from <earlier hash> <why>
 ```
 
 - **The suite runs on:** `fail-fast = false` in `.config/nextest.toml`,
@@ -400,19 +407,19 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:c
 
 - **Where origin is the Mac's own repo,** push main beside the branch:
   the app's tests read the branch's change against `origin/main`.
-- **The log:** the one on the Mac that keeps it, from any Mac
-  (`ci/lib.sh`); `E2E_RESULTS_LOG` on the command names another path
+- **The log:** the one on the Mac that keeps it, from any Mac (shared
+  CI's `log`); `E2E_RESULTS_LOG` on the command names another path
   there.
-- **The project's values,** `ci/settings.sh`, the one file another
-  project changes: the Mac (`ci_run_mac`, another refused), the lane (`ci_lane`,
-  chrome) and the app's folder (`ci_app`, `src-tauri`), `''` for none;
-  the files outside it its tests read (`ci_app_sources`, `''` here, held
-  to their `include_str!` by `the_apps_sources_are_what_its_tests_read`);
-  `ci_main`, the branch compared with; a browser change's paths
-  (`ci_browser_paths`) and the watcher on battery (`ci_battery`, `wait`);
-  the merge's below.
+- **The project's values,** `xtask/src/main.rs`, the one file another
+  project changes: the Mac (`run_mac`, another refused), the lane
+  (`lane`, chrome) and the app's folder (`app`, `src-tauri`), `None` for
+  none; the files outside it its tests read (`app_sources`, none here,
+  held to their `include_str!` by
+  `the_apps_sources_are_what_its_tests_read`); `main`, the branch
+  compared with; a browser change's paths (`browser_paths`) and the
+  watcher on battery (`battery`, `Battery::Wait`); the merge's below.
 - **The app's tests:** run where `src-tauri/`, or a file in
-  `ci_app_sources`, differs from `origin/main` since the branch left it
+  `app_sources`, differs from `origin/main` since the branch left it
   (or there is none to compare with); `--app`
   or `--no-app` after the branch says so instead. No app, none run, and
   `--app` is refused.
@@ -422,7 +429,7 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:c
   or where a plan names it; none by default. No lane,
   `--lane` is refused.
 - **A browser change runs its own lane:** where the branch changes a path
-  in `ci_browser_paths` (`ci/settings.sh`: the islands, the views, `public/`,
+  in `browser_paths` (`xtask/src/main.rs`: the islands, the views, `public/`,
   `style/`, `e2e/`) and no `--lane` was given, the lane takes its tests
   from the hash's note `refs/notes/ci-lane`, fetched from origin once
   the suite is done; no note, the lane's line is red and says how to add
@@ -449,18 +456,18 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   `waiting` is a browser change whose lane note's filter has not run
   yet (a run by hand of another filter came first): the watcher runs it.
   `ci/merge.sh` reads it, never the log, and merges `green` alone.
-- **A commit that needs no run** (docs alone, `ci/settings.sh`'s
-  `ci_carry_paths`; a changed test always runs again): `--carried-from <hash> <why>` writes its
+- **A commit that needs no run** (docs alone, the settings'
+  `carry_paths`; a changed test always runs again): `--carried-from <hash> <why>` writes its
   `suite … carried:` line from the earlier hash and marks the commit
   `green: carried from <hash>, <why>`, its advisories audited afresh
   (red where they are). Refused unless that hash's own run marked it
   green (a carry of a carry is refused), it is the commit's ancestor,
-  nothing outside `ci_carry_paths` changed since, and no run marked the
+  nothing outside `carry_paths` changed since, and no run marked the
   commit red.
 - **A TERM or Ctrl-C stops the run's step first,** with everything it
-  started (`step` and `stop_step` in shared CI's `lib.sh`, the exit trap's, so on
-  every way out; a lane's tests the same in `e2e/run.sh`), then the lock
-  goes; the hash is left unmarked (exit 130).
+  started (shared CI's steps; a lane's tests the same in `e2e/run.sh`,
+  `run_step` and its exit trap), then the lock goes; the hash is left
+  unmarked (exit 130).
 - **A failed start is one red `run` line,** `did not run:` and why, no
   mark, and nothing after it: another Mac, a tool not on the PATH (over
   ssh, `bash -lc` gives the login PATH), the lock that cannot be made,
@@ -468,9 +475,10 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
 
 ### The watcher
 
-A push starts its run: `ci/watch.sh`, main's copy, every 2 minutes
-under launchd on the run Mac (`ci/watch.plist`). Each pass fetches
-origin in the checkout and starts `ci/run.sh`, the hash's own copy, on
+A push starts its run: `cargo xtask watch`, main's own xtask built in
+`target/ci/main`, every 2 minutes under launchd on the run Mac
+(`ci/watch.plist`). Each pass fetches origin in the checkout and starts
+the hash's own run on
 the oldest task tip (`e<N>t<M>…`, `claude-<words>`) with no mark, one
 `waiting` for its lane note's filter, or one red for its lane not run
 alone whose lane note came after (once a note), that `main` doesn't hold,
@@ -488,7 +496,7 @@ Stop it:
 launchctl bootout gui/$(id -u)/local.oxisle.ci-watch
 ```
 
-- **Nothing starts** on another Mac, on battery (`ci_battery=wait`),
+- **Nothing starts** on another Mac, on battery (`Battery::Wait`),
   or while a run holds the lock; the next pass looks again.
 - **A hash is tried once:** its start in `target/ci/watch-tried.txt`, so
   a failed start is not retried every pass; a new commit is.
@@ -497,7 +505,7 @@ launchctl bootout gui/$(id -u)/local.oxisle.ci-watch
 - **Its own runs are throttled** (launchd's default for an agent): a
   run started by hand is faster.
 - **Main's advisories, once a day:** the day's first pass that starts no
-  run audits `main`'s tip (`ci/lib.sh`'s `advisories`, as a run does) in
+  run audits `main`'s tip (shared CI's advisories, as a run does) in
   a worktree of its own, `target/ci/advisories-main`, removed after. One
   line in the results log, `<hash> main advisories <Mac> green|red: …`,
   its output in `target/ci/advisories-<day>.txt`; no mark on `main`. The
@@ -507,7 +515,8 @@ launchctl bootout gui/$(id -u)/local.oxisle.ci-watch
 
 ### Merging
 
-`ci/merge.sh` is the one way `main` moves: a task's branch
+`ci/merge.sh` (`cargo xtask merge`, main's own xtask) is the one way
+`main` moves: a task's branch
 (`e<N>t<M>…`), or the instruction files' (`claude-<words>`, the agent's
 rules written on a branch of their own), into `main`. An epic has no
 branch: it is its tasks' ids in `docs/epics.md`. From the project's
@@ -521,31 +530,31 @@ ci/merge.sh <hash> <source-branch> main
   source's tip on the remote, never run, marked red, a target but
   `main`, or a source of neither shape. A docs-only tip is merged on its
   carry (`--carried-from`, above).
-- **The verdicts come from the run Mac's checkout** (`ci/settings.sh`'s
-  `ci_run_mac` and `ci_run_repo`): its `refs/notes/ci` fetched, from the
+- **The verdicts come from the run Mac's checkout** (the settings'
+  `run_mac` and `run_repo`): its `refs/notes/ci` fetched, from the
   folder there or over ssh, since that Mac has no GitHub login to push
   them. The hash's own mark alone.
 - **Merged in a temporary worktree,** `--no-ff --no-edit`, `main`
   pushed and read back holding the hash; exit 0 only then.
 - **Then the run checkout's origin gets the merged `main`,** so the runs
-  and the watcher read it: pushed to `ci_run_origin` where that names
-  a repo; where it is `''` (the checkout's origin is this repo), this
+  and the watcher read it: pushed to `run_origin` where that names
+  a repo; where it is `None` (the checkout's origin is this repo), this
   repo's own `main` fast-forwarded, in the folder that has it checked
   out if one does and is clean. One that can't move is said.
-- **Then the source branch goes:** on the remote and in `ci_run_origin`
+- **Then the source branch goes:** on the remote and in `run_origin`
   where that names a repo (its next fetch would bring it back to the
   checkout), each only at the merged tip, a commit pushed after it
   kept; here, and in the run Mac's
   checkout; the worktree removed. A step that fails is said and the
   rest goes on. A branch checked out here stays, said.
-- **The values,** in `ci/settings.sh`: the remote (`ci_remote`), the
-  main branch (`ci_main`), the run Mac's checkout (`ci_run_repo`) and
-  its origin where that is not this repo (`ci_run_origin`).
+- **The values,** in `xtask/src/main.rs`: the remote (`remote`), the
+  main branch (`main`), the run Mac's checkout (`run_repo`) and its
+  origin where that is not this repo (`run_origin`).
 
 ### Advisories
 
 Run with the suite at every hash, its result a line of its own in the
-results log (`advisories`, green or red; `ci/run.sh` writes it). Each
+results log (`advisories`, green or red; the run writes it). Each
 lock and npm audited whatever the one before found, the allowed
 warnings printed (unmaintained and yanked alone; an unsound or a notice
 warning is red as a vulnerability is, unless `.cargo/audit.toml` ignores
@@ -553,12 +562,8 @@ its id, since 2026-12-14); the last line green while only accepted advisories
 remain, else red with every id no one accepted (a crate's
 `<id> (<crate>) in <lock>`, a package's `<id> (<package>)`), exit 1.
 A lock or npm with no report keeps why, the first 300 bytes of its
-answer and its errors in the output. The locks are `ci/settings.sh`'s
-`ci_locks`, npm on by its `ci_npm`:
-
-```bash
-CI_LOCKS='Cargo.lock src-tauri/Cargo.lock e2e/Cargo.lock' CI_NPM=1 node ci/shared/advisories.mjs
-```
+answer and its errors in the output. The locks are the settings'
+`locks`, npm on by its `npm` (shared CI's `ci/shared/src/advisories.rs`).
 
 - **It blocks the merge until it is fixed** (the maintainer's call,
   2026-12-10): a red line marks the hash red, and `ci/merge.sh` merges
@@ -570,7 +575,7 @@ CI_LOCKS='Cargo.lock src-tauri/Cargo.lock e2e/Cargo.lock' CI_NPM=1 node ci/share
 - **Audited afresh at every hash,** never carried over from another
   ("as <hash>", "no lock changed"): an advisory is published with no
   lock change.
-- **npm has no ignore file:** `advisories.mjs` holds `npm audit`'s
+- **npm has no ignore file:** shared CI holds `npm audit`'s
   ids against `.claude/deps.md`'s accepted list (its `### npm` part
   alone, another kind's GHSA ids never npm's), names a new one, and
   names in the last line an accepted one npm no longer reports, only
@@ -605,7 +610,7 @@ What it needs, reports and fails on: `security/README.md`.
 
 **GitHub Actions is off for this repo** (the maintainer's word,
 2026-10-19; kept off, `decisions.md`, 2026-12-09). The runs that count
-are `ci/run.sh`'s (The runs at a hash, above).
+are `cargo xtask run`'s (The runs at a hash, above).
 
 `.github/workflows/ci.yaml` is kept for a project made from the template
 that uses Actions: with it on, it runs on every push to `main` and on pull
@@ -648,8 +653,6 @@ page of its own (`tests/js/script.mjs`). `npm run lint` runs them too:
   size.
 - `alpine.test.mjs`: what Alpine's CSP build reads and refuses, and why
   (`tests/js/alpine.mjs`, below).
-- `advisories.test.mjs`: shared CI's `advisories.mjs`'s reading of cargo
-  audit's and npm's answers and of the accepted list, and its verdict.
 - `in-page.test.mjs`: the app's scripts in its page (`src-tauri/in-page/`):
   the theme-color, the bars as one event, Bold text's mark.
 - `start.test.mjs`: the app's start page (`src-tauri/offline/start.js`):
@@ -672,16 +675,12 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 
 `tests/scripts.rs`, in the suite: `e2e/run.sh`'s refusal of a lane it
 doesn't know, a full run's two halves each bar whole, a lane's summary,
-an emulator's crash, `e2e/full.sh`'s lines to the results log, and
-`ci/run.sh`'s runs at a hash, green and red, their marks kept across
-runs and `waiting`, its failed starts, its lock, its flags, a carried
-line and its refusals, and a browser change's lane,
-with cargo and npm stand-ins, `ci/watch.sh`'s passes and its launchd
-job, `ci/merge.sh`'s refusals and merges in scratch repos,
-`ci/prepare.sh`'s copy of a database with its WAL,
-`ci/check.sh`'s checks as far
-as a change reaches; each script's own lines run in bash on copies; no site,
-browser or device.
+an emulator's crash, `e2e/full.sh`'s and `security/scan.sh`'s lines to
+the results log, a lane's step stopped on a TERM, the watcher's launchd
+job, `ci/prepare.sh`'s copy of a database with its WAL, and the shared
+copy held to its pin; each script's own lines run in bash on copies; no
+site, browser or device. The runs, the watcher, the merge and the check
+are tested in shared CI's own repo.
 
 ### Format
 
@@ -701,9 +700,9 @@ npm run format
 
 ### The results log
 
-Each run's verdict, one log on the Mac that keeps it (`ci/lib.sh`'s
-values: its chip, its ssh alias, the log's path), one shape for every
-line, written by `ci/run.sh` and `e2e/full.sh` through `ci/lib.sh`: on
+Each run's verdict, one log on the Mac that keeps it (the settings'
+`log_mac` and `log`), one shape for every line, written by the run and
+`e2e/full.sh` through shared CI's `line`: on
 that Mac appended, from any other over ssh, never into a log of another
 Mac's own. A hand check's by hand:
 
@@ -778,7 +777,7 @@ e2e/full.sh test
 ```
 
 The development Mac's half, its emulators one at a time, its lines sent
-to the one log (`ci/lib.sh`):
+to the one log (shared CI's `line`):
 
 ```bash
 e2e/full.sh dev
@@ -1258,12 +1257,12 @@ believing it.
 
 Each hand check done gets its line in the results log (The results log),
 `hand <check>` on the device it was done on, sent to the one log the way
-the runs send theirs (`ci/lib.sh`'s `to_log`; `<hash8>` the hash in 8
-characters, `<check>` one word, `<device>` the device, then what it
-showed):
+the runs send theirs (shared CI's `line`; `<check>` one word, `<device>`
+the device, then what it showed; the hash and the branch are the
+folder's):
 
 ```bash
-bash -c 'root=. && source ci/lib.sh && echo "$(stamp) <hash8> <branch> hand <check> <device> green: <what it showed>" | to_log'
+CI_WHERE=<device> cargo xtask line "hand <check>" green "<what it showed>"
 ```
 
 - **Never a dated result in this file:** it keeps the checks, the log

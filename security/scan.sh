@@ -88,16 +88,13 @@ nuclei_box="starter-scan-nuclei-$$"
 # The scan's line in the results log on every way out once its site is
 # started: its verdict at the end, else red with the exit it stopped on
 # (as an islands app on this stack writes its own, 2026-12-11).
-hash=$(git rev-parse --short=8 HEAD)
-branch=$(branch_of)
-where=$(mac_of)
 verdict_said=
 # shellcheck disable=SC2329 # run by the EXIT trap below
 scan_ended() {
   local status=$?
   docker rm -f "$zap_box" "$nuclei_box" >/dev/null 2>&1 || true
   stop_site
-  [[ -n $verdict_said ]] || line scan red "did not finish, exit $status (target/security/)"
+  [[ -n $verdict_said ]] || "$ci_bin" line scan red "did not finish, exit $status (target/security/)" || true
 }
 trap scan_ended EXIT
 start_site
@@ -398,5 +395,5 @@ fi
 verdict=green
 ((failed == 0)) || verdict=red
 verdict_said=1
-line scan "$verdict" "ZAP failing alerts ${alarms:-no report}, Nuclei lost the site on ${lost:-?} requests, a 5xx or a form with no post $broke, forged posts $as_expected/5 as expected (target/security/)"
+"$ci_bin" line scan "$verdict" "ZAP failing alerts ${alarms:-no report}, Nuclei lost the site on ${lost:-?} requests, a 5xx or a form with no post $broke, forged posts $as_expected/5 as expected (target/security/)" || true
 exit "$failed"

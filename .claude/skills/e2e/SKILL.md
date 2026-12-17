@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Use when running, reading or fixing this starter's browser tests (e2e/run.sh, the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). The starter's one browser is Chrome (ci/lib.sh's ci_lane): a browser change's own tests run there by its commit's hash and its lane note; every other lane and bar only when the maintainer calls for it.
+description: Use when running, reading or fixing this starter's browser tests (e2e/run.sh, the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). The starter's one browser is Chrome (xtask/src/main.rs's lane): a browser change's own tests run there by its commit's hash and its lane note; every other lane and bar only when the maintainer calls for it.
 ---
 
 # Browser tests
@@ -9,7 +9,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 ## When
 
-- **A browser change** (a path in `ci/settings.sh`'s `ci_browser_paths`: the islands, the views, `render.rs`, `public/`, `style/`, `e2e/`): its own tests on Chrome, those alone, on the task's commit, by its hash, before its merge (Running a change's own tests, below).
+- **A browser change** (a path in `xtask/src/main.rs`'s `browser_paths`: the islands, the views, `render.rs`, `public/`, `style/`, `e2e/`): its own tests on Chrome, those alone, on the task's commit, by its hash, before its merge (Running a change's own tests, below).
 - **Every other lane, every bar:** only when the maintainer asks ("run e2e", "run the lanes"). A go on a change is not a go to run them.
 - While developing: write the test and compile it, `cd e2e && cargo fmt --check && CARGO_TARGET_DIR=../target/claude-e2e cargo clippy --all-targets -- -D warnings`. A plan lists it as "written, not run".
 
@@ -25,7 +25,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 ## Running a change's own tests, by hash
 
-A commit's tests run by its hash in the run checkout (named in `CLAUDE.local.md`), never the working folder: `ci/run.sh`, launched from the hash's own copy, runs the suite, then the project's lane with the tests named ([docs/testing.md](../../../docs/testing.md), The runs at a hash).
+A commit's tests run by its hash in the run checkout (named in `CLAUDE.local.md`), never the working folder: `cargo xtask run`, the hash's own xtask, runs the suite, then the project's lane with the tests named ([docs/testing.md](../../../docs/testing.md), The runs at a hash).
 
 - **A browser change names its tests** in the hash's note, right after the commit, so the run that picks the hash up runs them; without one the lane's line is red:
 
@@ -36,10 +36,10 @@ git notes --ref=ci-lane add -m '<part of a test's name>' <hash>
 - **Or by hand,** `--lane` one word, a part of a test's name (`swaps::`), never an `-E` expression, which matches none; several parts a run each:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:ci/run.sh > /tmp/<project>-run-<hash>.sh && bash /tmp/<project>-run-<hash>.sh <hash> <branch> --lane <part of a test's name>
+cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
 ```
 
-- **The verdict is the lane's line** in the results log, written by `ci/lib.sh`'s `lane_lines` from its boot line and its `==` counts, never `run.sh`'s exit code: green is booted, `0 failed` and a test run, flaky reported beside it.
+- **The verdict is the lane's line** in the results log, written by shared CI's `lane-lines` from its boot line and its `==` counts, never `run.sh`'s exit code: green is booted, `0 failed` and a test run, flaky reported beside it.
 
 ## Running by hand: a probe or a full bar
 
@@ -63,10 +63,10 @@ caffeinate -dimsu zsh -lc "E2E_DEVICE_GAPS=\"5 5 5 5 5\" E2E_STAGGER=1 e2e/run.s
 ## Reading a run
 
 - **`run.sh` exits 0 with failed tests:** its exit code is no verdict, each lane's line is.
-- **Each lane's line in the results log comes from `ci/lib.sh`'s `lane_lines`**, from its boot line and its `==` counts, written by `line` as `ci/run.sh` writes its own, never a grep of the `==` lines; a bar or a lane that said nothing gets a "did not run" line. In the run checkout, for the high bar's log (the others the same with their file):
+- **Each lane's line in the results log comes from shared CI's `lane-lines`**, from its boot line and its `==` counts, written by its `line` as a run writes its own, never a grep of the `==` lines; a bar or a lane that said nothing gets a "did not run" line. In the run checkout at the hash, for the high bar's log (the others the same with their file):
 
 ```bash
-cd ~/Developer/oxisle-ci && said=$(bash -c 'source ci/lib.sh && lane_lines /tmp/starter-e2e-high.log'); SAID=${said:-"high red did not run, the lane said no word (/tmp/starter-e2e-high.log)"} bash -c 'root=$PWD; source ci/lib.sh; hash=<8-char hash> branch=<branch> where=M5 red=0; while read -r ran verdict counts; do line "$ran" "$verdict" "$counts"; done <<<"$SAID"'
+cd ~/Developer/oxisle-ci && said=$(cargo xtask lane-lines /tmp/starter-e2e-high.log); while read -r ran verdict counts; do cargo xtask line "$ran" "$verdict" "$counts"; done <<<"${said:-high red did not run, the lane said no word (/tmp/starter-e2e-high.log)}"
 ```
 
 - In a lane's output, before its `==` line, "booted <lane> in N s" or "did not boot <lane>: why"; `engine:` under it, what the tests ran on; `BROKEN` for a lane whose driver stopped opening sessions or whose pages stopped answering, the tests it never ran in its `not-run.txt`.

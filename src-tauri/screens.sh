@@ -210,7 +210,7 @@ on_simulator() {
   fi
   # Booted is listed before the device has finished starting, ours or one
   # another project has just booted; one that never does, three minutes.
-  if ! in_time 180 xcrun simctl bootstatus "$udid" -b >/dev/null; then
+  if ! "$ci_bin" in-time 180 -- xcrun simctl bootstatus "$udid" -b >/dev/null; then
     echo "== $device: did not finish booting in three minutes, skipped" >&2
     shut_down
     return 0

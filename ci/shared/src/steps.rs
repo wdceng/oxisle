@@ -1,0 +1,203 @@
+//! A step: a command in its own process group, waited for. A TERM, INT or
+//! HUP to this process, or the step's deadline, stops the group and every
+//! process the step started, collected before the first signal.
+
+use std::{
+    env,
+    ffi::OsStr,
+    os::unix::process::{CommandExt, ExitStatusExt},
+    process::{Child, Command, ExitStatus, Stdio},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result};
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+
+/// How often a wait looks at its step, the signals and the clock.
+const TICK: Duration = Duration::from_millis(100);
+/// How long a stopped step has to end after its TERM, before its KILL.
+const GRACE: Duration = Duration::from_secs(10);
+/// What `cargo run` sets for the xtask, never passed on to its steps.
+const FROM_CARGO_RUN: [&str; 7] = [
+    "CARGO",
+    "CARGO_MANIFEST_DIR",
+    "CARGO_MANIFEST_PATH",
+    "CARGO_PRIMARY_PACKAGE",
+    "CARGO_BIN_NAME",
+    "CARGO_CRATE_NAME",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+];
+
+/// Set by a TERM or an INT, read by every wait.
+static STOP: AtomicBool = AtomicBool::new(false);
+/// The signals' handlers, set once.
+static WATCHED: OnceLock<Result<(), String>> = OnceLock::new();
+
+/// How a step ended.
+#[derive(Debug)]
+pub enum Outcome {
+    /// On its own, with its status.
+    Exited(ExitStatus),
+    /// By a TERM or an INT to this process.
+    Stopped,
+    /// At its deadline.
+    OutOfTime,
+}
+
+impl Outcome {
+    /// The exit code it stands for: the step's own, 130 stopped, 124 out of
+    /// time; a step a signal ended 128 and the signal.
+    pub fn code(&self) -> u8 {
+        match self {
+            Self::Exited(status) => match (status.code(), status.signal()) {
+                (Some(code), _) => u8::try_from(code).unwrap_or(1),
+                (None, Some(signal)) => u8::try_from(128 + signal).unwrap_or(1),
+                (None, None) => 1,
+            },
+            Self::Stopped => 130,
+            Self::OutOfTime => 124,
+        }
+    }
+}
+
+/// A command as every step and call here starts it: without what `cargo
+/// run` set for the xtask, nor the hop's mark.
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    for (key, _) in env::vars_os() {
+        if let Some(key) = key.to_str()
+            && (FROM_CARGO_RUN.contains(&key) || key.starts_with("CARGO_PKG_"))
+        {
+            command.env_remove(key);
+        }
+    }
+    command.env_remove(crate::hop::MARK);
+    command
+}
+
+/// TERM, INT and HUP caught from here on: each sets the stop every wait
+/// reads, so a step in its own group is stopped too.
+pub fn watch_signals() -> Result<()> {
+    WATCHED
+        .get_or_init(|| {
+            for signal in [SIGTERM, SIGINT, SIGHUP] {
+                signal_hook::flag::register(signal, &STOP).map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        })
+        .clone()
+        .map_err(anyhow::Error::msg)
+        .context("the TERM, INT and HUP handlers not set")
+}
+
+/// Whether a TERM, an INT or a HUP came.
+pub fn stopped() -> bool {
+    STOP.load(Ordering::SeqCst)
+}
+
+/// The command run as a step, within `limit` where one is given; its input
+/// none, as a shell script's background job.
+pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
+    watch_signals()?;
+    if stopped() {
+        return Ok(Outcome::Stopped);
+    }
+    let mut child = command
+        .process_group(0)
+        .stdin(Stdio::null())
+        .spawn()
+        .with_context(|| format!("{} did not start", command.get_program().display()))?;
+    let deadline = limit.map(|limit| Instant::now() + limit);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Outcome::Exited(status));
+        }
+        if stopped() {
+            stop(&mut child)?;
+            return Ok(Outcome::Stopped);
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            stop(&mut child)?;
+            return Ok(Outcome::OutOfTime);
+        }
+        thread::sleep(TICK);
+    }
+}
+
+/// The step, its group and every process under it, stopped and waited for:
+/// a TERM, then a KILL to those still there after the grace.
+fn stop(child: &mut Child) -> Result<()> {
+    let tree = tree_of(child.id());
+    signal_all(Some(child.id()), &tree, Signal::TERM);
+    let end = Instant::now() + GRACE;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= end {
+            signal_all(Some(child.id()), &tree, Signal::KILL);
+            child.wait()?;
+            break;
+        }
+        thread::sleep(TICK);
+    }
+    Ok(())
+}
+
+/// A process and every process under it sent a TERM, as the shell's
+/// `stop_tree`; the caller waits for its own child.
+pub fn stop_tree(leader: u32) {
+    let mut tree = tree_of(leader);
+    tree.push(leader);
+    signal_all(None, &tree, Signal::TERM);
+}
+
+/// The signal to a step's group where there is one, and to each process
+/// found under it.
+fn signal_all(group: Option<u32>, tree: &[u32], signal: Signal) {
+    // An error here is a process already gone: nothing left to stop.
+    if let Some(group) = group.and_then(pid) {
+        kill_process_group(group, signal).ok();
+    }
+    for process in tree.iter().filter_map(|&process| pid(process)) {
+        kill_process(process, signal).ok();
+    }
+}
+
+/// Every process under `leader`, in its group or not, from one `ps`
+/// snapshot of every process and its parent.
+fn tree_of(leader: u32) -> Vec<u32> {
+    let parents: Vec<(u32, u32)> = command("ps")
+        .args(["-A", "-o", "pid=,ppid="])
+        .output()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let mut words = line.split_whitespace().map(str::parse);
+                    match (words.next(), words.next()) {
+                        (Some(Ok(process)), Some(Ok(parent))) => Some((process, parent)),
+                        _ => None,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut found = Vec::new();
+    let mut next = vec![leader];
+    while let Some(parent) = next.pop() {
+        for &(process, _) in parents.iter().filter(|&&(_, of)| of == parent) {
+            next.push(process);
+            found.push(process);
+        }
+    }
+    found
+}
+
+/// A process id as rustix takes it.
+fn pid(process: u32) -> Option<Pid> {
+    i32::try_from(process).ok().and_then(Pid::from_raw)
+}

@@ -8,9 +8,9 @@
 # folder, with its -wal and -shm, since a migration just applied can sit in
 # the WAL alone and a copy without it empties .sqlx/ (2026-11-27). Refused
 # (exit 1, one line why, nothing prepared) where there is no database or
-# the copy lacks the newest migration of ci/lib.sh's ci_migrations. Then
+# the copy lacks the newest migration of ci_migrations (below). Then
 # `cargo sqlx prepare` over every crate's targets, SQLX_OFFLINE=false and
-# DATABASE_URL on its one command, built in ci/lib.sh's ci_check_target;
+# DATABASE_URL on its one command, built in ci_check_target;
 # the copy removed on every way out. Exits 2 on a wrong call. Plain bash
 # 3.2 too.
 set -euo pipefail
@@ -24,8 +24,12 @@ if ! root=$(git rev-parse --show-toplevel 2>/dev/null); then
   exit 2
 fi
 cd "$root"
-# shellcheck source=ci/lib.sh
-source "$root/ci/lib.sh"
+# This project's values, here until shared CI's `prepare` takes them: the
+# development database copied, the folder of the migrations whose newest
+# the copy must hold, and the folder the checks build in (xtask/src/main.rs).
+ci_dev_database=app_development.sqlite
+ci_migrations=migration/src
+ci_check_target=target/claude
 
 # Nothing prepared: the one line why.
 refused() {

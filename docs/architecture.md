@@ -458,7 +458,7 @@ autumn takes the later.
 ## The Checks
 
 A task's checks are `ci/check.sh` (`development.md`, "Lint and Format"),
-its runs `ci/run.sh` (`testing.md`, "The runs at a hash"). The workflow
+its runs `cargo xtask run` (`testing.md`, "The runs at a hash"). The workflow
 kept for a project that turns Actions on is listed once, in `testing.md`,
 "CI".
 
