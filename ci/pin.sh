@@ -7,8 +7,9 @@
 #
 #   ci/pin.sh <hash> [<tag>]
 #
-# The copy is the whole tree at the hash but shared CI's own `.claude/`
-# and `docs/`; tests/scripts.rs holds the copy to the pin.
+# The copy is the whole tree at the hash but shared CI's own `.claude/`,
+# `docs/`, `tests/`, Cargo files and `.gitignore`; tests/scripts.rs holds
+# the copy to the pin.
 set -euo pipefail
 
 if [[ $# -lt 1 || $# -gt 2 ]]; then
@@ -30,6 +31,7 @@ fi
 
 rm -rf "$root/ci/shared"
 mkdir -p "$root/ci/shared"
-git -C "$shared" archive "$full" -- . ':(exclude).claude' ':(exclude)docs' | tar -x -C "$root/ci/shared"
+git -C "$shared" archive "$full" -- . ':(exclude).claude' ':(exclude)docs' ':(exclude)tests' \
+  ':(exclude)Cargo.toml' ':(exclude)Cargo.lock' ':(exclude).gitignore' | tar -x -C "$root/ci/shared"
 echo "$full${tag:+ $tag}" >"$root/ci/pin"
 echo "ci/pin.sh: ci/shared/ at $full${tag:+ ($tag)}"

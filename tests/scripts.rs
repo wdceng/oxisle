@@ -3899,7 +3899,8 @@ fn the_watchers_job_runs_mains_copy_in_the_run_checkout() {
 }
 
 /// ci/shared/ is shared CI's tree at the hash ci/pin names, file for file,
-/// but shared CI's own `.claude/` and `docs/` (ci/pin.sh brings it), and
+/// but shared CI's own `.claude/`, `docs/`, `tests/`, Cargo files and
+/// `.gitignore` (ci/pin.sh brings it), and
 /// a tag the pin names is that hash: read from shared CI's repo where
 /// this Mac has one (SHARED_CI_REPO, else ~/Developer/shared-ci). A
 /// project made from the template has none: said, and passed.
@@ -3929,7 +3930,12 @@ fn the_shared_copy_is_the_pinned_tree() {
     let listed = git(repo, &["ls-tree", "-r", "--name-only", hash]);
     let pinned: std::collections::BTreeSet<&str> = listed
         .lines()
-        .filter(|path| !path.starts_with(".claude/") && !path.starts_with("docs/"))
+        .filter(|path| {
+            !["Cargo.toml", "Cargo.lock", ".gitignore"].contains(path)
+                && ![".claude/", "docs/", "tests/"]
+                    .iter()
+                    .any(|folder| path.starts_with(folder))
+        })
         .collect();
     let mut copied = std::collections::BTreeSet::new();
     let mut folders = vec![PathBuf::from("ci/shared")];

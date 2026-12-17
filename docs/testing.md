@@ -322,8 +322,8 @@ ships its copy in `ci/shared/`; a project made from it needs no access.
 | File | Holds |
 |---|---|
 | `ci/settings.sh` | this project's values, every one set |
-| `ci/pin` | the full hash of shared CI, then its tag |
-| `ci/shared/` | shared CI's files at that hash, never edited here |
+| `ci/pin` | the full hash of shared CI, then its tag where it has one |
+| `ci/shared/` | shared CI's files at that hash but its own tests, docs and Cargo files, never edited here |
 | `ci/lib.sh` | the settings, then `ci/shared/` at the pin, unpacked once a hash into `~/Developer/shared-ci@<hash>` |
 | `ci/run.sh`, `ci/merge.sh`, `ci/watch.sh`, `ci/check.sh` | the commands as before, each running shared CI's script through `ci/lib.sh` |
 
@@ -332,7 +332,7 @@ A new version of shared CI, from its repo on this Mac
 brought:
 
 ```bash
-ci/pin.sh <hash> <tag>
+ci/pin.sh <hash> [<tag>]
 ```
 
 - **The copy is held to the pin:** `the_shared_copy_is_the_pinned_tree`
