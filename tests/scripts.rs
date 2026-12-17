@@ -165,11 +165,15 @@ impl Drop for Scratch {
     }
 }
 
-/// Shared CI's binary, this project's xtask (`cargo xtask bin`), built
-/// once for every test: its path.
+/// Shared CI's binary, this project's xtask: the run's own (`CI_BIN`,
+/// which a run gives its steps), else `cargo xtask bin`, once a process:
+/// its path.
 fn ci_bin() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
+        if let Some(given) = std::env::var_os("CI_BIN").filter(|bin| Path::new(bin).is_file()) {
+            return given.to_string_lossy().into_owned();
+        }
         let built = Command::new("cargo")
             .args(["xtask", "bin"])
             .stdin(Stdio::null())
@@ -177,7 +181,9 @@ fn ci_bin() -> &'static str {
             .expect("cargo runs");
         assert!(
             built.status.success(),
-            "cargo xtask bin: {}",
+            "cargo xtask bin: {:?}\n{}{}",
+            built.status,
+            stdout(&built),
             stderr(&built)
         );
         stdout(&built).trim().to_string()
@@ -1551,6 +1557,8 @@ fn a_full_runs_half_logs_each_lane_and_round() {
             .env("HOME", scratch.path())
             .env("E2E_RESULTS_LOG", "results.log")
             .env("CI_BRANCH", "e9t1-words")
+            .env_remove("CI_HASH")
+            .env_remove("CI_WHERE")
             .env("CARGO_TARGET_DIR", CALLERS_TARGET)
             .env_remove("E2E_HALF")
             .stdin(Stdio::null())
@@ -1641,6 +1649,8 @@ wait "$run" || echo "ended $?""#,
         .env("HOME", scratch.path())
         .env("E2E_RESULTS_LOG", "results.log")
         .env("CI_BRANCH", "e9t1-words")
+        .env_remove("CI_HASH")
+        .env_remove("CI_WHERE")
         .env("CARGO_TARGET_DIR", CALLERS_TARGET)
         .env_remove("E2E_HALF")
         .stdin(Stdio::null())
