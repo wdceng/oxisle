@@ -167,13 +167,19 @@ impl Drop for Scratch {
 
 /// Shared CI's binary, this project's xtask: the run's own (`CI_BIN`,
 /// which a run gives its steps), else `cargo xtask bin`, once a process:
-/// its path.
+/// its path. The build behind a file lock, one process at a time: many
+/// first builds at once into a missing target/xtask got one killed by
+/// macOS (exit 137, no output).
 fn ci_bin() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
         if let Some(given) = std::env::var_os("CI_BIN").filter(|bin| Path::new(bin).is_file()) {
             return given.to_string_lossy().into_owned();
         }
+        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        fs::create_dir_all(&target).expect("target/ made");
+        let lock = fs::File::create(target.join("xtask-bin.lock")).expect("the lock file opens");
+        lock.lock().expect("the lock is taken");
         let built = Command::new("cargo")
             .args(["xtask", "bin"])
             .stdin(Stdio::null())
