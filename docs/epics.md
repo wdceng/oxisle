@@ -240,4 +240,4 @@ characters; `none` where no commit was made.
 | E2t87 | Merged | The results log on the Mac the runs are on (`ci_log_mac`) | 930c8f3a |
 | E2t88 | Merged | This list made true; a path on the maintainer's disk refused by the names guard | 11760eaf |
 | E2t88s1 | Merged | Every row cut to about 100 characters; the Merged column's one rule | 1525f3a2 |
-| E2t89 | Testing | Shared CI's copy at its pin in `ci/shared/`, `ci/settings.sh`, `ci/pin.sh`; pinned at shared CI's tested hash | |
+| E2t89 | Merged | Shared CI's copy at its pin in `ci/shared/`, `ci/settings.sh`, `ci/pin.sh`; pinned at shared CI's tested hash | 95a91906 |
