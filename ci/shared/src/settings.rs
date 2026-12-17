@@ -90,10 +90,6 @@ pub struct Scan {
     pub signed_in: Option<&'static str>,
     /// Whether `security/probes.sh` adds checks of the project's own.
     pub probes: bool,
-    /// The ZAP rules whose alert fails the scan whatever its risk.
-    pub zap_fail: &'static [u32],
-    /// The ZAP rules left out of the verdict and the list.
-    pub zap_ignore: &'static [u32],
 }
 
 /// A forged post's target and the answer a post from our own page gets.

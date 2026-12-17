@@ -171,8 +171,8 @@ jobs:
       maxDuration: 0
 
   # A summary for a person (zap-summary.json); the scan counts the FAIL
-  # rules below itself, from zap.json, by the settings' `zap_fail` and
-  # `zap_ignore` (xtask/src/main.rs, held to these by tests/scripts.rs).
+  # rules below itself, from zap.json, reading them from this plan: each
+  # rule one `- {id: N, action: FAIL|IGNORE}` line, any other refused.
   - type: outputSummary
     parameters:
       format: Long

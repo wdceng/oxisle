@@ -244,4 +244,5 @@ characters; `none` where no commit was made.
 | E2t90 | Merged | Popovers for dropdown panels in tried-and-dropped: the top layer lies over the page's own layers | 1e461aed |
 | E2t91 | Merged | Shared CI in Rust: its crate's copy in `ci/shared/`, built by `xtask/` by path, pinned in `xtask/pin` | 02206ee6 |
 | E2t91s2 | Merged | The scripts tests build shared CI's binary once, behind a file lock | 6f56eef6 |
-| E2t92 | Testing | The cache's prepare and the scan by shared CI v1.2.0; `security/site.sh`, `sign-in.sh` | |
+| E2t92 | Merged | The cache's prepare and the scan by shared CI v1.2.0; `security/site.sh`, `sign-in.sh` | 07ffa69f |
+| E2t92s2 | Testing | Shared CI v1.3.0: ZAP's rules read from `security/zap.yaml` alone | |
