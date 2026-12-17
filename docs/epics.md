@@ -52,7 +52,7 @@ characters; `none` where no commit was made.
 | E2t9s2 | Merged | A security scan of the throwaway site: ZAP, Nuclei and our own forged posts | 883edc2d |
 | E2t9s3 | Merged | The README names the cross-site check, the advisories and the scan | c9008b53 |
 | E2t10 | Merged | The December upgrades, two weeks old; nix 0.32 and AGP 9.5 each a commit | 2501c6fa |
-| E2t10s2 | Waiting | mac_address 1.2.2 in `Cargo.lock` alone, dropping nix 0.31.4; from 2026-12-17 | — |
+| E2t10s2 | Testing | mac_address 1.2.2 in `Cargo.lock` alone, dropping nix 0.31.4 | |
 | E2t11 | Merged | sqlx 0.9.1 (`close_stuck` gone), htmx 4.0.2 and its extensions, Tauri 2.12.7 | df45fba2 |
 | E2t12 | Merged | The skills' copies level with their source; `/deps-align` added | 2059231e |
 | E2t13 | Merged | The template's leftovers: `LANG` one constant, hex colours guarded, link schemes trimmed | 96341491 |
