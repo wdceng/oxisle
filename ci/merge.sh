@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # A green hash merged into main (docs/testing.md, Merging): shared CI's
-# merge.sh at HEAD's pin, from the project's repo:
+# `merge`, from the project's repo:
 #
 #   ci/merge.sh <hash> <source-branch> <target-branch>
 #
-# Its rules: ci/shared/merge.sh's header.
+# The same as `cargo xtask merge`; its rules: ci/shared/src/merge.rs.
 set -euo pipefail
 
-exec bash "$(git rev-parse --show-toplevel)/ci/lib.sh" merge "$@"
+cd "$(git rev-parse --show-toplevel)"
+exec cargo xtask merge "$@"

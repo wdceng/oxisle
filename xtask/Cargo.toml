@@ -1,0 +1,27 @@
+# This project's CI: shared CI's crate, by path to its copy in ci/shared/
+# (shared CI's repo is private; the hash in xtask/pin, brought by
+# ci/pin.sh). A new pin: ci/pin.sh, then
+# `cargo update --manifest-path xtask/Cargo.toml -p shared-ci`.
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+shared-ci = { path = "../ci/shared" }
+
+# A workspace of its own: shared CI's crates stay out of the app's lock.
+[workspace]
+
+# The compiler's rules, the root Cargo.toml's list copied (a workspace of
+# its own cannot inherit it; tests/one_job.rs holds them the same). On the
+# package, not the workspace: workspace lints make cargo warn on every
+# build that shared CI's copy does not take them.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+allow_attributes = "deny"

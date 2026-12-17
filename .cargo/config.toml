@@ -4,6 +4,10 @@ loco-tool = "run --"
 
 playground = "run --example playground"
 
+# `cargo xtask <word>` from the project's root: the project's CI (xtask/,
+# shared CI's copy in ci/shared/), built apart from the app, by its lock.
+xtask = "run --quiet --locked --manifest-path xtask/Cargo.toml --target-dir target/xtask --"
+
 # The two-week rule held by cargo itself (stable since 1.100, Cargo's own
 # changelog): the resolver passes over a crate version under 14 days old
 # unless Cargo.lock holds it and the update leaves it locked, in the app's

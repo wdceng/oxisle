@@ -9,10 +9,5 @@
     "moduleResolution": "NodeNext",
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": [
-    "tests/js/modules.d.ts",
-    "tests/js/**/*.mjs",
-    "security/**/*.mjs",
-    "eslint.config.mjs"
-  ]
+  "include": ["tests/js/modules.d.ts", "tests/js/**/*.mjs", "eslint.config.mjs"]
 }

@@ -145,13 +145,14 @@ ci/check.sh
   Changed since the branch left main, committed or not.
 - **Its builds go to `target/claude`,** whatever `CARGO_TARGET_DIR`
   says, apart from the watch loop's `target/`. The runs and the lanes
-  (`ci/run.sh`, `ci/watch.sh`, `e2e/run.sh`, `e2e/full.sh`) drop a `CARGO_TARGET_DIR`
-  they are given and build in the checkout's own `target/`.
-- **The values,** in `ci/settings.sh`: the folder
-  (`ci_check_target`), the browser half's crates where they are crates
-  of their own (`ci_wasm_package`, a list, one `-p` a name; `''` here:
-  the root's), the browser tests'
-  crate (`ci_e2e`), the lint's paths (`ci_lint_paths`).
+  (`cargo xtask run`, its watcher, `e2e/run.sh`, `e2e/full.sh`) drop a
+  `CARGO_TARGET_DIR` they are given and build in the checkout's own
+  `target/`.
+- **The values,** in `xtask/src/main.rs`: the folder
+  (`check_target`), the browser half's crates where they are crates
+  of their own (`wasm_packages`, one `-p` a name; none here: the
+  root's), the browser tests' crate (`e2e`), the lint's paths
+  (`lint_paths`).
 
 Each one alone:
 
@@ -179,8 +180,7 @@ cargo clippy --lib --target wasm32-unknown-unknown --no-default-features --featu
 
 The stylesheet, the JS and the JSON by ESLint (`eslint.config.mjs`), the
 two helpers in `public/js/` by TypeScript (`jsconfig.json`, the page's
-globals), the JS unit tests and the advisories' script too
-(`jsconfig.node.json`, Node's
+globals), the JS unit tests too (`jsconfig.node.json`, Node's
 globals, kept apart so a page's script can't reach them), then the JS
 unit tests and Prettier's check (`npm install` once, Node 24+):
 
@@ -190,12 +190,12 @@ npm run lint
 
 The hand-written scripts by shellcheck (`docs/prerequisites.md`), as
 `ci/check.sh` runs it where a script changed: every script, tracked or
-new, but `ci/settings.sh`'s `ci_shellcheck_skip` (the files only
-sourced, checked through the scripts that source them by `-x`, and
-shared CI's copy, checked in its own repo); prints nothing when clean:
+new, but `xtask/src/main.rs`'s `shellcheck_skip` (the files only
+sourced, checked through the scripts that source them by `-x`); prints
+nothing when clean:
 
 ```bash
-git ls-files --cached --others --exclude-standard '*.sh' | grep -v '^ci/shared/' | grep -vxF -e ci/lib.sh -e ci/settings.sh -e e2e/lib/site.sh | xargs shellcheck -x -S warning -P ci
+git ls-files --cached --others --exclude-standard '*.sh' | grep -vxF -e ci/lib.sh -e e2e/lib/site.sh | xargs shellcheck -x -S warning -P ci
 ```
 
 The wasm32 clippy checks the browser half. It's the only one that sees
@@ -298,7 +298,7 @@ cache fails, every build being offline.
   the copy. A running server holds the file.
 - **Refused where the copy lacks the newest migration:** apply it first.
   A failed prepare says how `.sqlx/` comes back.
-- **The values,** in `ci/settings.sh`: the database
+- **The values,** at the head of `ci/prepare.sh`: the database
   (`ci_dev_database`), the migrations' folder (`ci_migrations`), the
   build folder (`ci_check_target`).
 - **Never `export DATABASE_URL`.** Every server's config reads it. Set it

@@ -1006,6 +1006,12 @@ moves to `tried-and-dropped.md`.
 
 ## Working
 
+- 2026-12-17: **Shared CI is a Rust crate, built by `xtask/`** (shared
+  CI's rewrite, the maintainer's go): its copy stays in `ci/shared/`,
+  the crate alone, and `xtask` depends on it by path, so a run needs
+  no access to the private repo; the pin moved to `xtask/pin`. The
+  scripts' helpers are the binary's words (`"$ci_bin" step`, `in-time`,
+  `line`), never a shell copy.
 - 2026-12-16: **The CI scripts are shared CI's, shipped as a copy at its
   pin** (the maintainer's call): one copy for every project, pinned by
   hash; its repo is private, so this public template keeps the pinned

@@ -7,8 +7,8 @@
 # first, and `set -euo pipefail`. As an islands app on this stack splits it.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$here" || exit 1
-# A command given its seconds (`in_time`, shared CI's lib), as the
-# browser lanes' devices.
+# A command given its seconds (shared CI's `in-time`, its binary from
+# ci/lib.sh), as the browser lanes' devices.
 root=$(cd "$here/.." && pwd)
 # shellcheck source=ci/lib.sh
 source "$root/ci/lib.sh"
@@ -97,7 +97,7 @@ shut_down() {
     xcrun simctl shutdown "$own_sim" 2>/dev/null || true
   fi
   # An `emu kill` that hangs holds the run: 20 s, then its process ends it.
-  [[ -n $own_emulator ]] && { in_time 20 "$adb" -s "$own_emulator" emu kill >/dev/null 2>&1 || true; }
+  [[ -n $own_emulator ]] && { "$ci_bin" in-time 20 -- "$adb" -s "$own_emulator" emu kill >/dev/null 2>&1 || true; }
   [[ -n $own_emulator_pid ]] && { kill "$own_emulator_pid" 2>/dev/null || true; }
   [[ -n $own_mac ]] && { kill "$own_mac" 2>/dev/null || true; }
   own_sim=

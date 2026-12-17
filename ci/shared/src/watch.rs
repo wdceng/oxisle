@@ -1,0 +1,261 @@
+//! `watch <revision>`: the runs a push starts, so none is left to a
+//! session's memory. Run every 2 minutes by launchd on the run Mac
+//! (templates/xtask/watch.plist) in its checkout, by main's own xtask (the
+//! hop to `<revision>`, `origin/<main>`).
+//!
+//! Each pass starts one run, a step of its own, on the oldest tip of a
+//! task's branch or the instruction files' that has no verdict, one waiting
+//! for its lane note's filter, or one red for its lane not run alone whose
+//! lane note came after; one main does not hold, and this watcher never
+//! started (`target/ci/watch-tried.txt`, by hash, and by its lane note too
+//! where it waits or is red, so a start that fails is not tried again every
+//! pass). A tip with no xtask is said once, never started; a run that ends
+//! but 0, 1 or 130 (its xtask did not build or start) gets one red `run`
+//! line from here. None while a run holds the checkout's lock, none on
+//! battery where the settings wait for power, none on another Mac. A pass
+//! that starts no run audits main's advisories, once a day. It never
+//! merges. Exits 1 where origin is not fetched, 2 on a wrong call, 130
+//! stopped.
+
+use std::{
+    env,
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::Path,
+};
+
+use anyhow::{Context, Result};
+
+use crate::{
+    Battery, Settings, advisories,
+    git::{self, git},
+    hop::{self, Hop},
+    lock::Lock,
+    log,
+    notes::{self, lane_filter},
+    steps::{self, Outcome},
+};
+
+const USAGE: &str =
+    "usage: cargo xtask watch <the revision its settings come from>, from the run Mac's checkout";
+
+/// The word `watch`: hopped to the revision's own xtask, then one pass.
+pub fn watch(settings: &Settings, args: &[OsString]) -> Result<u8> {
+    if args.len() != 2 || args[1].is_empty() {
+        eprintln!("{USAGE}");
+        return Ok(2);
+    }
+    let root = match git::root() {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("shared-ci watch: {error:#}");
+            return Ok(2);
+        }
+    };
+    match hop::to(&root, args, 1) {
+        Ok(Hop::Here) => pass(settings, &root),
+        Ok(Hop::Stopped) => Ok(130),
+        Err(error) => {
+            eprintln!("shared-ci watch: {error:#}");
+            Ok(2)
+        }
+    }
+}
+
+/// One pass: a run started, else main's daily audit.
+fn pass(settings: &Settings, root: &Path) -> Result<u8> {
+    let mac = log::mac_of();
+    if mac != settings.run_mac {
+        println!(
+            "{} on {mac}, the runs are on {}: nothing started",
+            log::stamp()?,
+            settings.run_mac
+        );
+        return Ok(0);
+    }
+    if settings.battery == Battery::Wait && on_battery() {
+        println!(
+            "{} on battery: nothing started, waiting for power",
+            log::stamp()?
+        );
+        return Ok(0);
+    }
+    let ci = root.join("target/ci");
+    fs::create_dir_all(&ci).with_context(|| format!("{} not made", ci.display()))?;
+    // A live run holds the lock: the next pass looks again.
+    if Lock::is_held(&ci.join("run.lock"))? {
+        return Ok(0);
+    }
+    if git(root, &["fetch", "-q", "--prune", "origin"]).is_err() {
+        eprintln!("shared-ci watch: origin not fetched");
+        return Ok(1);
+    }
+    git(
+        root,
+        &[
+            "fetch",
+            "-q",
+            "origin",
+            "+refs/notes/ci-lane:refs/notes/ci-lane",
+        ],
+    )
+    .ok();
+    let main = format!("origin/{}", settings.main);
+
+    let tried_at = ci.join("watch-tried.txt");
+    let tried = fs::read_to_string(&tried_at).unwrap_or_default();
+    let tips = git(
+        root,
+        &[
+            "for-each-ref",
+            "--sort=committerdate",
+            "--format=%(objectname) %(refname)",
+            "refs/remotes/origin/",
+        ],
+    )?;
+    for tip in tips.lines() {
+        let Some((full, branch)) = tip
+            .split_once(' ')
+            .and_then(|(full, name)| Some((full, name.strip_prefix("refs/remotes/origin/")?)))
+        else {
+            continue;
+        };
+        if !git::is_task_branch(branch) {
+            continue;
+        }
+        let hash = git(root, &["rev-parse", "--short=8", full])?;
+        let verdict = notes::verdict_of(root, &hash);
+        let key = if verdict.is_empty() {
+            hash.clone()
+        } else if verdict.starts_with("waiting:")
+            || (verdict.starts_with("red:") && notes::lane_note_came(root, &hash))
+        {
+            // Keyed by its lane note too: a hand run of another filter can
+            // leave waiting a hash this watcher already ran red.
+            format!("{hash} {}", lane_filter(root, &hash))
+        } else {
+            continue;
+        };
+        if git(root, &["merge-base", "--is-ancestor", full, &main]).is_ok()
+            || tried.lines().any(|line| line == key)
+        {
+            continue;
+        }
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&tried_at)
+            .with_context(|| format!("{} not opened", tried_at.display()))?;
+        writeln!(file, "{key}").with_context(|| format!("{} not written", tried_at.display()))?;
+        if git(
+            root,
+            &["cat-file", "-e", &format!("{full}:xtask/Cargo.toml")],
+        )
+        .is_err()
+        {
+            println!(
+                "{} {hash} {branch}: no xtask at it, not started",
+                log::stamp()?
+            );
+            continue;
+        }
+        return start(settings, root, &hash, branch);
+    }
+    daily(settings, root, &main)
+}
+
+/// The run at `hash`, by this binary, which hops to the hash's own: its
+/// output in `target/ci/watch-<hash>.txt`.
+fn start(settings: &Settings, root: &Path, hash: &str, branch: &str) -> Result<u8> {
+    println!("{} {hash} {branch}: run started", log::stamp()?);
+    let kept = format!("target/ci/watch-{hash}.txt");
+    let out = File::create(root.join(&kept)).with_context(|| format!("{kept} not made"))?;
+    let errors = out.try_clone().context("the output not shared")?;
+    let binary = env::current_exe().context("this binary's path not read")?;
+    let ran = steps::run(
+        steps::command(binary)
+            .args(["run", hash, branch])
+            .current_dir(root)
+            .stdout(out)
+            .stderr(errors),
+        None,
+    )?;
+    let status = match ran {
+        Outcome::Stopped => return Ok(130),
+        outcome => outcome.code(),
+    };
+    // A run that never got to its own lines (its xtask did not build or
+    // start): its red `run` line here, once.
+    if !matches!(status, 0 | 1 | 130) {
+        log::line(
+            settings,
+            hash,
+            branch,
+            "run",
+            log::mac_of(),
+            "red",
+            &format!("did not run: its xtask refused it, exit {status} ({kept})"),
+        )?;
+    }
+    println!(
+        "{} {hash} {branch}: run ended, exit {status}",
+        log::stamp()?
+    );
+    Ok(0)
+}
+
+/// No run this pass: main's advisories, the day's first such pass alone,
+/// so a quiet main is audited between pushes. Its day written first (a
+/// failing audit waits for the next day), main's tip in a worktree of its
+/// own, the checkout's tree untouched; a line in the log, no mark.
+fn daily(settings: &Settings, root: &Path, main: &str) -> Result<u8> {
+    let ci = root.join("target/ci");
+    let day = log::today()?;
+    let daily = ci.join("advisories-day.txt");
+    if fs::read_to_string(&daily).unwrap_or_default().trim() == day {
+        return Ok(0);
+    }
+    fs::write(&daily, format!("{day}\n"))
+        .with_context(|| format!("{} not written", daily.display()))?;
+    let full = git::full_hash(root, main)?;
+    let hash = git(root, &["rev-parse", "--short=8", &full])?;
+    let tree = ci.join("advisories-main");
+    if git::worktree(root, &tree, &full).is_err() {
+        println!(
+            "{} {hash} {}: no worktree for its advisories",
+            log::stamp()?,
+            settings.main
+        );
+        return Ok(0);
+    }
+    let out = ci.join(format!("advisories-{day}.txt"));
+    let judged = advisories::judged(&tree, settings, &out);
+    git::worktree_removed(root, &tree);
+    let Some((verdict, words)) = judged else {
+        return Ok(130);
+    };
+    log::line(
+        settings,
+        &hash,
+        settings.main,
+        "advisories",
+        log::mac_of(),
+        verdict,
+        &words,
+    )?;
+    Ok(0)
+}
+
+/// Whether the Mac draws from its battery, as `pmset -g batt` says first.
+fn on_battery() -> bool {
+    steps::command("pmset")
+        .args(["-g", "batt"])
+        .output()
+        .is_ok_and(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .is_some_and(|line| line.contains("'Battery Power'"))
+        })
+}

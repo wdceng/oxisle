@@ -350,9 +350,11 @@ fn a_mail_is_a_view() {
 }
 
 /// The compiler's rules are one list (Cargo.toml's `[workspace.lints]`):
-/// src-tauri's and e2e's workspaces cannot inherit it, so they copy it,
-/// the same, and every crate of the repo takes it, the vendored Leptos
-/// apart (2026-12-10).
+/// src-tauri's, e2e's and xtask's workspaces cannot inherit it, so they
+/// copy it, the same (xtask's on its package), and every crate of the
+/// repo takes it, the vendored
+/// Leptos and shared CI's copy (ci/shared/, its own repo's) apart
+/// (2026-12-10).
 #[test]
 fn every_crate_takes_the_one_list_of_lints() {
     fn manifests(dir: &Path, found: &mut Vec<PathBuf>) {
@@ -391,10 +393,25 @@ fn every_crate_takes_the_one_list_of_lints() {
     for workspace in ["src-tauri/Cargo.toml", "e2e/Cargo.toml"] {
         assert_eq!(lints(workspace), site, "{workspace}'s lints");
     }
+    // xtask's on its package: shared CI's copy beside it takes none.
+    let xtask = read("xtask/Cargo.toml")
+        .lines()
+        .skip_while(|line| *line != "[lints.rust]")
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        xtask,
+        site.replace("[workspace.lints.", "[lints."),
+        "xtask's lints"
+    );
     let mut found = Vec::new();
     manifests(root, &mut found);
     for path in &found {
         let member = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
+        if member == "ci/shared/Cargo.toml" || member == "xtask/Cargo.toml" {
+            continue;
+        }
         assert!(
             read(&member).contains("\n[lints]\nworkspace = true\n"),
             "{member} does not take the workspace's lints"
@@ -1794,17 +1811,19 @@ fn tracked_lines(under: &str, holds: impl Fn(&str) -> bool) -> Vec<String> {
     found
 }
 
-/// A script's command given its seconds is `in_time`, in shared CI's lib
-/// alone (`ci/shared/lib.sh`), loaded through `ci/lib.sh` by the lanes and
-/// the device scripts; the device scripts had none, and a Simulator that
-/// never booted hung them (2026-12-11).
+/// A script's command given its seconds is shared CI's `in-time`
+/// (`ci/shared/src/words.rs`), its binary loaded through `ci/lib.sh` by the
+/// lanes and the device scripts; the device scripts had none, and a
+/// Simulator that never booted hung them (2026-12-11). No shell function
+/// of its own.
 #[test]
 fn a_scripts_time_limit_has_one_home() {
-    let found: Vec<String> = tracked_lines("", |line| line.trim_start().starts_with("in_time() {"))
-        .into_iter()
-        .filter(|line| !line.starts_with("ci/shared/lib.sh:"))
-        .collect();
-    assert_none_outside("in_time() {", &found, "`in_time` (`ci/shared/lib.sh`)");
+    let found = tracked_lines("", |line| line.trim_start().starts_with("in_time() {"));
+    assert_none_outside(
+        "in_time() {",
+        &found,
+        "shared CI's `in-time` (`ci/shared/src/words.rs`)",
+    );
 }
 
 /// The address check: a box's address found, the loopback and a version

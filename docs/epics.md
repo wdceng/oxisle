@@ -241,4 +241,5 @@ characters; `none` where no commit was made.
 | E2t88 | Merged | This list made true; a path on the maintainer's disk refused by the names guard | 11760eaf |
 | E2t88s1 | Merged | Every row cut to about 100 characters; the Merged column's one rule | 1525f3a2 |
 | E2t89 | Merged | Shared CI's copy at its pin in `ci/shared/`, `ci/settings.sh`, `ci/pin.sh`; pinned at shared CI's tested hash | 95a91906 |
-| E2t90 | Testing | Popovers for dropdown panels in tried-and-dropped: the top layer lies over the page's own layers | |
+| E2t90 | Merged | Popovers for dropdown panels in tried-and-dropped: the top layer lies over the page's own layers | 1e461aed |
+| E2t91 | Testing | Shared CI in Rust: its crate's copy in `ci/shared/`, built by `xtask/` by path, pinned in `xtask/pin` | |
