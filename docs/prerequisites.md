@@ -295,7 +295,7 @@ sudo "/Applications/Safari Technology Preview.app/Contents/MacOS/safaridriver" -
 
 ### The security scan
 
-`security/scan.sh` (`security/README.md`): Docker Desktop (section 7,
+`cargo xtask scan` (`security/README.md`): Docker Desktop (section 7,
 the app on Linux), ZAP's image, Nuclei's image and the templates at a
 tag, each pinned by the two-week rule (ZAP 2.17.1 qualifies 2026-12-13,
 the templates' v10.5.3 2026-12-11).
@@ -307,7 +307,7 @@ asks for the Mac's password:
 security -v unlock-keychain ~/Library/Keychains/login.keychain-db
 ```
 
-The two images by their digests, which `scan.sh` pins too (a tag is
+The two images by their digests, which shared CI's scan pins too (a tag is
 rebuilt in place, ZAP's monthly), then their ids, `d0fa70b1d435` and
 `582d5546902e`:
 
@@ -322,9 +322,9 @@ Nuclei's templates at their tag, read by the scan alone
 git clone --depth 1 --branch v10.5.3 https://github.com/projectdiscovery/nuclei-templates.git ~/nuclei-templates-v10.5.3 && git -C ~/nuclei-templates-v10.5.3 describe --tags
 ```
 
-- A new version is a new tag and digest in `security/scan.sh`
-  (`zap_image`, `nuclei_image`, `templates`) and here, together;
-  `tests/scripts.rs` holds the two alike.
+- A new version is shared CI's (`ZAP_IMAGE`, `NUCLEI_IMAGE`,
+  `TEMPLATES_TAG` in `ci/shared/src/scan.rs`), taken with its pin, and
+  here, together; `tests/scripts.rs` holds the two alike.
 
 ## 7. The App
 

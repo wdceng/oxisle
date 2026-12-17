@@ -85,7 +85,7 @@
 #   app-ios-27          5182  9537  the iOS app, Appium, iPhone 18 Pro Max Simulator
 #   app-ipad-27         5183  9538  the iOS app, Appium, iPad Pro 11-inch (M5) Simulator
 #
-# 5181 is the scan's site (security/scan.sh). One app lane of a platform at
+# 5181 is the scan's site (security/site.sh). One app lane of a platform at
 # a time: app-ios-27 and app-ipad-27 build into the same folder
 # (src-tauri/app-for.sh), and a lock in target/e2e refuses the second.
 #
@@ -540,7 +540,7 @@ case $browser in
   firefox-beta) n=18 ;;
   safari-beta) n=19 ;;
   app-android-17) n=20 ;;
-  # 21 is the scan's (security/scan.sh).
+  # 21 is the scan's (security/site.sh).
   app-ios-27) n=22 ;;
   app-ipad-27) n=23 ;;
   *)

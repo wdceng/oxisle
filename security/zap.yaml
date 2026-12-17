@@ -1,10 +1,10 @@
-# ZAP's plan for security/scan.sh (its Automation Framework, `zap.sh -cmd
+# ZAP's plan for the scan, `cargo xtask scan` (its Automation Framework, `zap.sh -cmd
 # -autorun`; ZAP's maintainers' way for any scan past the packaged
 # baseline; as an islands app on this stack scans its own). First the
 # signed-out forms, posted by a second name for the site, which the
 # admin's cookie never reaches, and attacked on their own; then the
-# throwaway site signed in as its seeded admin by a session cookie scan.sh
-# puts on every request to its own name (ZAP_AUTH_HEADER, _VALUE, _SITE):
+# throwaway site signed in as its seeded admin by a session cookie the
+# scan (security/sign-in.sh's) puts on every request to its own name (ZAP_AUTH_HEADER, _VALUE, _SITE):
 # the classic spider, then a browser's (htmx's and Alpine's links), the
 # passive rules, then the active scan's attacks, then a summary and two
 # reports in /zap/wrk (target/security/). Every rule below was decided,
@@ -16,14 +16,14 @@ env:
       urls:
         - http://host.docker.internal:5181
       # What would end the scan's own session or account, so the rest is
-      # scanned signed in to the end (scan.sh checks the session after).
+      # scanned signed in to the end (the scan checks the session after).
       excludePaths:
         - .*/logout.*
         - .*/account/delete.*
         - .*/account/password.*
         - .*/account/browsers.*
     # The same site by a second name, which the admin's cookie never
-    # reaches (ZAP_AUTH_HEADER_SITE, scan.sh): the signed-out forms, which
+    # reaches (ZAP_AUTH_HEADER_SITE, the scan's): the signed-out forms, which
     # a signed-in visitor never sees (2026-12-07: the cookie rode every
     # request, and the sign-in form was never attacked).
     - name: visitor
@@ -170,8 +170,9 @@ jobs:
     parameters:
       maxDuration: 0
 
-  # A summary for a person (zap-summary.json); scan.sh counts the FAIL
-  # rules below itself, from zap.json.
+  # A summary for a person (zap-summary.json); the scan counts the FAIL
+  # rules below itself, from zap.json, by the settings' `zap_fail` and
+  # `zap_ignore` (xtask/src/main.rs, held to these by tests/scripts.rs).
   - type: outputSummary
     parameters:
       format: Long

@@ -601,7 +601,7 @@ never with every suite.
   scan, a rule before it starts, not a remedy after a failure.
 
 ```bash
-security/scan.sh
+cargo xtask scan
 ```
 
 What it needs, reports and fails on: `security/README.md`.
@@ -675,12 +675,13 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 
 `tests/scripts.rs`, in the suite: `e2e/run.sh`'s refusal of a lane it
 doesn't know, a full run's two halves each bar whole, a lane's summary,
-an emulator's crash, `e2e/full.sh`'s and `security/scan.sh`'s lines to
-the results log, a lane's step stopped on a TERM, the watcher's launchd
-job, `ci/prepare.sh`'s copy of a database with its WAL, and the shared
-copy held to its pin; each script's own lines run in bash on copies; no
-site, browser or device. The runs, the watcher, the merge and the check
-are tested in shared CI's own repo.
+an emulator's crash, `e2e/full.sh`'s lines to the results log, a lane's
+step stopped on a TERM, the watcher's launchd job, `security/site.sh`'s
+refusals, the scan's ports, buckets, ZAP rules and pins held to the
+settings and shared CI's, and the shared copy held to its pin; each
+script's own lines run in bash on copies; no site, browser or device.
+The runs, the watcher, the merge, the check, `prepare` and the scan are
+tested in shared CI's own repo.
 
 ### Format
 
@@ -914,7 +915,7 @@ cargo test --manifest-path e2e/Cargo.toml --lib
 | `app-ios-27` | 5182 | 9537 | the iOS app, Appium, iPhone 18 Pro Max Simulator, iOS 27.3; WebDriverAgent on 8222 |
 | `app-ipad-27` | 5183 | 9538 | the iOS app, Appium, iPad Pro 11-inch (M5) Simulator, iPadOS 27.3; WebDriverAgent on 8223 |
 
-5181 is the security scan's site (`security/scan.sh`).
+5181 is the security scan's site (`security/site.sh`).
 
 Never two families at once, nor beside another project's lanes: they
 share the Simulators and the emulators.

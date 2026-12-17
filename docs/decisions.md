@@ -1006,6 +1006,11 @@ moves to `tried-and-dropped.md`.
 
 ## Working
 
+- 2026-12-17: **The cache's prepare and the security scan are shared
+  CI's** (v1.2.0, the maintainer's go): `cargo xtask prepare` and `cargo
+  xtask scan`, their values in the settings; the project keeps its site
+  (`security/site.sh`), its sign-in (`security/sign-in.sh`) and ZAP's
+  plan. Nuclei's options are the crate's, the `intrusive` tag now out too.
 - 2026-12-17: **Shared CI is a Rust crate, built by `xtask/`** (shared
   CI's rewrite, the maintainer's go): its copy stays in `ci/shared/`,
   the crate alone, and `xtask` depends on it by path, so a run needs

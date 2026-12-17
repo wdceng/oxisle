@@ -54,6 +54,65 @@ pub struct Settings {
     pub npm: bool,
     /// The Cargo locks cargo audit reads, from the project's root.
     pub locks: &'static [&'static str],
+    /// What `prepare` rewrites `.sqlx/` from; `None` where the project has
+    /// no queries' cache.
+    pub prepare: Option<Prepare>,
+    /// What `scan` scans and checks; `None` where the project has no scan.
+    pub scan: Option<Scan>,
+}
+
+/// The site `scan` starts by the project's `security/site.sh` and scans,
+/// and what it checks there besides the scanners' reports.
+#[derive(Debug, Clone, Copy)]
+pub struct Scan {
+    /// The site's port, bound on 127.0.0.1.
+    pub port: u16,
+    /// The page that answers 200 once the site is up (`/up`).
+    pub health: &'static str,
+    /// The rate limits' variables the site is started with, raised past
+    /// what the attacks send (`E2E_RATE_BURST`).
+    pub raised: &'static [&'static str],
+    /// The site log's field that holds a request's path (`http.uri`).
+    pub path_field: &'static str,
+    /// The first folders of the paths left out of the routes listed, the
+    /// files (`pkg`, `js`).
+    pub file_folders: &'static [&'static str],
+    /// The signed-out forms a scan must post to, by their route.
+    pub forms: &'static [&'static str],
+    /// The languages' first folders a form's route may sit under (`hr`
+    /// for `/hr/contact`), each post counted for the form.
+    pub languages: &'static [&'static str],
+    /// Our own forged posts: three from another site refused (403), two
+    /// from our own page let through to each target's own answer.
+    pub forged: &'static [Forged],
+    /// The page that answers 200 signed in, where `security/sign-in.sh`
+    /// signs ZAP in; `None` where ZAP scans signed out alone.
+    pub signed_in: Option<&'static str>,
+    /// Whether `security/probes.sh` adds checks of the project's own.
+    pub probes: bool,
+    /// The ZAP rules whose alert fails the scan whatever its risk.
+    pub zap_fail: &'static [u32],
+    /// The ZAP rules left out of the verdict and the list.
+    pub zap_ignore: &'static [u32],
+}
+
+/// A forged post's target and the answer a post from our own page gets.
+#[derive(Debug, Clone, Copy)]
+pub struct Forged {
+    /// The route posted to (`/contact`).
+    pub path: &'static str,
+    /// Its own answer to a post let through (`303`).
+    pub passed: u16,
+}
+
+/// The development database `prepare` copies, and the migrations the copy
+/// must hold, each from the project's root.
+#[derive(Debug, Clone, Copy)]
+pub struct Prepare {
+    /// The development SQLite file (`app_development.sqlite`).
+    pub database: &'static str,
+    /// The migrations' folder, its files `m<digits>….rs` (`migration/src`).
+    pub migrations: &'static str,
 }
 
 /// What a run does while the run Mac is on battery.

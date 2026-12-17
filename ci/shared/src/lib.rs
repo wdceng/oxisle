@@ -12,13 +12,15 @@ mod log;
 mod merge;
 mod nextest;
 mod notes;
+mod prepare;
 mod run;
+mod scan;
 mod settings;
 mod steps;
 mod watch;
 mod words;
 
-pub use settings::{Battery, Settings};
+pub use settings::{Battery, Forged, Prepare, Scan, Settings};
 
 use std::{ffi::OsString, process::ExitCode};
 
@@ -28,6 +30,7 @@ use std::{ffi::OsString, process::ExitCode};
 pub fn main(settings: Settings) -> ExitCode {
     std::panic::set_hook(Box::new(|info| {
         eprintln!("shared-ci: {info}");
+        scan::left_behind();
         std::process::exit(2);
     }));
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();

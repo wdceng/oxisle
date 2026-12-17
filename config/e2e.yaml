@@ -18,7 +18,7 @@ logger:
 server:
   # Beside the watch loop's 5150, so both run at once; a lane 5160 and up.
   port: <%= get_env(name="E2E_PORT", default="5160") %>
-  # The scan's 127.0.0.1 (E2E_BINDING, security/scan.sh): `localhost` is
+  # The scan's 127.0.0.1 (E2E_BINDING, `cargo xtask scan`): `localhost` is
   # [::1] alone on the Mac, which Docker's host.docker.internal never
   # reaches.
   binding: <%= get_env(name="E2E_BINDING", default="localhost") %>
@@ -60,7 +60,7 @@ server:
 settings:
   # A run is a few hundred pages from one address in a minute or two:
   # development's 300 could run dry. The auth API keeps a person's bucket.
-  # The scan raises the site's (security/scan.sh, E2E_RATE_BURST): ZAP's
+  # The scan raises the site's (`cargo xtask scan`, E2E_RATE_BURST): ZAP's
   # attacks spend a lane's bucket in minutes, every request after a 429
   # (an islands app on this stack, 2026-12-01). And the forms' own
   # (E2E_AUTH_BURST): kept, it answered 1,149 of the attacks on the forms
