@@ -81,13 +81,6 @@ fn main() -> ExitCode {
             }],
             signed_in: Some("/account"),
             probes: false,
-            // security/zap.yaml's FAIL and IGNORE rules, the same
-            // (tests/scripts.rs).
-            zap_fail: &[
-                10003, 10010, 10017, 10020, 10021, 10036, 10037, 10038, 10054, 10055, 10063,
-                10098, 90022,
-            ],
-            zap_ignore: &[10049, 10109],
         }),
     })
 }

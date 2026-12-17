@@ -9,7 +9,7 @@
 //! ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
 //! here, one after the other, each by its image's digest. The scan fails
 //! where a scanner wrote no report, an unreadable one, or failed, where ZAP
-//! raised a High or a rule the settings fail, where the session did not
+//! raised a High or a rule the plan fails, where the session did not
 //! last, where Nuclei skipped the site, lost it on more than 10 requests, or
 //! left matches out of its report, where the site answered a 5xx, where a
 //! form got no post, where one of our forged posts got another answer or the
@@ -123,6 +123,17 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci scan: {why}");
         return Ok(1);
     }
+    let rules = match text_of(&root.join("security/zap.yaml")) {
+        Some(plan) => zap_rules(&plan),
+        None => Err("no security/zap.yaml".to_owned()),
+    };
+    let rules = match rules {
+        Ok(rules) => rules,
+        Err(why) => {
+            eprintln!("shared-ci scan: {why}");
+            return Ok(1);
+        }
+    };
     let lane = root.join("target/security");
     fs::create_dir_all(&lane).with_context(|| format!("{} not made", lane.display()))?;
     let pid = std::process::id();
@@ -138,7 +149,7 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         said: false,
         code: 2,
     };
-    let ended = run.go(&root, &lane, &scan);
+    let ended = run.go(&root, &lane, &scan, &rules);
     run.code = *ended.as_ref().unwrap_or(&2);
     ended
 }
@@ -227,7 +238,7 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
-    fn go(&mut self, root: &Path, lane: &Path, scan: &Scan) -> Result<u8> {
+    fn go(&mut self, root: &Path, lane: &Path, scan: &Scan, rules: &ZapRules) -> Result<u8> {
         let own = format!("http://127.0.0.1:{}", scan.port);
         let target = format!("http://host.docker.internal:{}", scan.port);
 
@@ -395,9 +406,9 @@ impl Running<'_> {
         let alarms = match text_of(&lane.join("zap.json")) {
             Some(report) if !report.trim().is_empty() => {
                 println!(
-                    "ZAP's alerts, the settings' ignored and false positives left out (target/security/zap.html):"
+                    "ZAP's alerts, the plan's ignored and false positives left out (target/security/zap.html):"
                 );
-                match zap_alarms(&report, scan) {
+                match zap_alarms(&report, rules) {
                     Some(alarms) => {
                         if alarms > 0 {
                             fail(format!(
@@ -696,10 +707,61 @@ fn text(value: &Value) -> String {
     }
 }
 
-/// ZAP's alerts printed, the settings' ignored and its false positives
+/// The rules of ZAP's plan the verdict reads, its `outputSummary` job's.
+#[derive(Debug, PartialEq)]
+struct ZapRules {
+    fail: Vec<u32>,
+    ignore: Vec<u32>,
+}
+
+/// The plan's rules, each a line `- {id: N, action: FAIL|IGNORE}`; else why
+/// not, a line in that start (`- {id:`, spaces anywhere between) it cannot
+/// read or no rule at all, so none is left out unsaid.
+fn zap_rules(plan: &str) -> Result<ZapRules, String> {
+    let mut rules = ZapRules {
+        fail: Vec::new(),
+        ignore: Vec::new(),
+    };
+    for (number, line) in plan.lines().enumerate() {
+        let rest = line
+            .trim_start()
+            .strip_prefix('-')
+            .and_then(|rest| rest.trim_start().strip_prefix('{'))
+            .and_then(|rest| rest.trim_start().strip_prefix("id:"));
+        let Some(rest) = rest else {
+            continue;
+        };
+        let unread = || {
+            format!(
+                "security/zap.yaml:{}: a rule not read as {{id: N, action: FAIL|IGNORE}}",
+                number + 1
+            )
+        };
+        let (inside, after) = rest.split_once('}').ok_or_else(unread)?;
+        let after = after.trim();
+        if !(after.is_empty() || after.starts_with('#')) {
+            return Err(unread());
+        }
+        let (id, action) = inside.split_once(',').ok_or_else(unread)?;
+        let id = id.trim().parse::<u32>().map_err(|_| unread())?;
+        match action.trim().strip_prefix("action:").map(str::trim) {
+            Some("FAIL") => rules.fail.push(id),
+            Some("IGNORE") => rules.ignore.push(id),
+            _ => return Err(unread()),
+        }
+    }
+    if rules.fail.is_empty() && rules.ignore.is_empty() {
+        return Err(
+            "security/zap.yaml has no rules (`- {id: N, action: FAIL|IGNORE}` lines)".to_owned(),
+        );
+    }
+    Ok(rules)
+}
+
+/// ZAP's alerts printed, the plan's ignored and its false positives
 /// (confidence 0) left out: how many fail the scan, a High or a rule the
-/// settings fail; `None` where the report is no JSON.
-fn zap_alarms(report: &str, scan: &Scan) -> Option<usize> {
+/// plan fails; `None` where the report is no JSON.
+fn zap_alarms(report: &str, rules: &ZapRules) -> Option<usize> {
     let report = serde_json::from_str::<Value>(report).ok()?;
     let mut alarms = 0;
     for site in report["site"].as_array().into_iter().flatten() {
@@ -707,12 +769,12 @@ fn zap_alarms(report: &str, scan: &Scan) -> Option<usize> {
             let rule = text(&alert["pluginid"]);
             let risk = text(&alert["riskcode"]);
             let number = rule.parse::<u32>().ok();
-            if number.is_some_and(|rule| scan.zap_ignore.contains(&rule))
+            if number.is_some_and(|rule| rules.ignore.contains(&rule))
                 || text(&alert["confidence"]) == "0"
             {
                 continue;
             }
-            let fails = number.is_some_and(|rule| scan.zap_fail.contains(&rule)) || risk == "3";
+            let fails = number.is_some_and(|rule| rules.fail.contains(&rule)) || risk == "3";
             alarms += usize::from(fails);
             let name = match risk.as_str() {
                 "0" => "Informational",
@@ -1014,20 +1076,51 @@ mod tests {
         forged: &[],
         signed_in: None,
         probes: false,
-        zap_fail: &[10020],
-        zap_ignore: &[10096],
     };
 
     #[test]
+    fn zap_rules_are_the_plans_and_a_rule_not_read_refuses_the_scan() {
+        let plan = "jobs:\n  - type: outputSummary\n    rules:\n      # what fails\n      - {id: 10020, action: FAIL} # Anti-clickjacking\n      - {id: 10096,  action: IGNORE}\n      -  { id: 10021, action: FAIL }\n";
+        assert_eq!(
+            zap_rules(plan),
+            Ok(ZapRules {
+                fail: vec![10020, 10021],
+                ignore: vec![10096],
+            })
+        );
+        for bad in [
+            "      - {id: 10020, action: WARN}",
+            "      - {id: ten, action: FAIL}",
+            "      - {id: 10020}",
+            "      - {id: 10020, action: FAIL",
+            "      - {id: 10020, action: FAIL} extra",
+        ] {
+            assert_eq!(
+                zap_rules(&format!("rules:\n{bad}\n")),
+                Err(
+                    "security/zap.yaml:2: a rule not read as {id: N, action: FAIL|IGNORE}"
+                        .to_owned()
+                ),
+                "{bad}"
+            );
+        }
+        assert!(zap_rules("jobs:\n  - type: spider\n").is_err());
+    }
+
+    #[test]
     fn zap_fails_on_a_high_or_a_failed_rule_never_an_ignored_one_or_a_false_positive() {
+        let rules = ZapRules {
+            fail: vec![10020],
+            ignore: vec![10096],
+        };
         let report = r#"{"site":[{"alerts":[
             {"pluginid":"10020","riskcode":"1","confidence":"2","name":"a","count":"1"},
             {"pluginid":"40012","riskcode":"3","confidence":"2","name":"b","count":"1"},
             {"pluginid":"40013","riskcode":"3","confidence":"0","name":"c","count":"1"},
             {"pluginid":"10096","riskcode":"3","confidence":"3","name":"d","count":"1"},
             {"pluginid":"10021","riskcode":"2","confidence":"2","name":"e","count":"1"}]}]}"#;
-        assert_eq!(zap_alarms(report, &SCAN), Some(2));
-        assert_eq!(zap_alarms("not json", &SCAN), None);
+        assert_eq!(zap_alarms(report, &rules), Some(2));
+        assert_eq!(zap_alarms("not json", &rules), None);
     }
 
     #[test]

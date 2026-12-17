@@ -4,7 +4,7 @@
 //! an app lane's lock, a lane's summary, an emulator's crash, and
 //! `e2e/full.sh`'s lines to the
 //! results log, and the scan's own parts (`security/site.sh`'s refusals,
-//! its ports, buckets, ZAP rules and pins, held to shared CI's), read by running the scripts' own lines in bash. Nothing
+//! its ports, buckets and pins, held to shared CI's), read by running the scripts' own lines in bash. Nothing
 //! here starts a site, a browser or a device: a script that is run is a
 //! copy in a folder of its own, its lanes stand-ins. As an islands app on
 //! this stack tests its own.
@@ -2390,40 +2390,6 @@ fn the_scan_counts_the_refusals_by_the_layers_own_line() {
         read("src/middleware/cross_site.rs").contains(&format!("{line});")),
         "the layer logs another line than the scan counts"
     );
-}
-
-/// The ZAP rules the scan judges by (the settings' `zap_fail` and
-/// `zap_ignore`) are security/zap.yaml's FAIL and IGNORE rules, the same:
-/// the plan's summary and the scan's verdict one list.
-#[test]
-fn the_scans_zap_rules_are_the_plans() {
-    let plan = read("security/zap.yaml");
-    let in_plan = |action: &str| -> Vec<u32> {
-        plan.lines()
-            .filter_map(|line| line.trim().strip_prefix("- {id: "))
-            .filter_map(|rest| rest.split_once(&format!(", action: {action}}}")))
-            .map(|(id, _)| id.parse().unwrap_or_else(|_| panic!("zap.yaml: {id}")))
-            .collect()
-    };
-    let settings = read("xtask/src/main.rs");
-    let in_settings = |field: &str| -> Vec<u32> {
-        settings
-            .split_once(&format!("{field}: &["))
-            .and_then(|(_, rest)| rest.split_once(']'))
-            .unwrap_or_else(|| panic!("xtask/src/main.rs: no {field}"))
-            .0
-            .split(',')
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .map(|id| id.parse().unwrap_or_else(|_| panic!("{field}: {id}")))
-            .collect()
-    };
-    assert!(
-        !in_plan("FAIL").is_empty(),
-        "security/zap.yaml fails no rule"
-    );
-    assert_eq!(in_settings("zap_fail"), in_plan("FAIL"), "zap_fail");
-    assert_eq!(in_settings("zap_ignore"), in_plan("IGNORE"), "zap_ignore");
 }
 
 /// A `const <name>: &str = "<value>";` of shared CI's scan: its value.

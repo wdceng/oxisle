@@ -677,7 +677,7 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 doesn't know, a full run's two halves each bar whole, a lane's summary,
 an emulator's crash, `e2e/full.sh`'s lines to the results log, a lane's
 step stopped on a TERM, the watcher's launchd job, `security/site.sh`'s
-refusals, the scan's ports, buckets, ZAP rules and pins held to the
+refusals, the scan's ports, buckets and pins held to the
 settings and shared CI's, and the shared copy held to its pin; each
 script's own lines run in bash on copies; no site, browser or device.
 The runs, the watcher, the merge, the check, `prepare` and the scan are
