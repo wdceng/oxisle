@@ -147,7 +147,7 @@ ci/check.sh
   says, apart from the watch loop's `target/`. The runs and the lanes
   (`ci/run.sh`, `ci/watch.sh`, `e2e/run.sh`, `e2e/full.sh`) drop a `CARGO_TARGET_DIR`
   they are given and build in the checkout's own `target/`.
-- **The values,** in `ci/lib.sh`'s block: the folder
+- **The values,** in `ci/settings.sh`: the folder
   (`ci_check_target`), the browser half's crates where they are crates
   of their own (`ci_wasm_package`, a list, one `-p` a name; `''` here:
   the root's), the browser tests'
@@ -190,12 +190,12 @@ npm run lint
 
 The hand-written scripts by shellcheck (`docs/prerequisites.md`), as
 `ci/check.sh` runs it where a script changed: every script, tracked or
-new, but `ci/lib.sh`'s `ci_shellcheck_skip` (the files only sourced,
-checked through the scripts that source them by `-x`); prints nothing
-when clean:
+new, but `ci/settings.sh`'s `ci_shellcheck_skip` (the files only
+sourced, checked through the scripts that source them by `-x`, and
+shared CI's copy, checked in its own repo); prints nothing when clean:
 
 ```bash
-git ls-files --cached --others --exclude-standard '*.sh' | grep -vxF -e ci/lib.sh -e e2e/lib/site.sh | xargs shellcheck -x -S warning
+git ls-files --cached --others --exclude-standard '*.sh' | grep -v '^ci/shared/' | grep -vxF -e ci/lib.sh -e ci/settings.sh -e e2e/lib/site.sh | xargs shellcheck -x -S warning -P ci
 ```
 
 The wasm32 clippy checks the browser half. It's the only one that sees
@@ -298,7 +298,7 @@ cache fails, every build being offline.
   the copy. A running server holds the file.
 - **Refused where the copy lacks the newest migration:** apply it first.
   A failed prepare says how `.sqlx/` comes back.
-- **The values,** in `ci/lib.sh`'s block: the database
+- **The values,** in `ci/settings.sh`: the database
   (`ci_dev_database`), the migrations' folder (`ci_migrations`), the
   build folder (`ci_check_target`).
 - **Never `export DATABASE_URL`.** Every server's config reads it. Set it

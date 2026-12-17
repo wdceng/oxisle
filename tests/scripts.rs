@@ -87,7 +87,7 @@ echo "[$(major_version chrome)] [$(major_version firefox)] [$(major_version brok
 /// and its output.
 #[test]
 fn a_command_past_its_time_is_stopped() {
-    let in_time = function("e2e/lib/in_time.sh", "in_time");
+    let in_time = function("ci/shared/lib.sh", "in_time");
     let script = format!(
         r#"{in_time}
 started=$SECONDS
@@ -195,6 +195,45 @@ impl Drop for Scratch {
     }
 }
 
+/// This project's CI under `dir` in the scratch folder (`""`, or a folder
+/// with its slash): ci/lib.sh, `settings` as ci/settings.sh (this
+/// project's, or another's values), the pin, shared CI's copy in
+/// ci/shared/ and the old names' entries, each as it is here.
+fn ci_files(scratch: &Scratch, dir: &str, settings: &str) {
+    for file in ["ci/lib.sh", "ci/pin"] {
+        scratch.write(&format!("{dir}{file}"), &read(file));
+    }
+    for file in ["ci/run.sh", "ci/merge.sh", "ci/watch.sh", "ci/check.sh"] {
+        scratch.executable(&format!("{dir}{file}"), &read(file));
+    }
+    scratch.write(&format!("{dir}ci/settings.sh"), settings);
+    let mut folders = vec![PathBuf::from("ci/shared")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap_or_else(|e| panic!("{}: {e}", folder.display())) {
+            let path = entry.expect("a folder's entry").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.to_str().expect("UTF-8");
+            let mode = fs::metadata(&path).expect("its mode").permissions().mode();
+            if mode & 0o111 == 0 {
+                scratch.write(&format!("{dir}{name}"), &read(name));
+            } else {
+                scratch.executable(&format!("{dir}{name}"), &read(name));
+            }
+        }
+    }
+}
+
+/// Shared CI's lib with this project's settings, sourced by a script run
+/// in place (its absolute paths): the functions alone, no pin unpacked.
+fn shared_lib() -> String {
+    let here = std::env::current_dir().expect("the repo's folder");
+    let here = here.to_str().expect("UTF-8");
+    format!("source '{here}/ci/settings.sh'\nsource '{here}/ci/shared/lib.sh'\n")
+}
+
 /// A run that holds the checkout's lock until the test lets it go: its
 /// pid where run.sh looks, the process stopped and the lock removed on
 /// drop, so a slow machine never sees it end early.
@@ -232,9 +271,8 @@ impl Drop for Running {
 fn an_unknown_lane_is_refused_before_the_build() {
     let scratch = Scratch::new("unknown-lane");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     for lane in [
         "nosuch",
         "ipad",
@@ -282,9 +320,8 @@ fn an_unknown_lane_is_refused_before_the_build() {
 fn an_app_lane_on_another_system_is_refused_with_the_apps_lanes() {
     let scratch = Scratch::new("app-system");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     for lane in ["app-android-16", "app-ios-26", "app-ipad-28"] {
         let refused = Command::new(bash())
             .arg(scratch.path().join("e2e/run.sh"))
@@ -353,9 +390,8 @@ fn a_full_runs_two_halves_are_each_bar_whole() {
 fn an_unknown_half_or_one_with_a_bar_it_does_not_split_is_refused() {
     let scratch = Scratch::new("half");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     for (half, bar, said) in [
         ("m1", "high", "E2E_HALF is test or dev, not m1"),
         (
@@ -422,9 +458,8 @@ fn an_old_bash_is_refused_with_its_reason_before_anything_starts() {
     }
     let scratch = Scratch::new("old-bash");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     let refused = Command::new("/bin/bash")
         .arg(scratch.path().join("e2e/run.sh"))
         .arg("chrome")
@@ -453,9 +488,8 @@ fn an_old_bash_is_refused_with_its_reason_before_anything_starts() {
 fn a_lane_a_halfs_bar_starts_is_not_refused_for_the_half() {
     let scratch = Scratch::new("half-lane");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     let lane = Command::new(bash())
         .arg(scratch.path().join("e2e/run.sh"))
         .arg("nosuch")
@@ -494,9 +528,8 @@ fn a_second_app_lane_of_a_platform_is_refused_at_its_lock() {
     }
     let scratch = Scratch::new("app-lock");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     scratch.write(
         "src-tauri/tauri.conf.json",
         &read("src-tauri/tauri.conf.json"),
@@ -552,9 +585,8 @@ fn the_ipads_app_lane_is_refused_while_the_iphones_holds_the_lock() {
     }
     let scratch = Scratch::new("ios-lock");
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     scratch.write(
         "src-tauri/tauri.conf.json",
         &read("src-tauri/tauri.conf.json"),
@@ -694,9 +726,8 @@ fn an_app_lane_runs_alone() {
     ] {
         let scratch = Scratch::new(&format!("alone-{started}"));
         scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-        scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
         scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-        scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+        ci_files(&scratch, "", &read("ci/settings.sh"));
         scratch.write(
             "src-tauri/tauri.conf.json",
             &read("src-tauri/tauri.conf.json"),
@@ -788,9 +819,8 @@ fn the_apps_bars_second_checkout_is_clean_and_its_own_or_refused() {
 fn with_run_sh(name: &str) -> Scratch {
     let scratch = Scratch::new(name);
     scratch.write("e2e/run.sh", &read("e2e/run.sh"));
-    scratch.write("e2e/lib/in_time.sh", &read("e2e/lib/in_time.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     scratch.write(
         "src-tauri/tauri.conf.json",
         &read("src-tauri/tauri.conf.json"),
@@ -1341,7 +1371,7 @@ fn summary(scratch: &Scratch, lane: &str, output: &str) -> String {
     let said = run(
         &format!(
             "e2e=$3\n{}\n{}\nsummary \"$1\" \"$2\"",
-            function("ci/lib.sh", "nextest_counts"),
+            function("ci/shared/lib.sh", "nextest_counts"),
             function("e2e/run.sh", "summary")
         ),
         &[lane, out.to_str().expect("UTF-8"), scratch.str()],
@@ -1447,7 +1477,7 @@ fn a_refused_lane_shows_none_of_the_last_runs_tests() {
         &format!(
             "e2e=$3\n{}\n{}\n{}\nfresh_lane \"$1\"\nsummary \"$1\" \"$2\"",
             function("e2e/run.sh", "fresh_lane"),
-            function("ci/lib.sh", "nextest_counts"),
+            function("ci/shared/lib.sh", "nextest_counts"),
             function("e2e/run.sh", "summary")
         ),
         &[
@@ -1570,7 +1600,7 @@ fn a_full_runs_half_logs_each_lane_and_round() {
     let scratch = Scratch::new("full");
     let checkout = scratch.path().join("checkout");
     scratch.write("checkout/e2e/full.sh", &read("e2e/full.sh"));
-    scratch.write("checkout/ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "checkout/", &read("ci/settings.sh"));
     scratch.executable(
         "checkout/e2e/run.sh",
         "#!/bin/sh\necho \"${CARGO_TARGET_DIR-unset}\" >> \"$HOME/target-dirs\"\nbooted() { mkdir -p \"target/e2e/$1\"; echo \"$2\" > \"target/e2e/$1/boot.txt\"; }\ncase \"$1:$E2E_HALF\" in\n  high:dev) booted android 'booted android in 9 s'; booted android-tablet 'booted android-tablet in 9 s'; echo '== android: 50 passed, 0 flaky, 0 failed, 3 skipped'; echo '== android-tablet: -1 passed, 2 flaky, 0 failed, 3 skipped'; exit 1 ;;\n  low:dev) booted android-low 'did not boot android-low: no session'; booted android-tablet-low 'booted android-tablet-low in 9 s'; echo '== android-low: 4 passed, 0 flaky, 0 failed, 0 skipped'; echo '== android-tablet-low: did not run, nextest left no summary (target/e2e/android-tablet-low/run.txt)' ;;\n  apps:) echo 'error: could not compile' ; exit 101 ;;\n  high:test) booted chrome 'booted chrome in 3 s'; echo '== chrome: 9 passed, 0 flaky, 0 failed, 0 skipped' ;;\n  low:test) booted chrome-low 'booted chrome-low in 3 s'; printf '%s\\n' '        FAIL [   1.000s] (4/9) e2e::moves a_swap_keeps_the_focus' '  TRY 1 FAIL [   1.000s] (───) e2e::moves a_reload_comes_back' '     Summary [   9.000s] 9 tests run: 6 passed, 3 failed, 0 skipped' '        FAIL [   1.000s] (4/9) e2e::moves a_swap_keeps_the_focus' '  TRY 2 FAIL [   2.000s] (5/9) e2e::moves a_reload_comes_back' '  TRY 2 TIMEOUT [  60.000s] (6/9) e2e::swaps a_slow_answer_shows' > target/e2e/chrome-low/nextest.txt; echo '== chrome-low: 6 passed, 0 flaky, 3 failed, 0 skipped'; exit 1 ;;\n  beta:) booted chrome-beta 'booted chrome-beta in 3 s'; echo '== chrome-beta: 9 passed, 1 flaky, 0 failed, 0 skipped' ;;\n  *) echo \"unexpected $1:$E2E_HALF\" >&2; exit 2 ;;\nesac\n",
@@ -1649,7 +1679,7 @@ fn a_full_run_shows_its_bar_live_and_stops_it_on_term() {
     let scratch = Scratch::new("full-stop");
     let checkout = scratch.path().join("checkout");
     scratch.write("checkout/e2e/full.sh", &read("e2e/full.sh"));
-    scratch.write("checkout/ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "checkout/", &read("ci/settings.sh"));
     scratch.executable(
         "checkout/e2e/run.sh",
         "#!/bin/bash\nsleep 30 &\nchild=$!\ntrap 'kill $child; echo stopped >\"$HOME/bar.stopped\"; exit 143' TERM\necho \"the bar's first line\"\ntouch \"$HOME/bar.started\"\nwait\n",
@@ -1905,7 +1935,7 @@ fn a_lane_beside_leaves_its_results_where_the_full_run_reads_them() {
 #[test]
 fn a_line_goes_to_the_one_log_and_names_its_mac() {
     let scratch = Scratch::new("to-log");
-    let lib = read("ci/lib.sh");
+    let lib = shared_lib();
     let send = |chip: &str| {
         let path = stand_ins(
             &scratch,
@@ -1978,27 +2008,21 @@ fn logged(scratch: &Scratch) -> Vec<String> {
         .collect()
 }
 
-/// ci/run.sh's origin and its checkout: `upstream`, its `main` ci/run.sh
-/// beside ci/lib.sh, security/advisories.mjs, an accepted list and an
-/// e2e/run.sh that hands its words to the `e2e-run` stand-in, its branch
-/// `e9t1-words` one more commit that changes src-tauri/, cloned as
-/// `checkout`. The branch's hash.
+/// ci/run.sh's origin and its checkout: `upstream`, its `main` this
+/// project's CI (`ci_files`), an accepted list and an e2e/run.sh that
+/// hands its words to the `e2e-run` stand-in, its branch `e9t1-words` one
+/// more commit that changes src-tauri/, cloned as `checkout`. The
+/// branch's hash.
 fn ci_checkout(scratch: &Scratch) -> String {
-    ci_checkout_with(scratch, &read("ci/lib.sh"))
+    ci_checkout_with(scratch, &read("ci/settings.sh"))
 }
 
-/// `ci_checkout` with `lib` as its ci/lib.sh: another project's values.
-fn ci_checkout_with(scratch: &Scratch, lib: &str) -> String {
+/// `ci_checkout` with `settings` as its ci/settings.sh: another
+/// project's values.
+fn ci_checkout_with(scratch: &Scratch, settings: &str) -> String {
     let upstream = scratch.path().join("upstream");
-    scratch.write("upstream/ci/run.sh", &read("ci/run.sh"));
-    scratch.write("upstream/ci/merge.sh", &read("ci/merge.sh"));
-    scratch.write("upstream/ci/watch.sh", &read("ci/watch.sh"));
-    scratch.write("upstream/ci/lib.sh", lib);
+    ci_files(scratch, "upstream/", settings);
     scratch.executable("upstream/e2e/run.sh", "#!/bin/sh\nexec e2e-run \"$@\"\n");
-    scratch.write(
-        "upstream/security/advisories.mjs",
-        &read("security/advisories.mjs"),
-    );
     scratch.write(
         "upstream/.claude/deps.md",
         "# Dependency check\n\n## Accepted advisories\n\n### npm\n\n- GHSA-gggg-hhhh-iiii, `old-package`.\n",
@@ -2140,7 +2164,7 @@ fn the_runs_at_a_hash_log_a_line_each() {
 #[test]
 fn the_apps_tests_run_where_a_file_they_read_changed() {
     let scratch = Scratch::new("ci-app-sources");
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     assert!(lib.contains("\nci_app_sources=''\n"));
     ci_checkout_with(
         &scratch,
@@ -2187,7 +2211,7 @@ fn the_apps_tests_run_where_a_file_they_read_changed() {
 /// and the list names nothing they do not read.
 #[test]
 fn the_apps_sources_are_what_its_tests_read() {
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     let listed: std::collections::BTreeSet<String> = lib
         .split_once("\nci_app_sources='")
         .and_then(|(_, rest)| rest.split_once('\''))
@@ -2285,7 +2309,7 @@ fn a_failed_start_is_one_red_run_line_and_nothing_after_it() {
         &[&hash, "e9t1-words"],
         &on_m1,
         "M1",
-        "on M1, the runs are on M5 (ci/lib.sh)",
+        "on M1, the runs are on M5 (ci/settings.sh)",
     );
     stand_ins(&scratch, &[("sysctl", "echo 'Apple M5 Pro'")]);
 
@@ -2523,11 +2547,14 @@ fn the_flags_choose_the_app_and_the_lane() {
             .collect();
         let refused = ci_launch(&scratch, &args, &path);
         assert_eq!(refused.status.code(), Some(2), "{wrong:?}");
-        assert!(stderr(&refused).contains("usage: ci/run.sh"), "{wrong:?}");
+        assert!(
+            stderr(&refused).contains("usage: bash ci/lib.sh run"),
+            "{wrong:?}"
+        );
     }
 }
 
-/// The lane and the app folder are ci/lib.sh's values, the one block
+/// The lane and the app folder are ci/settings.sh's values, the one file
 /// another project changes: a project whose lane is firefox runs it on
 /// `--lane`; one with no app leaves the app's tests out though src-tauri/
 /// changed, and refuses `--app` (exit 2, no line); one with no lane
@@ -2535,10 +2562,10 @@ fn the_flags_choose_the_app_and_the_lane() {
 #[test]
 fn the_lane_and_the_app_are_the_blocks_values() {
     let scratch = Scratch::new("ci-values");
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     assert!(
         lib.contains("\nci_lane=chrome\n") && lib.contains("\nci_app=src-tauri\n"),
-        "ci/lib.sh's block names the lane and the app"
+        "ci/settings.sh names the lane and the app"
     );
     let other = lib
         .replace("\nci_lane=chrome\n", "\nci_lane=firefox\n")
@@ -2571,7 +2598,7 @@ fn the_lane_and_the_app_are_the_blocks_values() {
 
     let refused = ci_launch(&scratch, &[&hash, "e9t1-words", "--app"], &path);
     assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
-    assert!(stderr(&refused).contains("no app in ci/lib.sh"));
+    assert!(stderr(&refused).contains("no app in ci/settings.sh"));
 
     let scratch = Scratch::new("ci-values-no-lane");
     let hash = ci_checkout_with(
@@ -2581,7 +2608,7 @@ fn the_lane_and_the_app_are_the_blocks_values() {
     let path = ci_path(&scratch, GREEN_CARGO, GREEN_NPM);
     let refused = ci_launch(&scratch, &[&hash, "e9t1-words", "--lane", "all"], &path);
     assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
-    assert!(stderr(&refused).contains("no lane in ci/lib.sh"));
+    assert!(stderr(&refused).contains("no lane in ci/settings.sh"));
     assert!(!scratch.path().join("results.log").exists());
 }
 
@@ -2619,8 +2646,8 @@ const CALLERS_TARGET: &str = "/a/target/the/caller/set";
 #[test]
 fn the_runs_and_lanes_drop_a_callers_target_folder() {
     for script in [
-        "ci/run.sh",
-        "ci/watch.sh",
+        "ci/shared/run.sh",
+        "ci/shared/watch.sh",
         "e2e/run.sh",
         "e2e/full.sh",
         "src-tauri/screens.sh",
@@ -2640,8 +2667,8 @@ fn the_runs_and_lanes_drop_a_callers_target_folder() {
 /// from an earlier hash a run of its own marked green, the reason in it,
 /// the advisories audited afresh, and the carry marked on the hash;
 /// refused (exit 1, no line) from a hash not marked green, itself carried
-/// or not an ancestor, onto a hash that changes more than docs and tests
-/// since (ci/lib.sh's ci_carry_paths) or one a run marked red; red where
+/// or not an ancestor, onto a hash that changes more than docs since
+/// (ci/settings.sh's ci_carry_paths), a test, or one a run marked red; red where
 /// the advisories are; a wrong call (exit 2) without the reason.
 #[test]
 fn a_carried_line_comes_from_a_green_run_alone() {
@@ -2668,9 +2695,11 @@ fn a_carried_line_comes_from_a_green_run_alone() {
     let main = short(&upstream, "main");
     git(&upstream, &["branch", "-q", "docs-branch", "main"]);
     one_more_commit(&scratch, "docs-branch", "docs/x.md");
-    one_more_commit(&scratch, "docs-branch", "tests/x.rs");
     let docs = one_more_commit(&scratch, "docs-branch", "README.md");
     let marked_red = one_more_commit(&scratch, "docs-branch", "docs/y.md");
+    // A changed test is never carried.
+    git(&upstream, &["branch", "-q", "tests-branch", "main"]);
+    let tested = one_more_commit(&scratch, "tests-branch", "tests/x.rs");
     // A script moved to a doc's name: its old path is a change of its own.
     git(&upstream, &["switch", "-q", "-c", "moved-branch", "main"]);
     git(&upstream, &["mv", "e2e/run.sh", "run.md"]);
@@ -2699,7 +2728,8 @@ fn a_carried_line_comes_from_a_green_run_alone() {
         let green = ci_launch(&scratch, &[hash, branch, "--no-app"], &green_path);
         assert!(green.status.success(), "{}", stderr(&green));
     }
-    refused(&app, &main, "changes more than docs and tests since");
+    refused(&app, &main, "changes more than ci_carry_paths since");
+    refused(&tested, &main, "tests/x.rs");
     refused(&moved, &main, "e2e/run.sh");
     refused(&docs, &app, "is not an ancestor");
     git(
@@ -2795,7 +2825,7 @@ fn a_lane_sent_term_runs_its_cleanup() {
 #[test]
 fn a_term_stops_the_running_step() {
     let lib = ["stop_tree", "step", "stop_step"]
-        .map(|name| function("ci/lib.sh", name))
+        .map(|name| function("ci/shared/lib.sh", name))
         .join("\n");
     let scratch = Scratch::new("step-term");
     let pids = scratch.path().join("pids");
@@ -2850,10 +2880,10 @@ fn the_runners_stop_their_step_on_exit() {
             && function("e2e/run.sh", "stop").contains("stop_step"),
         "e2e/run.sh: the lane's tests outside `step`, or `stop` not stopping it"
     );
-    let ci = read("ci/run.sh");
+    let ci = read("ci/shared/run.sh");
     assert!(
         ci.contains(r#"trap 'stop_step; rm -f "$lock"' EXIT"#),
-        "ci/run.sh: its exit trap leaves the step running"
+        "ci/shared/run.sh: its exit trap leaves the step running"
     );
     for (what, call) in [
         ("npm's packages", "npm ci --no-audit"),
@@ -2867,7 +2897,7 @@ fn the_runners_stop_their_step_on_exit() {
         let calls: Vec<usize> = (0..lines.len())
             .filter(|&at| lines[at].contains(call) && !lines[at].trim_start().starts_with('#'))
             .collect();
-        assert!(!calls.is_empty(), "ci/run.sh: no {what}");
+        assert!(!calls.is_empty(), "ci/shared/run.sh: no {what}");
         for at in calls {
             let started = lines[at].contains("step ")
                 || (at > 0
@@ -2875,7 +2905,7 @@ fn the_runners_stop_their_step_on_exit() {
                     && lines[at - 1].contains("step "));
             assert!(
                 started,
-                "ci/run.sh: {what} outside `step`: {}",
+                "ci/shared/run.sh: {what} outside `step`: {}",
                 lines[at].trim()
             );
         }
@@ -2947,10 +2977,11 @@ fn a_stopped_run_stops_its_step_first() {
 /// `project`, a clone of upstream on main with the task's branch here
 /// too. The task's hash.
 fn merge_world(scratch: &Scratch) -> String {
-    merge_world_with(scratch, &read("ci/lib.sh"))
+    merge_world_with(scratch, &read("ci/settings.sh"))
 }
 
-/// `merge_world` with `lib` as its ci/lib.sh: another project's values.
+/// `merge_world` with `lib` as its ci/settings.sh: another project's
+/// values.
 fn merge_world_with(scratch: &Scratch, lib: &str) -> String {
     assert!(lib.contains("\nci_run_repo=Developer/oxisle-ci\n"));
     let hash = ci_checkout_with(
@@ -3043,7 +3074,7 @@ fn a_merge_moves_the_main_the_run_checkout_reads() {
 
     let scratch = Scratch::new("ci-merge-origin");
     let runs = scratch.path().join("runs");
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     assert!(lib.contains("\nci_run_origin=''\n"));
     let hash = merge_world_with(
         &scratch,
@@ -3440,8 +3471,7 @@ fn a_push_starts_its_run_once() {
 
 /// The watcher's other tips: a task's tip main already holds is never
 /// started; the instruction files' branch (`claude-…`) is, as a task's; a
-/// tip with no ci/run.sh is said once, never tried again (a sister
-/// project's, `/alignment` ci 53, 2026-12-14).
+/// tip with no ci/pin is said once, never tried again.
 #[test]
 fn the_watcher_starts_the_rules_branch_and_passes_a_merged_tip_and_one_with_no_run_script() {
     let scratch = Scratch::new("ci-watch-kinds");
@@ -3476,20 +3506,20 @@ fn the_watcher_starts_the_rules_branch_and_passes_a_merged_tip_and_one_with_no_r
     );
 
     git(&upstream, &["switch", "-q", "-c", "e9t2-words", "main"]);
-    git(&upstream, &["rm", "-q", "ci/run.sh"]);
-    git(&upstream, &["commit", "-q", "-m", "no run script"]);
+    git(&upstream, &["rm", "-q", "ci/pin"]);
+    git(&upstream, &["commit", "-q", "-m", "no pin"]);
     let bare = short(&upstream, "HEAD");
     let ran = said(&watch_sh(&scratch, &path, ac));
     assert!(
         ran.contains(&format!(
-            "{bare} e9t2-words: no ci/run.sh at it, not started"
+            "{bare} e9t2-words: no ci/pin or ci/lib.sh at it, not started"
         )) && !ran.contains("run started"),
         "{ran}"
     );
     assert_eq!(
         said(&watch_sh(&scratch, &path, ac)),
         "",
-        "a tip with no ci/run.sh tried again"
+        "a tip with no ci/pin tried again"
     );
 }
 
@@ -3850,7 +3880,7 @@ fn a_hash_s_mark_keeps_every_run_s_lines() {
 #[test]
 fn the_watchers_job_runs_mains_copy_in_the_run_checkout() {
     let plist = read("ci/watch.plist");
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     let repo = lib
         .lines()
         .find_map(|line| line.strip_prefix("ci_run_repo="))
@@ -3868,13 +3898,76 @@ fn the_watchers_job_runs_mains_copy_in_the_run_checkout() {
     assert!(lint.status.success(), "{}", stdout(&lint));
 }
 
+/// ci/shared/ is shared CI's tree at the hash ci/pin names, file for file,
+/// but shared CI's own `.claude/`, `docs/`, `tests/`, Cargo files and
+/// `.gitignore` (ci/pin.sh brings it), and
+/// a tag the pin names is that hash: read from shared CI's repo where
+/// this Mac has one (SHARED_CI_REPO, else ~/Developer/shared-ci). A
+/// project made from the template has none: said, and passed.
+#[test]
+fn the_shared_copy_is_the_pinned_tree() {
+    let pin = read("ci/pin");
+    let mut words = pin.split_whitespace();
+    let hash = words.next().expect("ci/pin's hash");
+    let repo = std::env::var("SHARED_CI_REPO").unwrap_or_else(|_| {
+        format!(
+            "{}/Developer/shared-ci",
+            std::env::var("HOME").expect("HOME")
+        )
+    });
+    let repo = Path::new(&repo);
+    if !repo.join(".git").exists() {
+        eprintln!(
+            "no shared CI repo at {}: ci/shared/ not compared with its pin",
+            repo.display()
+        );
+        return;
+    }
+    if let Some(tag) = words.next() {
+        let tagged = git(repo, &["rev-parse", &format!("refs/tags/{tag}^{{commit}}")]);
+        assert_eq!(tagged.trim(), hash, "ci/pin's tag {tag} is another hash");
+    }
+    let listed = git(repo, &["ls-tree", "-r", "--name-only", hash]);
+    let pinned: std::collections::BTreeSet<&str> = listed
+        .lines()
+        .filter(|path| {
+            !["Cargo.toml", "Cargo.lock", ".gitignore"].contains(path)
+                && ![".claude/", "docs/", "tests/"]
+                    .iter()
+                    .any(|folder| path.starts_with(folder))
+        })
+        .collect();
+    let mut copied = std::collections::BTreeSet::new();
+    let mut folders = vec![PathBuf::from("ci/shared")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let inside = path.strip_prefix("ci/shared").expect("inside ci/shared");
+                copied.insert(inside.to_string_lossy().into_owned());
+            }
+        }
+    }
+    let copied: std::collections::BTreeSet<&str> = copied.iter().map(String::as_str).collect();
+    assert_eq!(copied, pinned, "ci/shared/'s files are not the pin's");
+    for file in pinned {
+        assert_eq!(
+            read(&format!("ci/shared/{file}")),
+            git(repo, &["show", &format!("{hash}:{file}")]),
+            "ci/shared/{file} differs from the pin: bring it with ci/pin.sh"
+        );
+    }
+}
+
 /// ci/prepare.sh's world: `project`, a repo with ci/prepare.sh, ci/lib.sh
 /// and two migrations, beside its development database caught while
 /// open: the older migration in the main file, the newest in its WAL
 /// alone, as a start leaves it (2026-11-27).
 fn prepare_world(scratch: &Scratch) -> PathBuf {
     scratch.write("project/ci/prepare.sh", &read("ci/prepare.sh"));
-    scratch.write("project/ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(scratch, "project/", &read("ci/settings.sh"));
     scratch.write("project/migration/src/lib.rs", "");
     scratch.write("project/migration/src/m20260101_000000_old.rs", "");
     scratch.write("project/migration/src/m20260202_000000_new.rs", "");
@@ -4013,12 +4106,12 @@ fn the_prepare_reads_a_copy_with_its_wal_and_the_newest_migration() {
     assert_eq!(calls, "");
 }
 
-/// ci/check.sh's world: `upstream`'s main with ci/check.sh, `lib` as its
-/// ci/lib.sh, a Rust file, the browser tests' crate and a stylesheet, its
-/// branch `e9t1-words` a Rust change, cloned as `project` on that branch.
-fn check_world(scratch: &Scratch, lib: &str) {
-    scratch.write("upstream/ci/check.sh", &read("ci/check.sh"));
-    scratch.write("upstream/ci/lib.sh", lib);
+/// ci/check.sh's world: `upstream`'s main with this project's CI,
+/// `settings` as its ci/settings.sh, a Rust file, the browser tests'
+/// crate and a stylesheet, its branch `e9t1-words` a Rust change, cloned
+/// as `project` on that branch.
+fn check_world(scratch: &Scratch, settings: &str) {
+    ci_files(scratch, "upstream/", settings);
     scratch.write("upstream/src/lib.rs", "");
     scratch.write("upstream/e2e/src/lib.rs", "");
     scratch.write("upstream/src-tauri/src/lib.rs", "");
@@ -4078,7 +4171,7 @@ fn check_sh(scratch: &Scratch, cargo: &str, args: &[&str]) -> (Output, String) {
 #[test]
 fn the_checks_run_what_the_change_reaches_and_stop_at_the_first_red() {
     let scratch = Scratch::new("ci-check");
-    check_world(&scratch, &read("ci/lib.sh"));
+    check_world(&scratch, &read("ci/settings.sh"));
     let project = fs::canonicalize(scratch.path().join("project")).expect("the project");
     let target = format!("{}/target/claude", project.display());
     let both_halves = format!(
@@ -4089,7 +4182,7 @@ fn the_checks_run_what_the_change_reaches_and_stop_at_the_first_red() {
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(
         stdout(&ran).trim(),
-        "ci/check.sh: green: fmt clippy clippy-wasm"
+        "check.sh: green: fmt clippy clippy-wasm"
     );
     assert_eq!(calls, both_halves);
 
@@ -4100,7 +4193,7 @@ fn the_checks_run_what_the_change_reaches_and_stop_at_the_first_red() {
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(
         stdout(&ran).trim(),
-        "ci/check.sh: green: fmt clippy clippy-wasm e2e-fmt e2e-clippy app-fmt app-clippy lint"
+        "check.sh: green: fmt clippy clippy-wasm e2e-fmt e2e-clippy app-fmt app-clippy lint"
     );
     assert_eq!(
         calls,
@@ -4118,7 +4211,7 @@ fn the_checks_run_what_the_change_reaches_and_stop_at_the_first_red() {
     assert_eq!(
         stderr(&ran).trim(),
         format!(
-            "ci/check.sh: red at clippy: cargo clippy --workspace --all-targets -- -D warnings ({target}/check/clippy.txt)"
+            "check.sh: red at clippy: cargo clippy --workspace --all-targets -- -D warnings ({target}/check/clippy.txt)"
         )
     );
     assert!(!calls.contains("wasm32"), "a check ran after the red one");
@@ -4134,9 +4227,9 @@ fn the_checks_run_what_the_change_reaches_and_stop_at_the_first_red() {
 #[test]
 fn the_scripts_are_shellchecked_where_one_changed() {
     let scratch = Scratch::new("ci-check-shell");
-    let lib = read("ci/lib.sh");
-    assert!(lib.contains("\nci_shellcheck_skip='ci/lib.sh e2e/lib/site.sh'\n"));
-    check_world(&scratch, &lib);
+    let settings = read("ci/settings.sh");
+    assert!(settings.contains("\nci_shellcheck_skip='ci/lib.sh ci/settings.sh e2e/lib/site.sh "));
+    check_world(&scratch, &settings);
     let project = fs::canonicalize(scratch.path().join("project")).expect("the project");
     let target = format!("{}/target/claude", project.display());
 
@@ -4156,14 +4249,31 @@ fn the_scripts_are_shellchecked_where_one_changed() {
         .lines()
         .find(|line| line.starts_with("shellcheck "))
         .unwrap_or_default();
-    let mut files: Vec<&str> = shellcheck
+    // The files alone: each `-P` folder (where a source is found) left out.
+    let words: Vec<&str> = shellcheck
         .strip_prefix("shellcheck -x -S warning ")
         .and_then(|rest| rest.split(" @").next())
         .unwrap_or_default()
         .split(' ')
         .collect();
+    let mut files: Vec<&str> = words
+        .iter()
+        .enumerate()
+        .filter(|&(at, word)| *word != "-P" && (at == 0 || words[at - 1] != "-P"))
+        .map(|(_, word)| *word)
+        .collect();
     files.sort_unstable();
-    assert_eq!(files, ["ci/check.sh", "tools/new.sh"], "{calls}");
+    assert_eq!(
+        files,
+        [
+            "ci/check.sh",
+            "ci/merge.sh",
+            "ci/run.sh",
+            "ci/watch.sh",
+            "tools/new.sh"
+        ],
+        "{calls}"
+    );
 
     scratch.write("shellcheck-red", "");
     let (ran, _) = check_sh(&scratch, "exit 0", &[]);
@@ -4171,7 +4281,7 @@ fn the_scripts_are_shellchecked_where_one_changed() {
     assert!(
         stderr(&ran)
             .trim()
-            .starts_with("ci/check.sh: red at shellcheck: shellcheck -x -S warning ")
+            .starts_with("check.sh: red at shellcheck: shellcheck -x -S warning ")
             && stderr(&ran)
                 .trim()
                 .ends_with(&format!("({target}/check/shellcheck.txt)")),
@@ -4186,7 +4296,7 @@ fn the_scripts_are_shellchecked_where_one_changed() {
 #[test]
 fn the_browser_halfs_clippy_takes_its_own_crates() {
     let scratch = Scratch::new("ci-check-wasm");
-    let lib = read("ci/lib.sh");
+    let lib = read("ci/settings.sh");
     assert!(lib.contains("\nci_wasm_package=''\n"));
     check_world(
         &scratch,
@@ -4224,7 +4334,7 @@ fn with_scan_sh(name: &str) -> Scratch {
     let scratch = Scratch::new(name);
     scratch.write("security/scan.sh", &read("security/scan.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    scratch.write("ci/lib.sh", &read("ci/lib.sh"));
+    ci_files(&scratch, "", &read("ci/settings.sh"));
     scratch
 }
 

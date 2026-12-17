@@ -313,6 +313,34 @@ so the suite runs in about a second.
 `tests/config.rs` and the auth tests use `rstest`: one body, many `#[case]`
 inputs.
 
+### Shared CI
+
+The run, merge, watch and check scripts are shared CI's, one copy for
+every project, pinned by hash. Its repo is private, so this template
+ships its copy in `ci/shared/`; a project made from it needs no access.
+
+| File | Holds |
+|---|---|
+| `ci/settings.sh` | this project's values, every one set |
+| `ci/pin` | the full hash of shared CI, then its tag where it has one |
+| `ci/shared/` | shared CI's files at that hash but its own tests, docs and Cargo files, never edited here |
+| `ci/lib.sh` | the settings, then `ci/shared/` at the pin, unpacked once a hash into `~/Developer/shared-ci@<hash>` |
+| `ci/run.sh`, `ci/merge.sh`, `ci/watch.sh`, `ci/check.sh` | the commands as before, each running shared CI's script through `ci/lib.sh` |
+
+A new version of shared CI, from its repo on this Mac
+(`SHARED_CI_REPO`, else `~/Developer/shared-ci`); prints the hash it
+brought:
+
+```bash
+ci/pin.sh <hash> [<tag>]
+```
+
+- **The copy is held to the pin:** `the_shared_copy_is_the_pinned_tree`
+  compares `ci/shared/` with shared CI's tree at the pin, file for file,
+  where this Mac has its repo; a project with none skips it, said.
+- **A run stays exact:** a hash's run reads `ci/lib.sh`, the pin and
+  `ci/shared/` at that hash.
+
 ### The runs at a hash
 
 Every commit handed over, in a checkout of its own (its Mac named in
@@ -375,8 +403,8 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:c
 - **The log:** the one on the Mac that keeps it, from any Mac
   (`ci/lib.sh`); `E2E_RESULTS_LOG` on the command names another path
   there.
-- **The project's values,** the one block of `ci/lib.sh` another project
-  changes: the Mac (`ci_run_mac`, another refused), the lane (`ci_lane`,
+- **The project's values,** `ci/settings.sh`, the one file another
+  project changes: the Mac (`ci_run_mac`, another refused), the lane (`ci_lane`,
   chrome) and the app's folder (`ci_app`, `src-tauri`), `''` for none;
   the files outside it its tests read (`ci_app_sources`, `''` here, held
   to their `include_str!` by `the_apps_sources_are_what_its_tests_read`);
@@ -394,7 +422,7 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && git show <hash>:c
   or where a plan names it; none by default. No lane,
   `--lane` is refused.
 - **A browser change runs its own lane:** where the branch changes a path
-  in `ci_browser_paths` (`ci/lib.sh`: the islands, the views, `public/`,
+  in `ci_browser_paths` (`ci/settings.sh`: the islands, the views, `public/`,
   `style/`, `e2e/`) and no `--lane` was given, the lane takes its tests
   from the hash's note `refs/notes/ci-lane`, fetched from origin once
   the suite is done; no note, the lane's line is red and says how to add
@@ -421,8 +449,8 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   `waiting` is a browser change whose lane note's filter has not run
   yet (a run by hand of another filter came first): the watcher runs it.
   `ci/merge.sh` reads it, never the log, and merges `green` alone.
-- **A commit that needs no run** (docs or tests alone, `ci/lib.sh`'s
-  `ci_carry_paths`): `--carried-from <hash> <why>` writes its
+- **A commit that needs no run** (docs alone, `ci/settings.sh`'s
+  `ci_carry_paths`; a changed test always runs again): `--carried-from <hash> <why>` writes its
   `suite … carried:` line from the earlier hash and marks the commit
   `green: carried from <hash>, <why>`, its advisories audited afresh
   (red where they are). Refused unless that hash's own run marked it
@@ -430,7 +458,7 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   nothing outside `ci_carry_paths` changed since, and no run marked the
   commit red.
 - **A TERM or Ctrl-C stops the run's step first,** with everything it
-  started (`step` and `stop_step` in `ci/lib.sh`, the exit trap's, so on
+  started (`step` and `stop_step` in shared CI's `lib.sh`, the exit trap's, so on
   every way out; a lane's tests the same in `e2e/run.sh`), then the lock
   goes; the hash is left unmarked (exit 130).
 - **A failed start is one red `run` line,** `did not run:` and why, no
@@ -493,7 +521,7 @@ ci/merge.sh <hash> <source-branch> main
   source's tip on the remote, never run, marked red, a target but
   `main`, or a source of neither shape. A docs-only tip is merged on its
   carry (`--carried-from`, above).
-- **The verdicts come from the run Mac's checkout** (`ci/lib.sh`'s
+- **The verdicts come from the run Mac's checkout** (`ci/settings.sh`'s
   `ci_run_mac` and `ci_run_repo`): its `refs/notes/ci` fetched, from the
   folder there or over ssh, since that Mac has no GitHub login to push
   them. The hash's own mark alone.
@@ -510,7 +538,7 @@ ci/merge.sh <hash> <source-branch> main
   kept; here, and in the run Mac's
   checkout; the worktree removed. A step that fails is said and the
   rest goes on. A branch checked out here stays, said.
-- **The values,** in `ci/lib.sh`'s block: the remote (`ci_remote`), the
+- **The values,** in `ci/settings.sh`: the remote (`ci_remote`), the
   main branch (`ci_main`), the run Mac's checkout (`ci_run_repo`) and
   its origin where that is not this repo (`ci_run_origin`).
 
@@ -525,11 +553,11 @@ its id, since 2026-12-14); the last line green while only accepted advisories
 remain, else red with every id no one accepted (a crate's
 `<id> (<crate>) in <lock>`, a package's `<id> (<package>)`), exit 1.
 A lock or npm with no report keeps why, the first 300 bytes of its
-answer and its errors in the output. The project's locks and list are
-the values at the script's top:
+answer and its errors in the output. The locks are `ci/settings.sh`'s
+`ci_locks`, npm on by its `ci_npm`:
 
 ```bash
-node security/advisories.mjs
+CI_LOCKS='Cargo.lock src-tauri/Cargo.lock e2e/Cargo.lock' CI_NPM=1 node ci/shared/advisories.mjs
 ```
 
 - **It blocks the merge until it is fixed** (the maintainer's call,
@@ -542,7 +570,7 @@ node security/advisories.mjs
 - **Audited afresh at every hash,** never carried over from another
   ("as <hash>", "no lock changed"): an advisory is published with no
   lock change.
-- **npm has no ignore file:** `security/advisories.mjs` holds `npm audit`'s
+- **npm has no ignore file:** `advisories.mjs` holds `npm audit`'s
   ids against `.claude/deps.md`'s accepted list (its `### npm` part
   alone, another kind's GHSA ids never npm's), names a new one, and
   names in the last line an accepted one npm no longer reports, only
@@ -620,7 +648,7 @@ page of its own (`tests/js/script.mjs`). `npm run lint` runs them too:
   size.
 - `alpine.test.mjs`: what Alpine's CSP build reads and refuses, and why
   (`tests/js/alpine.mjs`, below).
-- `advisories.test.mjs`: `security/advisories.mjs`'s reading of cargo
+- `advisories.test.mjs`: shared CI's `advisories.mjs`'s reading of cargo
   audit's and npm's answers and of the accepted list, and its verdict.
 - `in-page.test.mjs`: the app's scripts in its page (`src-tauri/in-page/`):
   the theme-color, the bars as one event, Bold text's mark.

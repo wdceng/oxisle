@@ -1,6 +1,7 @@
-// security/advisories.mjs's reading of cargo audit's and npm's answers and of
-// .claude/deps.md's accepted list, and its verdict. `npm test` runs it;
-// the whole script at a hash is tests/scripts.rs's.
+// Shared CI's advisories.mjs (its copy in ci/shared/): its reading of cargo
+// audit's and npm's answers and of .claude/deps.md's accepted list, and its
+// verdict. `npm test` runs it; the whole script at a hash is
+// tests/scripts.rs's.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -10,7 +11,7 @@ import {
   reported,
   unanswered,
   verdict,
-} from "../../security/advisories.mjs";
+} from "../../ci/shared/advisories.mjs";
 
 test("cargo audit's vulnerabilities are read by id, its warnings as words", () => {
   const { found, warned } = crates(

@@ -249,10 +249,6 @@ if [[ -n ${E2E_LANES:-} ]]; then
   read -ra lanes_named <<<"$E2E_LANES"
 fi
 
-# A command given its seconds (`in_time`).
-# shellcheck source=e2e/lib/in_time.sh
-source "$root/e2e/lib/in_time.sh"
-
 # Whether a lane starts a device, a Simulator or an emulator.
 is_device() {
   local twin=${1%-low}
