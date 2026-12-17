@@ -5,7 +5,7 @@
 # admin's cookie never reaches, and attacked on their own; then the
 # throwaway site signed in as its seeded admin by a session cookie the
 # scan (security/sign-in.sh's) puts on every request to its own name (ZAP_AUTH_HEADER, _VALUE, _SITE):
-# the classic spider, then a browser's (htmx's and Alpine's links), the
+# the classic spider, then a browser's signed out (htmx's and Alpine's links), the
 # passive rules, then the active scan's attacks, then a summary and two
 # reports in /zap/wrk (target/security/). Every rule below was decided,
 # its reason on the line above it.
@@ -140,14 +140,16 @@ jobs:
     parameters:
       context: site
       maxDuration: 3
-  # Strict: the browser's requests outside the context stopped at ZAP's
-  # proxy, so a click on "Sign out", which its logout avoidance may take
-  # for no logout, never reaches /logout (an islands app on this stack,
-  # 2026-12-01). The site loads nothing from elsewhere (its CSP), so
-  # nothing else is lost.
+  # The browser's crawl signed out, by the second name the admin's cookie
+  # never reaches: signed in, it submitted the "Sign out" form and ended
+  # the scan's session (2026-12-17, ZAP 2.17.1, client add-on 0.35.0; its
+  # logout avoidance skips the button's click, not the form's own submit,
+  # and neither Strict nor the context's excludePaths stopped the POST).
+  # The signed-in pages are still crawled by the classic spider above and
+  # attacked signed in. Strict: nothing loaded from elsewhere (the CSP).
   - type: spiderClient
     parameters:
-      context: site
+      context: visitor
       maxDuration: 3
       scopeCheck: Strict
   - type: passiveScan-wait
