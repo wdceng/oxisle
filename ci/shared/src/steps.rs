@@ -132,7 +132,7 @@ pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
 
 /// The step, its group and every process under it, stopped and waited for:
 /// a TERM, then a KILL to those still there after the grace.
-fn stop(child: &mut Child) -> Result<()> {
+pub fn stop(child: &mut Child) -> Result<()> {
     let tree = tree_of(child.id());
     signal_all(Some(child.id()), &tree, Signal::TERM);
     let end = Instant::now() + GRACE;

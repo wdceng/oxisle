@@ -1,4 +1,4 @@
-//! The scan's own posts (`security/scan.sh`, `security/zap.yaml`), sent
+//! The scan's own posts (`cargo xtask scan`, `security/zap.yaml`), sent
 //! here as the scan sends them: ZAP's requestor's, each taken by its form,
 //! so its attacks start from a post the form reads; and the scan's empty
 //! forged post let through from our own page, answered by the form's own
@@ -109,20 +109,21 @@ async fn every_post_the_scan_sends_first_is_taken_by_its_form() {
     .await;
 }
 
-/// The scan's forged posts let through from our own page (`security/scan.sh`,
-/// `post`) are empty, and the form answers one with its own answer: every
-/// post to `/forgot` gets the same page at once, so its time and its
-/// status tell nothing. The status the scan wants, so anything else, a 5xx
-/// above all, fails its run.
+/// The scan's forged posts let through from our own page (shared CI's
+/// scan, the settings' `forged`) are empty, and the form answers one with
+/// its own answer: every post to `/forgot` gets the same page at once, so
+/// its time and its status tell nothing. The status the scan wants, so
+/// anything else, a 5xx above all, fails its run.
 #[tokio::test]
 #[serial]
 async fn an_empty_post_from_our_own_page_gets_its_forms_own_answer() {
-    let scan = std::fs::read_to_string("security/scan.sh").expect("security/scan.sh");
-    let want = 200;
-    assert!(
-        scan.contains(&format!("\n  local want=$1 what=$2 answer={want} got\n")),
-        "security/scan.sh wants no {want} from /forgot"
-    );
+    let settings = std::fs::read_to_string("xtask/src/main.rs").expect("xtask/src/main.rs");
+    let want: u16 = settings
+        .split_once("path: \"/forgot\",")
+        .and_then(|(_, rest)| rest.trim_start().strip_prefix("passed: "))
+        .and_then(|rest| rest.split_once(','))
+        .and_then(|(passed, _)| passed.parse().ok())
+        .expect("xtask/src/main.rs: the scan's forged post to /forgot and its answer");
     request::<App, _, _>(|request, _ctx| async move {
         let response = request
             .post("/forgot")

@@ -3,7 +3,7 @@
 # 2026-12-01; as an islands app on this stack): built into target/e2e, its
 # own ports, a fresh database, its own Mailpit and the server, waited for
 # and stopped on every path. Sourced by e2e/run.sh, the browser lanes, and
-# security/scan.sh, the scanners, each from the repo's root (`root`, the
+# security/site.sh, the scan's site, each from the repo's root (`root`, the
 # shell in it), with the run's ports, `site`, `smtp` and `web`, and its
 # folder, `lane`.
 
@@ -14,7 +14,8 @@ export LOCO_ENV=e2e
 
 # The lanes of this repo running now beside this run, a name a line: each a
 # bash whose script is run.sh, its folder this repo's, this run and its own
-# parents left out; and the scan (`security/scan.sh`), as `scan`, which
+# parents left out; and the scan's site (`security/site.sh`, which
+# `cargo xtask scan` starts), as `scan`, which
 # serves the same site, as an islands app on this stack sees it
 # (2026-12-04). Never a shell whose words name either: a waiter's
 # `bash -c '…; e2e/run.sh beta'` is no lane (an islands app on this stack,
@@ -27,7 +28,7 @@ lanes_running() {
     pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)
     ancestors+="$pid "
   done
-  for other in $(pgrep -f '^([^ ]*/)?bash ([^ ]*/)?(e2e/run\.sh |security/scan\.sh( |$))' || true); do
+  for other in $(pgrep -f '^([^ ]*/)?bash ([^ ]*/)?(e2e/run\.sh |security/site\.sh( |$))' || true); do
     [[ $ancestors == *" $other "* ]] && continue
     # A subshell of this run's own parent (a family's boot watcher) has
     # its parent's words and is no lane beside it.
@@ -41,7 +42,7 @@ lanes_running() {
     # stopped without a word when one did).
     folder=$(lsof -a -p "$other" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p') || continue
     [[ $folder == "$here" ]] || continue
-    ps -o command= -p "$other" 2>/dev/null | sed -nE 's/.*e2e\/run\.sh ([a-z0-9-]+).*/\1/p; s/.*security\/scan\.sh.*/scan/p' || true
+    ps -o command= -p "$other" 2>/dev/null | sed -nE 's/.*e2e\/run\.sh ([a-z0-9-]+).*/\1/p; s/.*security\/site\.sh.*/scan/p' || true
   done
 }
 

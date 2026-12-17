@@ -3,8 +3,8 @@
 //! port or a running scan, a full run's two halves, every bar's lanes once,
 //! an app lane's lock, a lane's summary, an emulator's crash, and
 //! `e2e/full.sh`'s lines to the
-//! results log, and `security/scan.sh`'s refusals, ports, buckets and
-//! verdicts, read by running the scripts' own lines in bash. Nothing
+//! results log, and the scan's own parts (`security/site.sh`'s refusals,
+//! its ports, buckets, ZAP rules and pins, held to shared CI's), read by running the scripts' own lines in bash. Nothing
 //! here starts a site, a browser or a device: a script that is run is a
 //! copy in a folder of its own, its lanes stand-ins. As an islands app on
 //! this stack tests its own.
@@ -901,7 +901,7 @@ fn a_lane_run_alone_is_refused_at_its_build_while_the_scan_runs() {
     // A bash that stays one (no `exec`) and ends within a tenth of a
     // second of its kill.
     let scan = scratch.write(
-        "security/scan.sh",
+        "security/site.sh",
         "for _ in $(seq 200); do sleep 0.1; done\n",
     );
     let mut scanning = Command::new(bash())
@@ -2184,150 +2184,6 @@ fn the_shared_copy_is_the_pinned_tree() {
     }
 }
 
-/// ci/prepare.sh's world: `project`, a repo with ci/prepare.sh and two
-/// migrations, beside its development database caught while
-/// open: the older migration in the main file, the newest in its WAL
-/// alone, as a start leaves it (2026-11-27).
-fn prepare_world(scratch: &Scratch) -> PathBuf {
-    scratch.write("project/ci/prepare.sh", &read("ci/prepare.sh"));
-    scratch.write("project/migration/src/lib.rs", "");
-    scratch.write("project/migration/src/m20260101_000000_old.rs", "");
-    scratch.write("project/migration/src/m20260202_000000_new.rs", "");
-    let project = scratch.path().join("project");
-    committed(&project);
-    let live = scratch.path().join("live");
-    fs::create_dir_all(&live).expect("the live folder");
-    let sqlite = |statements: &[&str]| {
-        let done = Command::new("sqlite3")
-            .arg("app_development.sqlite")
-            .args(statements)
-            .current_dir(&live)
-            .output()
-            .expect("sqlite3 runs");
-        assert!(done.status.success(), "{}", stderr(&done));
-    };
-    sqlite(&[
-        "CREATE TABLE seaql_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);",
-        "INSERT INTO seaql_migrations VALUES ('m20260101_000000_old', 1);",
-        "PRAGMA journal_mode=WAL;",
-    ]);
-    sqlite(&[
-        "PRAGMA wal_autocheckpoint=0;",
-        "INSERT INTO seaql_migrations VALUES ('m20260202_000000_new', 2);",
-        ".shell cp app_development.sqlite app_development.sqlite-wal app_development.sqlite-shm ../project/",
-    ]);
-    project
-}
-
-/// ci/prepare.sh from the project's repo, as the maintainer's shell runs
-/// it (SQLX_OFFLINE=true, a CARGO_TARGET_DIR of the caller's), its scratch
-/// folders under `tmp`, `cargo` the stand-in's body after it notes its
-/// call (its settings, its words, the files beside its database): what it
-/// did, and the calls.
-fn prepare_sh(scratch: &Scratch, cargo: &str, args: &[&str]) -> (Output, String) {
-    let calls = scratch.path().join("calls");
-    let _ = fs::remove_file(&calls);
-    let note = format!(
-        "{{ echo \"$SQLX_OFFLINE|$DATABASE_URL|$CARGO_TARGET_DIR|$*\"; ls \"$(dirname \"${{DATABASE_URL#sqlite://}}\")\"; }} >> '{}'",
-        calls.display()
-    );
-    let path = stand_ins(scratch, &[("cargo", &format!("{note}\n{cargo}"))]);
-    let tmp = scratch.path().join("tmp");
-    fs::create_dir_all(&tmp).expect("the scratch folders' folder");
-    let ran = Command::new("/bin/bash")
-        .arg("ci/prepare.sh")
-        .args(args)
-        .current_dir(scratch.path().join("project"))
-        .env("PATH", path)
-        .env("HOME", scratch.path())
-        .env("TMPDIR", &tmp)
-        .env("SQLX_OFFLINE", "true")
-        .env("CARGO_TARGET_DIR", CALLERS_TARGET)
-        .env_remove("DATABASE_URL")
-        .stdin(Stdio::null())
-        .output()
-        .expect("ci/prepare.sh runs");
-    (ran, fs::read_to_string(&calls).unwrap_or_default())
-}
-
-/// ci/prepare.sh prepares against a copy of the development database
-/// with its -wal and -shm, so a migration still in the WAL counts:
-/// `cargo sqlx prepare` over every crate's targets, SQLX_OFFLINE=false and
-/// DATABASE_URL on its one command, built in ci/lib.sh's folder, the copy
-/// gone after. Refused, no prepare, where the copy lacks the newest
-/// migration or there is no database; a failed prepare says how the cache
-/// comes back; a word after it exits 2.
-#[test]
-fn the_prepare_reads_a_copy_with_its_wal_and_the_newest_migration() {
-    let scratch = Scratch::new("ci-prepare");
-    let project = prepare_world(&scratch);
-    let tmp = scratch.path().join("tmp");
-    let left = || fs::read_dir(&tmp).map(Iterator::count).unwrap_or_default();
-
-    let (ran, calls) = prepare_sh(&scratch, "exit 0", &[]);
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(
-        stdout(&ran).trim(),
-        "ci/prepare.sh: .sqlx/ rewritten from app_development.sqlite at m20260202_000000_new"
-    );
-    let lines: Vec<&str> = calls.lines().collect();
-    let target = fs::canonicalize(&project)
-        .expect("the project")
-        .join("target/claude");
-    let (settings, words) = lines[0].rsplit_once('|').expect("the call's words");
-    assert_eq!(
-        words,
-        "sqlx prepare --workspace -- --workspace --all-targets"
-    );
-    let (settings, built) = settings.rsplit_once('|').expect("its target folder");
-    assert_eq!(built, target.display().to_string());
-    let (offline, url) = settings.split_once('|').expect("its database");
-    assert_eq!(offline, "false");
-    assert!(
-        url.starts_with(&format!("sqlite://{}/prepare.", tmp.display()))
-            && url.ends_with("/app_development.sqlite"),
-        "{url}"
-    );
-    assert_eq!(
-        lines[1..],
-        [
-            "app_development.sqlite",
-            "app_development.sqlite-shm",
-            "app_development.sqlite-wal"
-        ]
-    );
-    assert_eq!(left(), 0, "the copy left behind");
-
-    let (ran, calls) = prepare_sh(&scratch, "exit 1", &[]);
-    assert_eq!(ran.status.code(), Some(1), "{}", stderr(&ran));
-    assert!(stderr(&ran).contains("git checkout -- .sqlx puts the cache back"));
-    assert!(!calls.is_empty());
-    assert_eq!(left(), 0, "the copy left behind");
-
-    scratch.write("project/migration/src/m20260303_000000_newer.rs", "");
-    let (ran, calls) = prepare_sh(&scratch, "exit 0", &[]);
-    assert_eq!(ran.status.code(), Some(1), "{}", stderr(&ran));
-    assert_eq!(
-        stderr(&ran).trim(),
-        "ci/prepare.sh: nothing prepared: the copy's newest migration is m20260202_000000_new, migration/src's m20260303_000000_newer: apply it first (a start, or cargo loco db migrate)"
-    );
-    assert_eq!(calls, "", "prepared without the newest migration");
-    assert_eq!(left(), 0, "the copy left behind");
-
-    for side in ["", "-wal", "-shm"] {
-        fs::remove_file(project.join(format!("app_development.sqlite{side}")))
-            .expect("the database");
-    }
-    let (ran, calls) = prepare_sh(&scratch, "exit 0", &[]);
-    assert_eq!(ran.status.code(), Some(1), "{}", stderr(&ran));
-    assert!(stderr(&ran).contains("nothing prepared: no app_development.sqlite"));
-    assert_eq!(calls, "");
-
-    let (ran, calls) = prepare_sh(&scratch, "exit 0", &["now"]);
-    assert_eq!(ran.status.code(), Some(2), "{}", stderr(&ran));
-    assert_eq!(calls, "");
-}
-
 /// A `bin` folder in the scratch with each `(name, body)` a shell program,
 /// and the PATH that finds them before the Mac's own.
 fn stand_ins(scratch: &Scratch, programs: &[(&str, &str)]) -> String {
@@ -2341,85 +2197,43 @@ fn stand_ins(scratch: &Scratch, programs: &[(&str, &str)]) -> String {
     )
 }
 
-/// scan.sh copied in as `security/scan.sh`, with the two files it sources,
-/// so its root is this folder.
-fn with_scan_sh(name: &str) -> Scratch {
+/// The scan's site script copied in as `security/site.sh`, with the file
+/// it sources, so its root is this folder.
+fn with_site_sh(name: &str) -> Scratch {
     let scratch = Scratch::new(name);
-    scratch.write("security/scan.sh", &read("security/scan.sh"));
+    scratch.write("security/site.sh", &read("security/site.sh"));
     scratch.write("e2e/lib/site.sh", &read("e2e/lib/site.sh"));
-    ci_files(&scratch, "");
     scratch
 }
 
-/// scan.sh started from its own folder (`./scan.sh`) starts again by its
-/// full path, so `lanes_running` sees it; the copy stops at the line after
-/// its restart and says how it runs.
-#[test]
-fn a_scan_started_by_another_path_starts_again_by_its_own() {
-    let restart =
-        "[[ $0 == *security/scan.sh ]] || exec \"$BASH\" \"$root/security/scan.sh\" \"$@\"\n";
-    let source = read("security/scan.sh");
-    assert!(source.contains(restart), "scan.sh: its restart");
-    let scratch = with_scan_sh("scan-restart");
-    scratch.write(
-        "security/scan.sh",
-        &source.replacen(
-            restart,
-            &format!("{restart}echo \"ran as $0 $*\"; exit 0\n"),
-            1,
-        ),
-    );
-    let full = fs::canonicalize(scratch.path())
-        .expect("the scratch folder")
-        .join("security/scan.sh");
-    let output = Command::new(bash())
-        .arg("./scan.sh")
-        .current_dir(scratch.path().join("security"))
-        .stdin(Stdio::null())
-        .output()
-        .expect("the copy runs");
-    assert_eq!(
-        stdout(&output).trim(),
-        format!("ran as {}", full.display()),
-        "{}",
-        stderr(&output)
-    );
-}
-
-/// The copy's scan.sh run by `shell`, `docker` a stand-in of its body,
-/// `cargo` one that notes it was asked, `env` added.
-fn scan_sh(scratch: &Scratch, shell: &str, docker: &str, env: &[(&str, &str)]) -> Output {
+/// The copy's site.sh run by `shell`, `cargo` a stand-in that notes it
+/// was asked.
+fn site_sh(scratch: &Scratch, shell: &str) -> Output {
     let asked = scratch.path().join("cargo-asked");
     let path = stand_ins(
         scratch,
-        &[
-            ("docker", docker),
-            ("cargo", &format!("touch '{}'", asked.display())),
-        ],
+        &[("cargo", &format!("touch '{}'", asked.display()))],
     );
-    let mut command = Command::new(shell);
-    command
-        .arg(scratch.path().join("security/scan.sh"))
+    Command::new(shell)
+        .arg(scratch.path().join("security/site.sh"))
         .env("PATH", path)
         .env_remove("E2E_BUILT")
-        .stdin(Stdio::null());
-    for (key, value) in env {
-        command.env(key, value);
-    }
-    command.output().expect("the copy of scan.sh runs")
+        .stdin(Stdio::null())
+        .output()
+        .expect("the copy of site.sh runs")
 }
 
-/// Whether the copy's scan asked for a build, or started its site.
-fn scan_started(scratch: &Scratch) -> bool {
+/// Whether the copy asked for a build, or started its site.
+fn site_started(scratch: &Scratch) -> bool {
     scratch.path().join("cargo-asked").exists()
         || scratch.path().join("target/security/server.log").exists()
 }
 
-/// The Mac's own bash 3.2 is refused by the scan with its reason, exit 2,
-/// before anything. Shown where `/bin/bash` is older than 4, as on every
-/// Mac.
+/// The Mac's own bash 3.2 is refused by the scan's site with its reason,
+/// exit 2, before anything. Shown where `/bin/bash` is older than 4, as on
+/// every Mac.
 #[test]
-fn an_old_bash_is_refused_by_the_scan_before_anything_starts() {
+fn an_old_bash_is_refused_by_the_scans_site_before_anything_starts() {
     let Ok(version) = Command::new("/bin/bash")
         .args(["-c", "echo ${BASH_VERSINFO[0]}"])
         .output()
@@ -2429,8 +2243,8 @@ fn an_old_bash_is_refused_by_the_scan_before_anything_starts() {
     if stdout(&version).trim().parse::<u32>().unwrap_or(0) >= 4 {
         return;
     }
-    let scratch = with_scan_sh("scan-old-bash");
-    let refused = scan_sh(&scratch, "/bin/bash", "exit 0", &[]);
+    let scratch = with_site_sh("scan-old-bash");
+    let refused = site_sh(&scratch, "/bin/bash");
     assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
     assert!(
         stderr(&refused).contains("needs bash 4 or newer"),
@@ -2438,75 +2252,30 @@ fn an_old_bash_is_refused_by_the_scan_before_anything_starts() {
         stderr(&refused)
     );
     assert!(
-        !scratch.path().join("target").exists() && !scan_started(&scratch),
+        !scratch.path().join("target").exists() && !site_started(&scratch),
         "something started before the refusal"
     );
 }
 
-/// A scanner's image missing from Docker, or the Nuclei templates missing,
-/// stops the scan with what is missing and exit 1, before its folder, its
-/// build or its site. Docker a stand-in: the Mac's own is never asked.
+/// The scan's site whose Mailpit port something else holds stops with the
+/// port and exit 1, before its build and its site (the site's own port is
+/// the scan's to check); held here, unless a scan of the Mac's holds it
+/// already.
 #[test]
-fn the_scan_refuses_without_its_images_or_templates() {
-    for (docker, said) in [
-        (
-            "exit 1",
-            "in Docker (docs/prerequisites.md, The security scan)",
-        ),
-        ("exit 0", "no Nuclei templates at"),
-    ] {
-        let scratch = with_scan_sh("scan-missing");
-        let missing = scratch.path().join("no-templates");
-        let refused = scan_sh(
-            &scratch,
-            bash(),
-            docker,
-            &[(
-                "E2E_NUCLEI_TEMPLATES",
-                missing.to_str().expect("a temporary folder in UTF-8"),
-            )],
-        );
-        assert_eq!(
-            refused.status.code(),
-            Some(1),
-            "{said}: {}",
-            stderr(&refused)
-        );
-        assert!(
-            stderr(&refused).contains(said),
-            "{said}: {}",
-            stderr(&refused)
-        );
-        assert!(
-            !scratch.path().join("target").exists() && !scan_started(&scratch),
-            "{said}: something started before the refusal"
-        );
-    }
-}
-
-/// A scan whose site's port something else holds stops with the port and
-/// exit 1, before its build and its site; held here, unless a scan of the
-/// Mac's holds it already.
-#[test]
-fn the_scan_refuses_a_taken_port_before_its_build() {
-    let scratch = with_scan_sh("scan-port");
-    let held = std::net::TcpListener::bind(("127.0.0.1", 5181)).ok();
-    let refused = scan_sh(
-        &scratch,
-        bash(),
-        "exit 0",
-        &[("E2E_NUCLEI_TEMPLATES", scratch.str())],
-    );
+fn the_scans_site_refuses_a_taken_port_before_its_build() {
+    let scratch = with_site_sh("scan-port");
+    let held = std::net::TcpListener::bind(("127.0.0.1", 1121)).ok();
+    let refused = site_sh(&scratch, bash());
     drop(held);
     assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
     assert!(
-        stderr(&refused).contains("port 5181 is taken"),
+        stderr(&refused).contains("port 1121 is taken"),
         "{}",
         stderr(&refused)
     );
     assert!(
-        !scan_started(&scratch),
-        "the scan built or started its site over a taken port"
+        !site_started(&scratch),
+        "the scan's site built or started over a taken port"
     );
 }
 
@@ -2544,18 +2313,25 @@ fn the_scans_ports_are_none_of_the_lanes() {
             numbers.iter().map(move |n| first + n)
         })
         .collect();
-    let scan: Vec<u16> = read("security/scan.sh")
+    let site_sh = read("security/site.sh");
+    let scan: Vec<u16> = site_sh
         .lines()
         .find(|line| line.starts_with("site=") && line.contains(" smtp="))
-        .expect("scan.sh: its ports' line")
+        .expect("site.sh: its ports' line")
         .split_whitespace()
         .map(|pair| {
             pair.split_once('=')
                 .and_then(|(_, port)| port.parse().ok())
-                .unwrap_or_else(|| panic!("scan.sh: {pair} is no port"))
+                .unwrap_or_else(|| panic!("site.sh: {pair} is no port"))
         })
         .collect();
-    assert_eq!(scan.len(), 3, "scan.sh: {scan:?}");
+    assert_eq!(scan.len(), 3, "site.sh: {scan:?}");
+    // The site's port is the settings' too: the scan reaches it there.
+    assert!(
+        read("xtask/src/main.rs").contains(&format!("port: {},", scan[0])),
+        "xtask/src/main.rs: the scan's port is not site.sh's {}",
+        scan[0]
+    );
     for port in scan {
         assert!(!lanes.contains(&port), "the scan's port {port} is a lane's");
     }
@@ -2565,35 +2341,27 @@ fn the_scans_ports_are_none_of_the_lanes() {
 /// one cannot leave the attacks refused without a word.
 #[test]
 fn the_buckets_the_scan_raises_are_the_ones_the_site_reads() {
-    let scan = read("security/scan.sh");
+    let settings = read("xtask/src/main.rs");
     let config = read("config/e2e.yaml");
-    let raised: Vec<&str> = scan
+    let raised: Vec<&str> = settings
         .lines()
-        .filter_map(|line| line.strip_prefix("export E2E_")?.split_once("_BURST="))
-        .map(|(name, _)| name)
+        .find_map(|line| line.trim().strip_prefix("raised: &["))
+        .expect("xtask/src/main.rs: the scan's `raised`")
+        .trim_end_matches("],")
+        .split(", ")
+        .map(|name| name.trim_matches('"'))
         .collect();
-    assert_eq!(raised, ["RATE", "AUTH"], "scan.sh's raised buckets");
+    assert_eq!(
+        raised,
+        ["E2E_RATE_BURST", "E2E_AUTH_BURST"],
+        "the scan's raised buckets"
+    );
     for name in raised {
         assert!(
-            config.contains(&format!("get_env(name=\"E2E_{name}_BURST\"")),
-            "config/e2e.yaml reads no E2E_{name}_BURST"
+            config.contains(&format!("get_env(name=\"{name}\"")),
+            "config/e2e.yaml reads no {name}"
         );
     }
-}
-
-/// The Python program scan.sh runs at the first `-c '` line at or after
-/// the one holding `marker`: the lines after it up to the one that starts
-/// with its closing quote, bash's `'\''` read back as a quote.
-fn scan_python(marker: &str) -> String {
-    let text = read("security/scan.sh");
-    let mut lines = text
-        .lines()
-        .skip_while(|line| !line.contains(marker))
-        .skip_while(|line| !line.ends_with("-c '"));
-    assert!(lines.next().is_some(), "scan.sh: no Python at `{marker}`");
-    let body: Vec<&str> = lines.take_while(|line| !line.starts_with('\'')).collect();
-    assert!(!body.is_empty(), "scan.sh: an empty Python at `{marker}`");
-    body.join("\n").replace("'\\''", "'") + "\n"
 }
 
 /// `program` run by Python with `args`, which must succeed.
@@ -2609,217 +2377,14 @@ fn python(program: &str, args: &[&str]) -> Output {
     said
 }
 
-/// A request's line in the site's log, as tower-http writes it at debug
-/// in the request's span (src/middleware/request_log.rs), colours and all.
-fn request_line(status: u16, method: &str, path: &str) -> String {
-    format!(
-        "\x1b[2m2026-12-09T08:42:56.514962Z\x1b[0m \x1b[34mDEBUG\x1b[0m \x1b[1mhttp-request\x1b[0m: \x1b[2mtower_http::trace::on_response\x1b[0m\x1b[2m:\x1b[0m finished processing request \x1b[3mlatency\x1b[0m\x1b[2m=\x1b[0m0 ms \x1b[3mstatus\x1b[0m\x1b[2m=\x1b[0m{status} \x1b[2m\x1b[3mhttp.method\x1b[0m\x1b[2m=\x1b[0m{method} \x1b[3mhttp.path\x1b[0m\x1b[2m=\x1b[0m{path} \x1b[3mhttp.version\x1b[0m\x1b[2m=\x1b[0mHTTP/1.1\n"
-    )
-}
-
-/// The scan reads the site's own log: the routes that answered, once
-/// each, without a miss's 404, a 405 or a file; the 429s; every 5xx; and
-/// the signed-out forms no post of the scan reached, a post before the
-/// scan (the admin's own sign-up) not counted. The two last fail the run.
-#[test]
-fn the_scan_reads_the_routes_a_5xx_and_the_unposted_forms_from_the_sites_log() {
-    let scratch = Scratch::new("scan-log");
-    let log: String = [
-        "the server started\n".to_string(),
-        request_line(303, "POST", "/register"),
-        request_line(200, "GET", "/"),
-        request_line(200, "GET", "/?q=scan"),
-        request_line(200, "GET", "/pkg/oxisle.js"),
-        request_line(404, "GET", "/wp-login.php"),
-        request_line(405, "PUT", "/login"),
-        request_line(422, "POST", "/login"),
-        request_line(429, "POST", "/forgot"),
-        request_line(303, "POST", "/reset"),
-        request_line(200, "POST", "/verify"),
-        request_line(500, "GET", "/search?q=%27"),
-    ]
-    .concat();
-    let path = scratch.write("server.log", &log);
-    let program = scan_python("if ! broke=$(python3 -I -c '");
-    let said = python(&program, &[path.to_str().expect("UTF-8"), "2"]);
-    assert_eq!(stdout(&said).trim(), "3", "{}", stderr(&said));
-    assert_eq!(
-        stderr(&said).lines().collect::<Vec<_>>(),
-        [
-            "The routes that answered the scan: 6 (target/security/server.log); 1 requests refused by a bucket (429)",
-            "   GET /",
-            "   POST /forgot",
-            "   POST /login",
-            "   POST /register",
-            "   POST /reset",
-            "   POST /verify",
-            "   broke: 500 GET /search?q=%27",
-            "   no post from the scan: POST /register",
-            "   no post from the scan: POST /verify/resend",
-        ]
-    );
-}
-
-/// Nuclei's findings kept to the site's own port, another port's counted
-/// apart: its templates probe the Mac's other ports, where another
-/// project's site may answer.
-#[test]
-fn the_scans_nuclei_findings_are_its_sites_alone() {
-    let scratch = Scratch::new("nuclei-findings");
-    let found = [
-        r#"{"template-id":"ours-by-address","info":{"severity":"low"},"matched-at":"http://host.docker.internal:5181/x"}"#,
-        r#"{"template-id":"ours-by-port","info":{"severity":"info"},"matched-at":"host.docker.internal","port":"5181"}"#,
-        r#"{"template-id":"elsewhere","info":{"severity":"high"},"matched-at":"http://host.docker.internal:5160/"}"#,
-    ]
-    .join("\n");
-    let path = scratch.write("nuclei.jsonl", &format!("{found}\n"));
-    let program = scan_python("# Our site's findings alone");
-    let said = python(&program, &[path.to_str().expect("UTF-8"), "5181"]);
-    assert_eq!(
-        stdout(&said).lines().collect::<Vec<_>>(),
-        [
-            "Nuclei's findings on the site (target/security/nuclei.jsonl): 2 (1 on other ports, not ours)",
-            "   low: ours-by-address http://host.docker.internal:5181/x",
-            "   info: ours-by-port host.docker.internal",
-        ]
-    );
-}
-
-/// The scan counts the requests Nuclei lost on the site, from its error
-/// log: network errors on the site's own port, never another port's, a
-/// template's own complaint, nor the templates whose requests never end
-/// their headers; a blank line skipped, no log at all none lost.
-#[test]
-fn the_scan_counts_the_requests_nuclei_lost_on_the_site() {
-    let scratch = Scratch::new("nuclei-lost");
-    let errors = [
-        r#"{"template":"/templates/http/cves/2023/CVE-2023-34362.yaml","address":"host.docker.internal:5181","error":"cause=\"context deadline exceeded (Client.Timeout exceeded while awaiting headers)\""}"#,
-        r#"{"template":"/templates/http/a/b.yaml","input":"http://host.docker.internal:5181","error":"cause=\"i/o timeout\""}"#,
-        "",
-        r#"{"template":"/templates/http/cves/2019/CVE-2019-12988.yaml","address":"host.docker.internal:5181","error":"cause=\"i/o timeout\""}"#,
-        r#"{"template":"/templates/http/c.yaml","address":"host.docker.internal:5160","error":"cause=\"connection refused\""}"#,
-        r#"{"template":"CVE-2022-24637","address":"host.docker.internal:5181","error":"cause=\"No parameter 'serializedobj' found.\""}"#,
-    ]
-    .join("\n");
-    let path = scratch.write("nuclei-errors.jsonl", &format!("{errors}\n"));
-    let program = scan_python("if ! lost=$(python3 -I -c '");
-    let said = python(&program, &[path.to_str().expect("UTF-8"), "5181"]);
-    assert_eq!(stdout(&said).trim(), "2", "{}", stderr(&said));
-    assert_eq!(
-        stderr(&said).lines().collect::<Vec<_>>(),
-        [
-            "Nuclei lost the site on 2 requests (target/security/nuclei-errors.jsonl)",
-            "   CVE-2023-34362.yaml",
-            "   b.yaml",
-        ]
-    );
-    let none = scratch.path().join("no-errors.jsonl");
-    let said = python(&program, &[none.to_str().expect("UTF-8"), "5181"]);
-    assert_eq!(stdout(&said).trim(), "0");
-}
-
-/// Nuclei's own exit kept and judged: any but 0 fails the run.
-#[test]
-fn the_scan_fails_where_nuclei_did() {
-    let scan = read("security/scan.sh");
-    let call = scan
-        .split_once("docker run --rm --name \"$nuclei_box\"")
-        .and_then(|(_, rest)| rest.split_once("\n\n"))
-        .map(|(call, _)| call)
-        .expect("Nuclei's run");
-    assert!(
-        call.trim_end().ends_with("|| nuclei_exit=$?"),
-        "Nuclei's exit dropped: {call}"
-    );
-    let judged = scan
-        .split_once("if ((nuclei_exit != 0)); then")
-        .and_then(|(_, rest)| rest.split_once("\nfi\n"))
-        .map(|(body, _)| body)
-        .expect("Nuclei's exit judged");
-    assert!(judged.contains("failed=1"), "{judged}");
-}
-
-/// The scan's line in the results log on every way out once its site is
-/// started: red with the exit it stopped on, none from the trap once its
-/// verdict was said, which is the scan's last word before its exit; both
-/// scanners' containers removed either way.
-#[test]
-fn a_scan_that_stops_midway_is_logged_red() {
-    let ended = function("security/scan.sh", "scan_ended");
-    let said = run(
-        &format!(
-            "exec 3>&2\nzap_box=z nuclei_box=n\ndocker() {{ echo \"docker $*\" >&3; }}\nstop_site() {{ :; }}\nci() {{ echo \"$2 $3: $4\"; }}\nci_bin=ci\n{ended}\nverdict_said=\n(trap scan_ended EXIT; exit 3) || true\nverdict_said=1\n(trap scan_ended EXIT; exit 0)\necho end"
-        ),
-        &[],
-        &[],
-    );
-    assert_eq!(
-        stdout(&said).lines().collect::<Vec<_>>(),
-        ["scan red: did not finish, exit 3 (target/security/)", "end"],
-        "{}",
-        stderr(&said)
-    );
-    assert_eq!(
-        stderr(&said).lines().collect::<Vec<_>>(),
-        ["docker rm -f z n", "docker rm -f z n"],
-        "both containers removed on both ways out"
-    );
-    let scan = read("security/scan.sh");
-    assert!(scan.contains("trap scan_ended EXIT\n"), "the trap set");
-    for (name, box_name) in [("zap_box", "ZAP"), ("nuclei_box", "Nuclei")] {
-        assert!(
-            scan.contains(&format!("--name \"${name}\"")),
-            "{box_name}'s container runs under ${name}, the name the trap removes"
-        );
-    }
-    let last = scan
-        .rsplit_once("verdict_said=1\n")
-        .map(|(_, rest)| rest)
-        .expect("the verdict said");
-    assert!(
-        last.starts_with("\"$ci_bin\" line scan \"$verdict\" ")
-            && last.ends_with(" || true\nexit \"$failed\"\n"),
-        "the verdict's line the scan's last word: {last}"
-    );
-}
-
-/// The ZAP plan's own exit: 0 passes quietly, 2 a job's warning passes and
-/// says so, anything else fails the run and says so.
-#[test]
-fn the_scan_judges_zaps_own_exit() {
-    let judged = function("security/scan.sh", "zap_exit_judged");
-    let exit = |code: &str| run(&format!("{judged}zap_exit_judged \"$1\""), &[code], &[]);
-    let done = exit("0");
-    assert!(done.status.success(), "{}", stderr(&done));
-    assert_eq!(stderr(&done), "");
-    let warned = exit("2");
-    assert!(warned.status.success(), "{}", stderr(&warned));
-    assert!(
-        stderr(&warned).contains("ZAP's plan ended with a warning"),
-        "{}",
-        stderr(&warned)
-    );
-    for code in ["1", "3", "137"] {
-        let failed = exit(code);
-        assert_eq!(failed.status.code(), Some(1), "exit {code}");
-        assert!(
-            stderr(&failed).contains(&format!("ZAP failed (exit {code})")),
-            "{}",
-            stderr(&failed)
-        );
-    }
-}
-
 /// The scan counts the site's refusals by the line the cross-site layer
-/// logs: the words it greps are the words the layer writes.
+/// logs: the words shared CI's scan counts are the words the layer writes.
 #[test]
 fn the_scan_counts_the_refusals_by_the_layers_own_line() {
     let line = "\"cross-site post refused\"";
-    let scan = read("security/scan.sh");
-    assert_eq!(
-        scan.matches(&format!("grep -cF {line}")).count(),
-        2,
-        "the scan's count before and after its posts"
+    assert!(
+        read("ci/shared/src/scan.rs").contains(&format!("REFUSED_LINE: &str = {line};")),
+        "shared CI's scan counts another line"
     );
     assert!(
         read("src/middleware/cross_site.rs").contains(&format!("{line});")),
@@ -2827,25 +2392,57 @@ fn the_scan_counts_the_refusals_by_the_layers_own_line() {
     );
 }
 
-/// The scanners' pins written again in the docs, each the same as scan.sh's:
-/// docs/prerequisites.md's pulls, image ids and templates' tag, and
-/// security/README.md's versions.
+/// The ZAP rules the scan judges by (the settings' `zap_fail` and
+/// `zap_ignore`) are security/zap.yaml's FAIL and IGNORE rules, the same:
+/// the plan's summary and the scan's verdict one list.
 #[test]
-fn the_docs_name_the_scanners_scan_sh_pins() {
-    let scan_sh = read("security/scan.sh");
-    let pin = |name: &str| -> String {
-        scan_sh
-            .lines()
-            .find_map(|line| line.strip_prefix(&format!("{name}=")))
-            .unwrap_or_else(|| panic!("scan.sh pins {name}"))
-            .to_string()
+fn the_scans_zap_rules_are_the_plans() {
+    let plan = read("security/zap.yaml");
+    let in_plan = |action: &str| -> Vec<u32> {
+        plan.lines()
+            .filter_map(|line| line.trim().strip_prefix("- {id: "))
+            .filter_map(|rest| rest.split_once(&format!(", action: {action}}}")))
+            .map(|(id, _)| id.parse().unwrap_or_else(|_| panic!("zap.yaml: {id}")))
+            .collect()
     };
-    let (zap, nuclei) = (pin("zap_image"), pin("nuclei_image"));
-    let tag = pin("templates")
-        .split_once("nuclei-templates-")
-        .and_then(|(_, rest)| rest.strip_suffix('}'))
-        .expect("the templates' tag")
-        .to_string();
+    let settings = read("xtask/src/main.rs");
+    let in_settings = |field: &str| -> Vec<u32> {
+        settings
+            .split_once(&format!("{field}: &["))
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .unwrap_or_else(|| panic!("xtask/src/main.rs: no {field}"))
+            .0
+            .split(',')
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(|id| id.parse().unwrap_or_else(|_| panic!("{field}: {id}")))
+            .collect()
+    };
+    assert!(
+        !in_plan("FAIL").is_empty(),
+        "security/zap.yaml fails no rule"
+    );
+    assert_eq!(in_settings("zap_fail"), in_plan("FAIL"), "zap_fail");
+    assert_eq!(in_settings("zap_ignore"), in_plan("IGNORE"), "zap_ignore");
+}
+
+/// A `const <name>: &str = "<value>";` of shared CI's scan: its value.
+fn scan_const(name: &str) -> String {
+    read("ci/shared/src/scan.rs")
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("const {name}: &str = \"")))
+        .and_then(|rest| rest.strip_suffix("\";"))
+        .unwrap_or_else(|| panic!("ci/shared/src/scan.rs: no {name}"))
+        .to_string()
+}
+
+/// The scanners' pins written again in the docs, each the same as shared
+/// CI's scan's: docs/prerequisites.md's pulls, image ids and templates'
+/// tag, and security/README.md's versions.
+#[test]
+fn the_docs_name_the_scanners_shared_ci_pins() {
+    let (zap, nuclei) = (scan_const("ZAP_IMAGE"), scan_const("NUCLEI_IMAGE"));
+    let tag = scan_const("TEMPLATES_TAG");
     let prerequisites = read("docs/prerequisites.md");
     for image in [&zap, &nuclei] {
         let pull = format!("docker pull {image} ");
@@ -2883,119 +2480,5 @@ fn the_docs_name_the_scanners_scan_sh_pins() {
     assert!(
         read("security/README.md").contains(&said),
         "security/README.md: {said}"
-    );
-}
-
-/// A forged post judged by what it wants: a refusal a 403 alone, one let
-/// through the form's own 200 alone, never a 403, a 5xx or another status;
-/// no answer at all fails the run, said so, and is no refusal to find in
-/// the log. Each as expected counted. `curl` a stand-in printing `answer`,
-/// failing as curl does where it is `000`.
-#[test]
-fn a_forged_posts_answer_is_judged_by_what_it_wants() {
-    let post = function("security/scan.sh", "post");
-    for (want, answer, passes) in [
-        ("refused", "403", true),
-        ("refused", "200", false),
-        ("passed", "200", true),
-        ("passed", "403", false),
-        ("passed", "422", false),
-        ("passed", "500", false),
-        ("passed", "000", false),
-        ("refused", "000", false),
-    ] {
-        let scratch = Scratch::new("forged-post");
-        let curl = if answer == "000" {
-            "printf 000; exit 28".to_string()
-        } else {
-            format!("printf {answer}")
-        };
-        let path = stand_ins(&scratch, &[("curl", &curl)]);
-        let said = run(
-            &format!(
-                "own=http://127.0.0.1:5181 refusals=0 as_expected=0 failed=0\n{post}\npost \"$1\" \"a forged post\"\necho \"$failed $refusals $as_expected\""
-            ),
-            &[want],
-            &[("PATH", &path)],
-        );
-        let case = format!("{want} answered {answer}");
-        assert!(said.status.success(), "{case}: {}", stderr(&said));
-        let refusals = u8::from(want == "refused" && answer != "000");
-        assert_eq!(
-            stdout(&said).lines().last(),
-            Some(format!("{} {refusals} {}", u8::from(!passes), u8::from(passes)).as_str()),
-            "{case}: {}",
-            stderr(&said)
-        );
-        if answer == "000" {
-            assert!(
-                stderr(&said).contains("no answer within 10 s"),
-                "{case}: {}",
-                stderr(&said)
-            );
-        }
-    }
-}
-
-/// ZAP's verdict from its report: a High or a rule the plan FAILs counted,
-/// each said so; a rule the plan IGNOREs and a false positive (confidence
-/// 0) left out; any other alert shown, failing nothing.
-#[test]
-fn zaps_alerts_fail_the_run_on_a_high_or_a_failed_rule_alone() {
-    let scratch = Scratch::new("zap-verdict");
-    let plan = scratch.write(
-        "zap.yaml",
-        "rules:\n  - {id: 10020, action: FAIL}\n  - {id: 10096, action: IGNORE}\n",
-    );
-    let alert = |rule: &str, risk: &str, confidence: &str, name: &str| {
-        format!(
-            r#"{{"pluginid":"{rule}","riskcode":"{risk}","confidence":"{confidence}","name":"{name}","count":"1"}}"#
-        )
-    };
-    let report = format!(
-        r#"{{"site":[{{"alerts":[{},{},{},{},{}]}}]}}"#,
-        alert("10020", "1", "2", "a failed rule"),
-        alert("40012", "3", "2", "a high"),
-        alert("10096", "3", "2", "an ignored rule"),
-        alert("40014", "3", "0", "a false positive"),
-        alert("10021", "1", "2", "a low"),
-    );
-    let report = scratch.write("zap.json", &report);
-    let program = scan_python("alarms=$(python3 -I -c '");
-    let said = python(
-        &program,
-        &[
-            report.to_str().expect("UTF-8"),
-            plan.to_str().expect("UTF-8"),
-        ],
-    );
-    assert_eq!(stdout(&said).trim(), "2", "{}", stderr(&said));
-    let said = stderr(&said);
-    let line = |name: &str| {
-        said.lines()
-            .find(|line| line.contains(name))
-            .map(str::trim_end)
-    };
-    assert_eq!(
-        line("a failed rule"),
-        Some("   Low: a failed rule [10020] (1) FAILS THE RUN")
-    );
-    assert_eq!(
-        line("a high"),
-        Some("   High: a high [40012] (1) FAILS THE RUN")
-    );
-    assert_eq!(line("a low"), Some("   Low: a low [10021] (1)"));
-    assert_eq!(line("an ignored rule"), None);
-    assert_eq!(line("a false positive"), None);
-    // The real plan's every rule written as the scan reads it, so none is
-    // missed: a FAIL or an IGNORE, `{id: <n>, action: <it>}`.
-    let real = read("security/zap.yaml");
-    let rules = real.matches("- {id: ").count();
-    let read_as =
-        real.matches(", action: FAIL}").count() + real.matches(", action: IGNORE}").count();
-    assert!(rules > 0, "security/zap.yaml decides no rule");
-    assert_eq!(
-        read_as, rules,
-        "a rule of security/zap.yaml the scan does not read"
     );
 }

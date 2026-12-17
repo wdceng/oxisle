@@ -215,5 +215,6 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The checks a task passes before its commit | `ci/check.sh` (`cargo xtask check`) | `ci/shared/src/check.rs` |
 | A pushed task tip's run, started | the watcher under launchd, never a second one | `ci/watch.plist`, `ci/shared/src/watch.rs` |
 | A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
-| The SQLx cache refreshed, from a copy of the development database | `ci/prepare.sh` | `ci/prepare.sh` |
+| The SQLx cache refreshed, from a copy of the development database | `cargo xtask prepare` | `ci/shared/src/prepare.rs` |
+| The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `security/site.sh`, the sign-in `security/sign-in.sh` |
 | A script's command given its seconds (a lane, a device step) | `"$ci_bin" in-time`, through `ci/lib.sh` | `ci/shared/src/words.rs` |

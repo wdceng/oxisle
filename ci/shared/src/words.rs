@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use crate::{
     Settings, check,
     git::{self, git},
-    log, merge, nextest, run, steps, watch,
+    log, merge, nextest, prepare, run, scan, steps, watch,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -16,6 +16,8 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   run <hash> <branch> [flags]        the runs at a hash
   watch <revision>                   the watcher's pass, in the run checkout
   merge <hash> <branch> <main>       a green hash merged into main
+  prepare                            .sqlx/ rewritten from a copy of the development database
+  scan                               the site scanned by ZAP and Nuclei in Docker
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
   in-time <seconds> [--] <command>…  a step given its seconds (124 past them)
@@ -36,6 +38,8 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         "watch" => watch::watch(settings, args),
         "merge" => merge::merge(settings, args),
         "check" => check::check(settings, args),
+        "prepare" => prepare::prepare(settings, args),
+        "scan" => scan::scan(settings, args),
         "bin" => match rest {
             [] => {
                 let binary = env::current_exe().context("this binary's path not read")?;

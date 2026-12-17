@@ -71,7 +71,7 @@ Part of every run, and of the watcher once a day on main: `advisories.mjs`, carg
 
 ## The Rust version (in progress)
 
-The same jobs as a library crate, run by a small `xtask` in each project; no project uses it yet.
+The same jobs as a library crate, run by a small `xtask` in each project; the projects move to it one by one (`docs/changes/2026-12-17-rust-shared-ci.md`).
 
 | Project file | Holds |
 |---|---|
@@ -115,6 +115,9 @@ A commit's runs, in the run Mac's checkout, as `run.sh`'s (its flags the same, `
 cargo xtask run <hash> <branch>
 ```
 
+- **A run hands its steps `CI_HASH`, `CI_BRANCH`, `CI_WHERE` and `CI_BIN`:** a project's own tests of a script that calls `line` clear `CI_HASH`, `CI_BRANCH` and `CI_WHERE`, else they log the run's hash; they call the binary by `CI_BIN` where it is set.
+- **`cargo xtask bin` from many processes at once, `target/xtask` missing:** on macOS one can be killed (exit 137, nothing printed; 1 in 24 here, 2026-12-17); a test suite calls it once before its tests, or takes `CI_BIN`.
+
 - **The advisories in Rust:** `src/advisories.rs` reads cargo audit's and npm audit's JSON as `advisories.mjs` does; the `.mjs` stays for the shell version.
 
 The checks before a commit, by the working tree's xtask; prints the checks that ran, or the first red one:
@@ -122,6 +125,23 @@ The checks before a commit, by the working tree's xtask; prints the checks that 
 ```bash
 cargo xtask check
 ```
+
+The queries' cache, `.sqlx/`, rewritten from a copy of the development database (the settings' `prepare`); prints one line, or why nothing was prepared:
+
+```bash
+cargo xtask prepare
+```
+
+The site scanned by ZAP and Nuclei in Docker, on the maintainer's word alone (the settings' `scan`); prints what each scanner found and one line, green or red, to the results log:
+
+```bash
+cargo xtask scan
+```
+
+- **`security/site.sh`, the project's:** checks its mail's ports free (the scan refuses a taken `port` itself), builds (unless `E2E_BUILT=1`) and starts the throwaway site with a fresh database, bound where `E2E_BINDING` says, the raised rate variables and `RUST_LOG` as given; runs until a TERM. Its log, `target/security/server.log`, has a `finished processing request` line a request with `status=`, `http.method=` and the settings' `path_field=`, and a `cross-site post refused` line for each refusal.
+- **`security/sign-in.sh`** (where `signed_in` is set) signs in against `SCAN_SITE` and prints the cookie as `name=value`; **`security/probes.sh`** (where `probes` is set) checks `SCAN_SITE`, exit 0 green. `zap.yaml` stays the project's plan; Nuclei's config is the crate's.
+- **A lane's guard against a running scan** matches `security/site.sh` (the scan's own process is the xtask now, no `security/scan.sh`).
+- **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.3`), checked before the site starts.
 
 A green hash merged into main, by main's own xtask (never HEAD's); prints the merge, or why not:
 
@@ -141,7 +161,7 @@ cargo nextest run && node --test tests/js/
 ```
 
 - **The Rust tests** (`tests/xtask.rs`) build a scratch project's xtask by its `file://` pin, the registry vendored, no network; the run's tests use the world's demo xtask and its two settings variants (`full`, `app`), built once.
-- **This repo pins itself:** its own `ci/`, at a released hash, runs and merges it as any project's does; never at the branch's own scripts.
+- **This repo pins itself:** its own `xtask/`, at its last tag, runs and merges it as any project's does (`cargo xtask merge`); never at the branch's own code. Its watcher is `ci/watch.plist`.
 - **The guard:** `tests/guard.rs` fails on a private name, a machine's name or a private disk path in any tracked file.
 
 ## The API

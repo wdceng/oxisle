@@ -286,21 +286,20 @@ Then the cache, from a copy of the database; it prints the migration it
 read:
 
 ```bash
-ci/prepare.sh
+cargo xtask prepare
 ```
 
 Commit `.sqlx/` with the change: a build whose query is missing from the
 cache fails, every build being offline.
 
-- **Never the database itself:** the script copies it with its `-wal` and
+- **Never the database itself:** shared CI's `prepare` copies it with its `-wal` and
   `-shm` (a migration just applied can sit in the WAL alone) to a scratch
   folder, runs `cargo sqlx prepare` over every target there, and removes
   the copy. A running server holds the file.
 - **Refused where the copy lacks the newest migration:** apply it first.
   A failed prepare says how `.sqlx/` comes back.
-- **The values,** at the head of `ci/prepare.sh`: the database
-  (`ci_dev_database`), the migrations' folder (`ci_migrations`), the
-  build folder (`ci_check_target`).
+- **The values,** the settings' `prepare` (`xtask/src/main.rs`): the
+  database and the migrations' folder; it builds in `check_target`.
 - **Never `export DATABASE_URL`.** Every server's config reads it. Set it
   on the one command. The tests read `TEST_DATABASE_URL` alone, never it,
   so `cargo test` can't wipe that database (guarded in `tests/config.rs`).
