@@ -11,6 +11,7 @@ The scripts every project runs its commits with: one copy here, pinned by hash i
 | `lib.sh` | the shared functions |
 | `advisories.mjs` | cargo audit over each lock, npm audit where on |
 | `templates/` | the project's `ci/settings.sh`, `ci/lib.sh`, `ci/pin`, `ci/watch.plist` |
+| `tests/`, `Cargo.toml` | the scripts' own tests, run here alone; a project runs none of them |
 
 ## How a project pins
 
@@ -65,6 +66,16 @@ bash ci/lib.sh merge <hash> <branch> main
 ### Advisories
 
 Part of every run, and of the watcher once a day on main: `advisories.mjs`, cargo audit over `ci_locks`, npm audit where `ci_npm` is set, the accepted npm ids in `.claude/deps.md`.
+
+## Tests
+
+A scratch project pins a scratch copy of this tree and runs every script the docs' way, with stand-ins for cargo, npm, ssh and the Mac's chip. Prints nextest's summary, then node's:
+
+```bash
+cargo nextest run && node --test tests/js/
+```
+
+- **The guard:** `tests/guard.rs` fails on a private name, a machine's name or a private disk path in any tracked file.
 
 ## The API
 
