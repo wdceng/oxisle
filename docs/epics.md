@@ -249,4 +249,5 @@ characters; `none` where no commit was made.
 | E2t92s3 | Merged | ZAP's browser crawl signed out: signed in, it submitted the sign-out form | 429fa685 |
 | E2t92s4 | Merged | Shared CI v1.4.0: the admin's cookie by the plan's replacer, kept off the excluded paths | 2be5dd82 |
 | E2t93 | Merged | Shared CI v1.3.1: one cargo audit at a time on the Mac, behind a lock | fd3f05bf |
-| E2t94 | Testing | Leptos 0.9.0-rc2: its islands fix upstream, the vendored copy gone | |
+| E2t94 | Merged | Leptos 0.9.0-rc2: its islands fix upstream, the vendored copy gone | 6f9d8c65 |
+| E2t94s2 | Testing | The epics list: Leptos rc2's row marked Merged | |
