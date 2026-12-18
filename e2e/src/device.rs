@@ -220,10 +220,12 @@ fn shows(shown: &str, page: &str) -> bool {
 }
 
 /// Android's crash buffer's lines of the app's own process ending: a
-/// `FATAL EXCEPTION` or a native crash naming its package.
+/// `FATAL EXCEPTION` or a native crash naming its package, never its
+/// webview's renderer, a process named `<package>:…` of its own.
 fn crashes_of(log: &str, app: &str) -> Vec<String> {
+    let renderer = format!("{app}:");
     log.lines()
-        .filter(|line| line.contains(app))
+        .filter(|line| line.contains(app) && !line.contains(&renderer))
         .map(str::to_owned)
         .collect()
 }
@@ -799,11 +801,14 @@ fn lit_buttons(dump: &str, app: &str) -> Option<bool> {
 mod tests {
     use super::{crashes_of, listed_addresses, lit_buttons, shows, top_of};
 
-    /// The crash buffer's lines naming the app, no other app's.
+    /// The crash buffer's lines naming the app, no other app's, nor its
+    /// webview's renderer's, a process of its own (WebView 149's tombstone).
     #[test]
     fn the_apps_crashes_are_its_own() {
         let log = "--------- beginning of crash\n\
                    E AndroidRuntime: Process: com.other.app, PID: 7\n\
+                   F DEBUG   : Cmdline: com.example.app:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedPr\n\
+                   F DEBUG   : pid: 8, ppid: 1, tid: 8, name: Chrome_ChildIOT  >>> com.example.app:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedPr <<<\n\
                    E AndroidRuntime: Process: com.example.app, PID: 9\n";
         assert_eq!(
             crashes_of(log, "com.example.app"),
