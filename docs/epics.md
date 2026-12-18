@@ -260,4 +260,5 @@ comes with an epic's first task.
 | E2t93 | Merged | Shared CI v1.3.1: one cargo audit at a time on the Mac, behind a lock | fd3f05bf |
 | E2t94 | Merged | Leptos 0.9.0-rc2: its islands fix upstream, the vendored copy gone | 6f9d8c65 |
 | E2t94s2 | Merged | The epics list: Leptos rc2's row marked Merged | a3b62e8e |
-| E2t95 | Testing | Epics by feature from here (E3 to E8); this epic closed, its ids kept | |
+| E2t95 | Merged | Epics by feature from here (E3 to E8); this epic closed, its ids kept | eec88fb0 |
+| E2t95s2 | Testing | The epics list: the split's row marked Merged | |
