@@ -178,19 +178,19 @@ brew install --cask temurin@21 android-commandlinetools
 An Android 17 image with Chrome:
 
 ```bash
-yes | sdkmanager --licenses && sdkmanager "platform-tools" "emulator" "system-images;android-37.0;google_apis_playstore;arm64-v8a"
+yes | sdkmanager --licenses && sdkmanager "platform-tools" "emulator" "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a"
 ```
 
 A Pixel 10, once:
 
 ```bash
-echo no | avdmanager create avd -n android-phone -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_10
+echo no | avdmanager create avd -n android-phone -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_10
 ```
 
 A Pixel Tablet, once:
 
 ```bash
-echo no | avdmanager create avd -n android-tablet -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_tablet
+echo no | avdmanager create avd -n android-tablet -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_tablet
 ```
 
 Chromedriver for the emulator's Chrome, `M` its major version:
@@ -422,23 +422,23 @@ rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-andro
 
 The emulators `testing.md` names ("The app on the phones").
 
-adb, the emulator (37.2.12, not 37.2.13: Browsers, the devices), an
-Android 17 image:
+adb, the emulator (37.3.10; never 37.2.13: Browsers, the devices), an
+Android 17 image (API 37.2, only as the 16 KB page size image):
 
 ```bash
-yes | sdkmanager --licenses && sdkmanager "platform-tools" "emulator" "system-images;android-37.0;google_apis_playstore;arm64-v8a"
+yes | sdkmanager --licenses && sdkmanager "platform-tools" "emulator" "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a"
 ```
 
 A Pixel 10, once (its profile from cmdline-tools 23.0):
 
 ```bash
-echo no | avdmanager create avd -n android-phone -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_10
+echo no | avdmanager create avd -n android-phone -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_10
 ```
 
 A Pixel Tablet, once:
 
 ```bash
-echo no | avdmanager create avd -n android-tablet -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_tablet
+echo no | avdmanager create avd -n android-tablet -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_tablet
 ```
 
 The phone at half resolution, the same 412×923 CSS layout:
@@ -458,7 +458,7 @@ a camera cutout is its real size; `android-phone-full` is the
 `app-android-17` lane's too, on Android 17, the newest:
 
 ```bash
-echo no | avdmanager create avd -n android-phone-full -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_10 && echo no | avdmanager create avd -n android-tablet-full -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_tablet && sed -i '' 's/^hw.ramSize=.*/hw.ramSize=4G/' ~/.android/avd/android-tablet-full.avd/config.ini
+echo no | avdmanager create avd -n android-phone-full -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_10 && echo no | avdmanager create avd -n android-tablet-full -k "system-images;android-37.2;google_apis_playstore_ps16k;arm64-v8a" -d pixel_tablet && sed -i '' 's/^hw.ramSize=.*/hw.ramSize=4G/' ~/.android/avd/android-tablet-full.avd/config.ini
 ```
 
 Then in the shell's profile (`~/.bash_profile` for bash, `~/.zshrc` for
