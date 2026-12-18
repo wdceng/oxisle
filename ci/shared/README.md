@@ -103,6 +103,23 @@ cargo xtask scan
 - **`security/site.sh`, the project's:** checks its mail's ports free (the scan refuses a taken `port` itself), builds (unless `E2E_BUILT=1`) and starts the throwaway site with a fresh database, bound where `E2E_BINDING` says, the raised rate variables and `RUST_LOG` as given; runs until a TERM. Its log, `target/security/server.log`, has a `finished processing request` line a request with `status=`, `http.method=` and the settings' `path_field=`, and a `cross-site post refused` line for each refusal.
 - **`security/sign-in.sh`** (where `signed_in` is set) signs in against `SCAN_SITE` and prints the cookie as `name=value`; **`security/probes.sh`** (where `probes` is set) checks `SCAN_SITE`, exit 0 green. Nuclei's config is the crate's.
 - **`security/zap.yaml`, the project's plan, holds the verdict's rules** (from `v1.3.0`): its `outputSummary` rules, each one line `- {id: N, action: FAIL|IGNORE}`; a line in that start it cannot read, or no rule at all, refuses the scan before the site starts.
+- **A signed-in plan puts the cookie on by its own replacer rule** (from `v1.4.0`): the scan writes the cookie in place of `${SCAN_COOKIE}` in the copy ZAP runs, and refuses a signed-in plan without it. The rule's `url` keeps the cookie off every path that would end the session; ZAP's browsers submit forms the context's `excludePaths` leave out (2026-12-18: `/logout`, then `/account/delete`).
+
+```yaml
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: the scan's session, never where it would end
+        url: '^(?!.*/(logout|account/delete|account/password|account/browsers))http://host\.docker\.internal:5181.*'
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: '${SCAN_COOKIE}'
+        tokenProcessing: false
+```
+
+- **Refused forged posts go at least 1.1 s apart** (from `v1.4.0`), so a site that logs one refusal a second logs each.
 - **A lane's guard against a running scan** matches `security/site.sh` (the scan's own process is the xtask).
 - **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.3`), checked before the site starts.
 

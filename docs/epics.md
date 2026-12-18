@@ -247,4 +247,5 @@ characters; `none` where no commit was made.
 | E2t92 | Merged | The cache's prepare and the scan by shared CI v1.2.0; `security/site.sh`, `sign-in.sh` | 07ffa69f |
 | E2t92s2 | Merged | Shared CI v1.3.0: ZAP's rules read from `security/zap.yaml` alone | 9506e7b4 |
 | E2t92s3 | Merged | ZAP's browser crawl signed out: signed in, it submitted the sign-out form | 429fa685 |
-| E2t93 | Testing | Shared CI v1.3.1: one cargo audit at a time on the Mac, behind a lock | |
+| E2t92s4 | Testing | Shared CI v1.4.0: the admin's cookie by the plan's replacer, kept off the excluded paths | |
+| E2t93 | Merged | Shared CI v1.3.1: one cargo audit at a time on the Mac, behind a lock | fd3f05bf |

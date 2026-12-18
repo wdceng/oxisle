@@ -5,8 +5,10 @@
 //! database fresh, bound on 127.0.0.1, where Docker reaches it at
 //! host.docker.internal; it runs until a TERM), its files and its log in
 //! `target/security/`, its port refused where something already listens on
-//! it. Signed in by `security/sign-in.sh` where the settings say so; then
-//! ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
+//! it. Signed in by `security/sign-in.sh` where the settings say so, its
+//! cookie put in place of `${SCAN_COOKIE}` in the copy of ZAP's plan ZAP
+//! runs (the plan's replacer rule; a signed-in plan without it refused);
+//! then ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
 //! here, one after the other, each by its image's digest. The scan fails
 //! where a scanner wrote no report, an unreadable one, or failed, where ZAP
 //! raised a High or a rule the plan fails, where the session did not
@@ -46,6 +48,22 @@ use crate::{
 const ZAP_IMAGE: &str = "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c";
 const NUCLEI_IMAGE: &str = "projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb";
 const TEMPLATES_TAG: &str = "v10.5.3";
+
+/// The text in ZAP's plan the scan's cookie takes the place of, in the copy
+/// ZAP runs: the project's replacer rule, which keeps it off every path that
+/// would end the session (ZAP's browsers submit forms its excludePaths
+/// leave out, 2026-12-18).
+const COOKIE: &str = "${SCAN_COOKIE}";
+
+/// A refused forged post's distance from the one before, so a site that
+/// logs one refusal a second logs each.
+const REFUSAL_GAP: Duration = Duration::from_millis(1100);
+
+/// ZAP's plan: its text and the rules the verdict reads.
+struct Plan {
+    text: String,
+    rules: ZapRules,
+}
 
 /// Nuclei's config, one for every project: signed out, http alone, the
 /// templates that harm or never end left out, a site dropped only after
@@ -123,8 +141,9 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci scan: {why}");
         return Ok(1);
     }
-    let rules = match text_of(&root.join("security/zap.yaml")) {
-        Some(plan) => zap_rules(&plan),
+    let plan = text_of(&root.join("security/zap.yaml"));
+    let rules = match &plan {
+        Some(plan) => zap_rules(plan),
         None => Err("no security/zap.yaml".to_owned()),
     };
     let rules = match rules {
@@ -134,6 +153,13 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
             return Ok(1);
         }
     };
+    let plan = plan.unwrap_or_default();
+    if scan.signed_in.is_some() && !plan.contains(COOKIE) {
+        eprintln!(
+            "shared-ci scan: security/zap.yaml has no replacer rule with {COOKIE}, which a signed-in scan needs (README, The scan)"
+        );
+        return Ok(1);
+    }
     let lane = root.join("target/security");
     fs::create_dir_all(&lane).with_context(|| format!("{} not made", lane.display()))?;
     let pid = std::process::id();
@@ -149,7 +175,7 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         said: false,
         code: 2,
     };
-    let ended = run.go(&root, &lane, &scan, &rules);
+    let ended = run.go(&root, &lane, &scan, &Plan { text: plan, rules });
     run.code = *ended.as_ref().unwrap_or(&2);
     ended
 }
@@ -238,7 +264,7 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
-    fn go(&mut self, root: &Path, lane: &Path, scan: &Scan, rules: &ZapRules) -> Result<u8> {
+    fn go(&mut self, root: &Path, lane: &Path, scan: &Scan, plan: &Plan) -> Result<u8> {
         let own = format!("http://127.0.0.1:{}", scan.port);
         let target = format!("http://host.docker.internal:{}", scan.port);
 
@@ -331,8 +357,13 @@ impl Running<'_> {
         ] {
             let _ = fs::remove_file(lane.join(report));
         }
-        fs::copy(root.join("security/zap.yaml"), lane.join("zap.yaml"))
-            .context("security/zap.yaml not copied")?;
+        // The plan ZAP runs, the cookie in its replacer rule; the plain plan
+        // back once ZAP is done.
+        let run_plan = match &cookie {
+            Some(cookie) => plan.text.replace(COOKIE, cookie),
+            None => plan.text.clone(),
+        };
+        fs::write(lane.join("zap.yaml"), run_plan).context("ZAP's plan not written")?;
         fs::write(lane.join("nuclei.yaml"), NUCLEI_CONFIG).context("nuclei.yaml not written")?;
         let server_log = lane.join("server.log");
         // The forms' posts counted from here on, never the sign-in's.
@@ -343,11 +374,6 @@ impl Running<'_> {
         zap.args(["run", "--name", &self.boxes[0], "-v"])
             .arg(format!("{}:/zap/wrk:rw", lane.display()))
             .args(["--add-host", "visitor.internal:host-gateway"]);
-        if let Some(cookie) = &cookie {
-            zap.args(["-e", "ZAP_AUTH_HEADER=Cookie", "-e"])
-                .arg(format!("ZAP_AUTH_HEADER_VALUE={cookie}"))
-                .args(["-e", "ZAP_AUTH_HEADER_SITE=host.docker.internal"]);
-        }
         zap.args([
             ZAP_IMAGE,
             "zap.sh",
@@ -356,7 +382,9 @@ impl Running<'_> {
             "-autorun",
             "/zap/wrk/zap.yaml",
         ]);
-        let Some(zap_exit) = scanned(&mut zap, &lane.join("zap.txt"), &self.boxes[0])? else {
+        let zap_exit = scanned(&mut zap, &lane.join("zap.txt"), &self.boxes[0]);
+        fs::write(lane.join("zap.yaml"), &plan.text).context("ZAP's plan not put back")?;
+        let Some(zap_exit) = zap_exit? else {
             return Ok(130);
         };
         let kept = steps::command("docker")
@@ -408,7 +436,7 @@ impl Running<'_> {
                 println!(
                     "ZAP's alerts, the plan's ignored and false positives left out (target/security/zap.html):"
                 );
-                match zap_alarms(&report, rules) {
+                match zap_alarms(&report, &plan.rules) {
                     Some(alarms) => {
                         if alarms > 0 {
                             fail(format!(
@@ -1030,9 +1058,18 @@ fn forged_posts(own: &str, targets: &[Forged]) -> Posted {
         refusals: 0,
         wrong: 0,
     };
+    let mut last_refused: Option<Instant> = None;
     for target in targets {
         println!("Our forged posts to {}:", target.path);
         for (want, what, headers) in &posts {
+            if *want == "refused" {
+                if let Some(wait) =
+                    last_refused.and_then(|at| REFUSAL_GAP.checked_sub(at.elapsed()))
+                {
+                    thread::sleep(wait);
+                }
+                last_refused = Some(Instant::now());
+            }
             let mut args = vec!["-X", "POST", "-d", ""];
             args.extend_from_slice(headers);
             let got = answer(&args, &format!("{own}{}", target.path));
