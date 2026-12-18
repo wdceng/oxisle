@@ -163,8 +163,7 @@ so the suite runs in about a second.
   (doctype, `lang="en"`), the app name (`APP_NAME`), exactly one `<h1>`, the
   skip link and its target, the islands loader script, the wasm file it
   loads (`app.wasm`, guarding the compile-time `LEPTOS_OUTPUT_NAME` gotcha),
-  the loader going on past an island that fails, the vendored `leptos` and
-  `leptos_macro` in use (`Cargo.toml`'s `[patch.crates-io]`), and the footer
+  the loader going on past an island that fails, and the footer
   year computed at render time.
 - `tests/requests/not_found.rs`: unknown paths. As HTML, a 404 with the
   not-found page inside the shell and `cache-control: no-store`. Without an

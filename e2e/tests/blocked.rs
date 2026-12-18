@@ -168,8 +168,8 @@ async fn without_a_lazy_islands_chunk_the_islands_after_it_wake() {
 }
 
 /// The chunk let through after the load: a move away in place and home
-/// again wakes the island, its failed load kept by none of the vendored
-/// Leptos's fallible loader, wasm_split_helpers 0.2.3's `ensure_loaded`
+/// again wakes the island, its failed load kept by none of Leptos's
+/// fallible loader, wasm_split_helpers 0.2.3's `ensure_loaded`
 /// and the split loader's JS (wasm_split_cli_support 0.2.5). Home by a
 /// press, not `move_to`, so the island named here is the check that fails.
 #[tokio::test]
