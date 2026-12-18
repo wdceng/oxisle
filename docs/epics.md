@@ -13,7 +13,16 @@ characters; `none` where no commit was made.
 | Epic | Name | What it holds | Blocked by |
 |---|---|---|---|
 | E1 | Another app's week | What an islands app on this stack built in the week to 2026-11-29, applied here | — |
-| E2 | Upkeep | Audits, upgrades, guards, CI and the Macs' tools | — |
+| E2 | Upkeep to 2026-12-18 | Closed: audits, upgrades, guards, CI and the Macs' tools, before the epics by feature | — |
+| E3 | CI and runs | Shared CI, its pin, the runs at a hash, the watcher, the merge, the Macs' tools | — |
+| E4 | Security and the scan | Auth, sessions, headers, the CSP, the scan (ZAP, Nuclei), advisories' fixes | — |
+| E5 | Dependencies | Upgrades of crates, npm, vendored JS, Gradle and Swift packages | — |
+| E6 | The apps | The phone and desktop apps, their lanes, devices and stores | — |
+| E7 | The site | Pages, islands, htmx and Alpine, accounts, mails, the deploy docs | — |
+| E8 | Docs, skills and guards | The docs, the skills, the guards and the browser tests' tooling | — |
+
+New work takes the next id in its feature's epic; a section of its own
+comes with an epic's first task.
 
 ## E1: another app's week
 
@@ -34,7 +43,7 @@ characters; `none` where no commit was made.
 | E1t8 | Merged | A long-files guard: 800 lines before the tests, the long ones named with their reason | 1f24eedc |
 | E1t9 | Merged | Keeping the test Mac awake during long runs, in the maintainer's own file | none |
 
-## E2: upkeep
+## E2: upkeep to 2026-12-18
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
@@ -250,4 +259,5 @@ characters; `none` where no commit was made.
 | E2t92s4 | Merged | Shared CI v1.4.0: the admin's cookie by the plan's replacer, kept off the excluded paths | 2be5dd82 |
 | E2t93 | Merged | Shared CI v1.3.1: one cargo audit at a time on the Mac, behind a lock | fd3f05bf |
 | E2t94 | Merged | Leptos 0.9.0-rc2: its islands fix upstream, the vendored copy gone | 6f9d8c65 |
-| E2t94s2 | Testing | The epics list: Leptos rc2's row marked Merged | |
+| E2t94s2 | Merged | The epics list: Leptos rc2's row marked Merged | a3b62e8e |
+| E2t95 | Testing | Epics by feature from here (E3 to E8); this epic closed, its ids kept | |
