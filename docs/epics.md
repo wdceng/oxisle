@@ -267,4 +267,10 @@ comes with an epic's first task.
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E5t1 | Testing | http 1.6.0 in the browser tests; @eslint/json 2.1.2, globals 17.15.0, prettier 3.10.2 | |
+| E5t1 | Merged | http 1.6.0 in the browser tests; @eslint/json 2.1.2, globals 17.15.0, prettier 3.10.2 | 318db373 |
+
+## E6: the apps
+
+| Task | Stage | What | Merged |
+|---|---|---|---|
+| E6t1 | Testing | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | |

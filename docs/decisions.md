@@ -113,6 +113,10 @@ moves to `tried-and-dropped.md`.
   the same fix as ours (#5027, line for line), so `vendor/` and
   `[patch.crates-io]` went with it. Taken on its fourteenth day, Cargo's
   hour-based age gate skipped for the one update.
+- 2026-12-19: **The Android emulators on API 37.2, the 16 KB page size
+  image**, the only 37.2 image Google ships with Play; the maintainer's
+  call to move before the flagship, the emulators shared with the sister
+  project on the same Mac.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader
