@@ -52,7 +52,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 # The method of Edge's DevTools command over HTTP, which thirtyfour's own
 # `cdp()` sends to Chrome's address alone (src/devtools.rs, `EdgeDevTools`).
 # In the tree through thirtyfour; same version.
-http = { version = "1.5.0" }
+http = { version = "1.6.0" }
 # The lane's Mailpit read through its API (src/mail.rs): the welcome mail's
 # link, the sign-in code. In the tree through thirtyfour; same version, its
 # JSON alone, plain http to localhost.
