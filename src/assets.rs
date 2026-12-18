@@ -60,9 +60,9 @@ pub struct Assets {
 /// assets, and `target/site` may hold whatever the last build left there.
 pub fn detect(options: &mut LeptosOptions, env: &Environment) -> Result<Assets> {
     let hash_path = hash_file_path(options);
-    let pkg = options.site_pkg_dir.as_ref();
+    let pkg_url = options.site_pkg_route_base();
     let name = options.output_name.as_ref();
-    let pkg_dir = Path::new(options.site_root.as_ref()).join(pkg);
+    let pkg_dir = options.site_pkg_path();
     let check_disk = !matches!(env, Environment::Test);
     // The main script, hashed like the stylesheet or plain.
     let mut script = format!("{name}.js");
@@ -118,7 +118,7 @@ pub fn detect(options: &mut LeptosOptions, env: &Environment) -> Result<Assets> 
     }
 
     Ok(Assets {
-        stylesheet: format!("/{pkg}/{file}"),
+        stylesheet: format!("{pkg_url}{file}"),
         build: build_id(&hashes, crate::paths::assets::ALL),
     })
 }

@@ -109,6 +109,10 @@ moves to `tried-and-dropped.md`.
   2026-12-28): Xcode 27.3 was on both Macs already, and the lanes run on
   the newest system. Android stays on 37.0 until 37.2's two weeks
   (2026-12-17).
+- 2026-12-18: **Leptos 0.9.0-rc2, the vendored copy gone:** rc2 carries
+  the same fix as ours (#5027, line for line), so `vendor/` and
+  `[patch.crates-io]` went with it. Taken on its fourteenth day, Cargo's
+  hour-based age gate skipped for the one update.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader
