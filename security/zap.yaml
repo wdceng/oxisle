@@ -3,9 +3,10 @@
 # baseline; as an islands app on this stack scans its own). First the
 # signed-out forms, posted by a second name for the site, which the
 # admin's cookie never reaches, and attacked on their own; then the
-# throwaway site signed in as its seeded admin by a session cookie the
-# scan (security/sign-in.sh's) puts on every request to its own name (ZAP_AUTH_HEADER, _VALUE, _SITE):
-# the classic spider, then a browser's signed out (htmx's and Alpine's links), the
+# throwaway site signed in as its seeded admin by a session cookie
+# (security/sign-in.sh's), put on every request to its own name by the
+# replacer rule below: the classic spider, then a browser's signed out
+# (htmx's and Alpine's links), the
 # passive rules, then the active scan's attacks, then a summary and two
 # reports in /zap/wrk (target/security/). Every rule below was decided,
 # its reason on the line above it.
@@ -23,7 +24,7 @@ env:
         - .*/account/password.*
         - .*/account/browsers.*
     # The same site by a second name, which the admin's cookie never
-    # reaches (ZAP_AUTH_HEADER_SITE, the scan's): the signed-out forms, which
+    # reaches (the replacer rule's url): the signed-out forms, which
     # a signed-in visitor never sees (2026-12-07: the cookie rode every
     # request, and the sign-in form was never attacked).
     - name: visitor
@@ -35,6 +36,22 @@ env:
     progressToStdout: true
 
 jobs:
+  # The admin's cookie on every request to the site's own name but the
+  # excluded paths above: ZAP's browsers submit forms excludePaths leaves
+  # out (2026-12-18: a signed-in one deleted the scan's account). The scan
+  # puts the cookie in place of ${SCAN_COOKIE} in the copy ZAP runs.
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: the scan's session, never where it would end
+        url: '^(?!.*/(logout|account/delete|account/password|account/browsers))http://host\.docker\.internal:5181.*'
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: '${SCAN_COOKIE}'
+        tokenProcessing: false
+
   - type: passiveScan-config
     parameters:
       maxAlertsPerRule: 10
@@ -141,12 +158,9 @@ jobs:
       context: site
       maxDuration: 3
   # The browser's crawl signed out, by the second name the admin's cookie
-  # never reaches: signed in, it submitted the "Sign out" form and ended
-  # the scan's session (2026-12-17, ZAP 2.17.1, client add-on 0.35.0; its
-  # logout avoidance skips the button's click, not the form's own submit,
-  # and neither Strict nor the context's excludePaths stopped the POST).
-  # The signed-in pages are still crawled by the classic spider above and
-  # attacked signed in. Strict: nothing loaded from elsewhere (the CSP).
+  # never reaches (the maintainer's call, 2026-12-17). The signed-in pages
+  # are crawled by the classic spider above and attacked signed in.
+  # Strict: nothing loaded from elsewhere (the CSP).
   - type: spiderClient
     parameters:
       context: visitor
