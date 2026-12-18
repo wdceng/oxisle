@@ -4,11 +4,14 @@
 //! `.claude/deps.md`, since npm has no ignore file. Each runs whatever the
 //! one before found. The verdict is green while only accepted ones remain;
 //! red names the ids no one accepted, each cargo id with its crate and
-//! lock; an accepted id npm no longer reports is named too.
+//! lock; an accepted id npm no longer reports is named too. One cargo audit
+//! at a time on the Mac, every project's: cargo audit locks its database
+//! while it fetches, not while it reads it after.
 
 use std::{
+    env,
     fs::{self, File},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, bail};
@@ -16,8 +19,21 @@ use serde_json::Value;
 
 use crate::{
     Settings,
+    lock::Lock,
     steps::{self, Outcome},
 };
+
+/// The lock every cargo audit on the Mac takes, beside its database:
+/// `CARGO_HOME`, else `~/.cargo`, as cargo audit finds it.
+fn audit_lock() -> Result<PathBuf> {
+    let home = env::var_os("CARGO_HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")))
+        .context("no CARGO_HOME and no HOME")?;
+    fs::create_dir_all(&home).with_context(|| format!("{} not made", home.display()))?;
+    Ok(home.join("advisory-db.shared-ci.lock"))
+}
 
 /// The list whose "Accepted advisories" section holds the npm ids the
 /// project accepts under `### npm`, from the project's root.
@@ -249,6 +265,9 @@ pub fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answ
         red.push("no lock named".to_owned());
     }
     for (at, lock) in settings.locks.iter().enumerate() {
+        let Some(_audit_held) = Lock::wait(&audit_lock()?)? else {
+            return Ok(None);
+        };
         let Some((stdout, stderr)) = answer(
             root,
             dir,

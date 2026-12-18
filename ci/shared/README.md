@@ -82,6 +82,8 @@ cargo xtask merge <hash> <branch> main
 
 Part of every run, and of the watcher once a day on main: cargo audit over the settings' `locks` (the accepted ids in `.cargo/audit.toml`), npm audit where `npm` is set (the accepted ids in `.claude/deps.md`).
 
+- **One cargo audit at a time on the Mac, every project's** (from `v1.3.1`): each waits on `advisory-db.shared-ci.lock` beside the database (`CARGO_HOME`, else `~/.cargo`), since cargo audit locks its database while it fetches but not while it reads it after; a read beside another's fetch once found an advisory file empty.
+
 ### The queries' cache
 
 `.sqlx/` rewritten from a copy of the development database (the settings' `prepare`); prints one line, or why nothing was prepared:
