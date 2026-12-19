@@ -281,6 +281,7 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E7t1 | Testing | The whole review's small site fixes: 429's viewport, `PAGE_MAIN`, `noindex`, the resend page's title, the fold's marker, `busy:`'s guard | |
+| E7t2 | Testing | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | |
 
 ## E8: docs, skills and guards
 

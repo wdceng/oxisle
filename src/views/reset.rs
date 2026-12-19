@@ -70,7 +70,7 @@ pub fn ResetForm(token: String, problem: Option<String>) -> impl IntoView {
 #[component]
 pub fn ResetDone() -> impl IntoView {
     view! {
-        <Notice heading="Your password is changed" lead="Sign in with the new one from now on." />
+        <Notice heading=pages::PASSWORD_CHANGED lead="Sign in with the new one from now on." />
     }
 }
 
@@ -80,5 +80,5 @@ pub fn ResetExpired() -> impl IntoView {
     let lead = format!(
         "A reset link works once, for {RESET_TOKEN_EXPIRATION_MIN} minutes. Ask for a new one.",
     );
-    view! { <Notice heading="This link has expired" lead /> }
+    view! { <Notice heading=pages::RESET_LINK_EXPIRED lead /> }
 }

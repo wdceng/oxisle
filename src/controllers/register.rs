@@ -127,7 +127,8 @@ async fn submit(
         // never "check your mail" for a mail that won't come.
         Err(e) => return Err(e.into()),
     }
-    render_private_page(&ctx, req, meta(), StatusCode::OK, || {
+    let meta = meta().named(pages::CHECK_YOUR_MAIL);
+    render_private_page(&ctx, req, meta, StatusCode::OK, || {
         view! { <RegisterSent /> }
     })
     .await

@@ -113,6 +113,11 @@ moves to `tried-and-dropped.md`.
   the same fix as ours (#5027, line for line), so `vendor/` and
   `[patch.crates-io]` went with it. Taken on its fourteenth day, Cargo's
   hour-based age gate skipped for the one update.
+- 2026-12-19: **A post's outcome page is named by its heading** ("Check
+  your mail", "This link has expired"), its title from the same `pages`
+  constant (`PageMeta::named`), as the deleted account's page was: seven
+  typed their heading and kept the form's title. A guard refuses a typed
+  heading.
 - 2026-12-19: **The Android emulators on API 37.2, the 16 KB page size
   image**, the only 37.2 image Google ships with Play; the maintainer's
   call to move before the flagship, the emulators shared with the sister

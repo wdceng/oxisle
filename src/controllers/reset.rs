@@ -125,7 +125,7 @@ async fn submit(
             return render_token_page(
                 &ctx,
                 req,
-                meta(),
+                meta().named(pages::RESET_LINK_EXPIRED),
                 StatusCode::BAD_REQUEST,
                 || view! { <ResetExpired /> },
             )
@@ -139,7 +139,7 @@ async fn submit(
         return render_token_page(
             &ctx,
             req,
-            meta(),
+            meta().named(pages::RESET_LINK_EXPIRED),
             StatusCode::BAD_REQUEST,
             || view! { <ResetExpired /> },
         )
@@ -154,7 +154,7 @@ async fn submit(
     render_token_page(
         &ctx,
         req,
-        meta(),
+        meta().named(pages::PASSWORD_CHANGED),
         StatusCode::OK,
         || view! { <ResetDone /> },
     )

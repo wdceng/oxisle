@@ -127,5 +127,5 @@ pub fn RegisterSent() -> impl IntoView {
     let lead = format!(
         "We sent a link to the address you gave. Open it within {EMAIL_VERIFICATION_EXPIRATION_HOURS} hours to finish signing up. No mail? Look in the spam folder.",
     );
-    view! { <Notice heading="Check your mail" lead /> }
+    view! { <Notice heading=pages::CHECK_YOUR_MAIL lead /> }
 }

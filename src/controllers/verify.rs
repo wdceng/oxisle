@@ -79,15 +79,6 @@ fn meta() -> PageMeta {
     }
 }
 
-/// The tokenless page's, the form that sends the mail again, on its GET and
-/// its post's answer alike.
-fn resend_meta() -> PageMeta {
-    PageMeta {
-        title: pages::RESEND_WELCOME.into(),
-        ..meta()
-    }
-}
-
 /// `GET /verify?token=…`: the button. The token isn't checked here: an
 /// expired one is said after the press. Without a token, the form for a
 /// new mail.
@@ -98,7 +89,8 @@ async fn page(
     req: Request,
 ) -> Result<Response> {
     if link.token.is_empty() {
-        return render_private_page(&ctx, req, resend_meta(), StatusCode::OK, || {
+        let meta = meta().named(pages::RESEND_WELCOME);
+        return render_private_page(&ctx, req, meta, StatusCode::OK, || {
             view! { <ResendForm /> }
         })
         .await;
@@ -146,7 +138,8 @@ async fn resend(
         Ok(())
     })
     .await?;
-    render_private_page(&ctx, req, resend_meta(), StatusCode::OK, || {
+    let meta = meta().named(pages::CHECK_YOUR_MAIL);
+    render_private_page(&ctx, req, meta, StatusCode::OK, || {
         view! { <ResendSent /> }
     })
     .await
@@ -168,7 +161,7 @@ async fn submit(
             return render_token_page(
                 &ctx,
                 req,
-                meta(),
+                meta().named(pages::VERIFY_LINK_GONE),
                 StatusCode::BAD_REQUEST,
                 || view! { <VerifyExpired /> },
             )
@@ -182,7 +175,7 @@ async fn submit(
     render_token_page(
         &ctx,
         req,
-        meta(),
+        meta().named(pages::EMAIL_VERIFIED),
         StatusCode::OK,
         || view! { <VerifyDone /> },
     )

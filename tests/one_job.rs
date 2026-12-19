@@ -1719,6 +1719,11 @@ fn every_pages_name_is_its_constant() {
         pages::SIGN_IN_CODE,
         pages::RESEND_WELCOME,
         pages::ACCOUNT_DELETED,
+        pages::CHECK_YOUR_MAIL,
+        pages::PASSWORD_CHANGED,
+        pages::RESET_LINK_EXPIRED,
+        pages::EMAIL_VERIFIED,
+        pages::VERIFY_LINK_GONE,
         pages::NOT_FOUND_SAYS,
         pages::FORGOT_PASSWORD,
         pages::VERIFY_EMAIL,
@@ -1746,6 +1751,14 @@ fn every_pages_name_is_its_constant() {
     assert_one_home(
         "title: \"",
         &["views/pages.rs", "views/layout.rs"],
+        "`pages` (src/views/pages.rs)",
+    );
+    // A heading is a `pages` constant too, the title its page's
+    // `PageMeta::named` gives: seven outcome pages typed theirs, titled by
+    // their form, until 2026-12-19.
+    assert_one_home(
+        "heading=\"",
+        &["views/pages.rs"],
         "`pages` (src/views/pages.rs)",
     );
 }

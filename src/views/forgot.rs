@@ -43,5 +43,5 @@ pub fn ForgotSent() -> impl IntoView {
     let lead = format!(
         "If an account uses that address, a link to choose a new password is on its way. It works once, for {RESET_TOKEN_EXPIRATION_MIN} minutes.",
     );
-    view! { <Notice heading="Check your mail" lead /> }
+    view! { <Notice heading=pages::CHECK_YOUR_MAIL lead /> }
 }

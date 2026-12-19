@@ -376,6 +376,15 @@ impl PageMeta {
         self.title = format!("Error: {}", self.title);
         self
     }
+
+    /// The same address answering with another page, a post's outcome
+    /// (`pages::CHECK_YOUR_MAIL`): its title that page's name, the one its
+    /// heading says.
+    #[must_use]
+    pub fn named(mut self, name: &'static str) -> Self {
+        self.title = name.to_owned();
+        self
+    }
 }
 
 /// The phone app's word for the system's Bold text being on, at the end of
