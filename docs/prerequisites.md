@@ -229,7 +229,7 @@ Appium and its XCUITest driver, which drive the iOS app on its Simulators
 runtime, the newest; safaridriver drives Safari alone):
 
 ```bash
-npm install -g appium@3.9.1 && appium driver install xcuitest@12.22.8
+npm install -g appium@4.0.2 && appium driver install xcuitest@13.8.5
 ```
 
 WebDriverAgent, the driver's runner on the Simulator, built for the
@@ -240,9 +240,11 @@ after "TEST BUILD SUCCEEDED", harmless):
 appium driver run xcuitest build-wda --name "iPhone 18 Pro Max"
 ```
 
-- **The XCUITest driver stays on 12.22.8,** the last for Appium 3: driver
-  13 needs Appium 4. The pins are an islands app's on this stack, from
-  2026-11-06; newer releases unchecked.
+- **Appium 4 and driver 13 together** (the maintainer's call,
+  2026-12-19, as an islands app on this stack has them): driver 13 needs
+  Appium 4. From Appium 3, the old driver goes first: `appium driver
+  uninstall xcuitest`, then the line above. `appium driver update
+  xcuitest` refuses the major step, as it should.
 - **WebDriverAgent needs the Xcode of the Simulator's iOS:** an older
   Xcode could not build it for the iOS 27.3 Simulator.
 - **The Simulators:** the iPhone 18 Pro Max (`E2E_IPHONE_APP`) and the iPad
