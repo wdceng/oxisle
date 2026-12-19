@@ -124,6 +124,8 @@ async fn the_reset_page_changes_the_password_once() {
             r#"x-on:htmx:config:request="failed = false""#,
             r#"x-on:htmx:response:error="failed = true""#,
             r#"x-on:htmx:error="failed = true""#,
+            // The server's words, drawn hidden, shown by one attribute.
+            r#"x-bind:hidden="!failed""#,
             "It did not go through. Please try again.",
         ] {
             assert!(body.contains(wanted), "{wanted}: {body}");

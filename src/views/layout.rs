@@ -258,11 +258,10 @@ pub fn BusyForm(
             x-bind:aria-busy="sending"
         >
             {children()}
-            <p
-                role="alert"
-                class=format!("mt-6 {PROBLEM} empty:hidden")
-                x-text=format!("failed ? '{NOT_SENT}' : ''")
-            ></p>
+            // The words the server's; Alpine shows or hides them.
+            <p role="alert" hidden class=format!("mt-6 {PROBLEM}") x-bind:hidden="!failed">
+                {NOT_SENT}
+            </p>
         </form>
     }
 }
@@ -275,8 +274,8 @@ pub fn BusyForm(
 /// (`HTMX_CONFIG`).
 const KEEP_FORM: &str = "swap:none push:false";
 
-/// What [`BusyForm`] says under its button when it didn't go through. In
-/// Alpine's expression, so no `'` in it.
+/// What [`BusyForm`] says under its button when it didn't go through,
+/// drawn hidden by the server.
 const NOT_SENT: &str = "It did not go through. Please try again.";
 
 /// The ways on from an auth form, under it: one link a line.
