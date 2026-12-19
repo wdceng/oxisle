@@ -275,3 +275,9 @@ comes with an epic's first task.
 |---|---|---|---|
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
 | E6t1s2 | Testing | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | |
+
+## E8: docs, skills and guards
+
+| Task | Stage | What | Merged |
+|---|---|---|---|
+| E8t1 | Testing | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | |

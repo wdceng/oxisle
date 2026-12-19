@@ -8,6 +8,8 @@ Read by `/native-audit`. The app: Tauri 2 around the live site, `src-tauri/`, a 
 - **Links handed to the system** (a bridge in Rust alone): `destination`, `SYSTEM_SCHEMES` and `new_window` in `src-tauri/src/lib.rs`, through `tauri-plugin-opener`.
 - **The status bar on Android** (native): `MainActivity.kt` in `src-tauri/gen/android`, `GradientProtection` in the page's `theme-color`, told at each page load by `page_loaded` (`src-tauri/src/lib.rs`), its colour read by `src-tauri/in-page/theme-color.js`; iOS blurs it by itself. The bars' room told to the page by `in-page/bars.js` (`app:bars`, public/js/safe-area.js).
 - **The safe areas** (web): `public/js/safe-area.js`, `--safe-area-*` in `style/tailwind.css`.
+- **A crashed renderer survived on Android** (native): `RenderGuard.kt` wraps wry's webview client, `survived` in `MainActivity.kt` starts the app again (wry#1901).
+- **The app's mark on iOS** (native): the plugin `src-tauri/app-mark/` (`AppMarkPlugin.swift`) adds the app's word to WebKit's user agent and keeps the webview's store out of the backup.
 
 ## The bridge
 

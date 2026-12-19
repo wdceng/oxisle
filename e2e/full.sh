@@ -22,13 +22,14 @@
 # output to a file as it goes. Each lane's line goes into the results log
 # (docs/testing.md, The results log) as its round ends: green where it
 # booted, ran tests and none failed, red otherwise, a lane that did not
-# boot, passed fewer than none or ran none included (ci/lib.sh);
+# boot, passed fewer than none or ran none included (shared CI's
+# `lane-lines`);
 # then the round's own line with run.sh's exit, green only where every
 # lane was green and run.sh exited 0, red otherwise (no lane said a word
 # among them); then "full <half> done", each line naming this Mac by its
 # chip.
-# Each line written by ci/lib.sh's `line`, as ci/run.sh writes its own;
-# the log, its branch and its way there are ci/lib.sh's. On the test
+# Each line written by shared CI's `line` (`$ci_bin`, ci/lib.sh), as its
+# runs write their own; the log's Mac and file are xtask/src/main.rs's. On the test
 # half, Safari and its Technology Preview are quit first (a lane refuses
 # while either is open), unless another run of the browser tests drives
 # them.

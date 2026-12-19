@@ -174,6 +174,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
+| A restart at a set hour, deployed environments only (SIGTERM, the unit's `Restart=always`) | `maintenance::spawn` (`settings.nightly_restart`) | `src/maintenance.rs` |
 | A query of the app's own, its values bound; never `sqlx::query(…)` or SQL built from text. Guarded | `sqlx::query!` on `sql::pool(&ctx)` | `src/sql.rs` |
 | Text compared in SQL: as stored, normalized once; never SQLite's `lower`, `upper`, `LIKE`, `COLLATE` or `NOCASE`, which know A to Z alone. Guarded | `normalized_email`, `composed` | `src/models/users.rs` |
 | A transaction of the app's own, and every write that hands rows back (`RETURNING`, sqlx #4563). Guarded | `sql::write`: `BEGIN IMMEDIATE` | `src/sql.rs` |

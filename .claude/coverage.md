@@ -26,12 +26,12 @@ The low bar (`docs/testing.md`, "The Low Bar"): Chrome 124, Firefox 128, Safari 
 - The hand-written JS: `public/js/`, its unit tests in `tests/js/` (`npm test`); the app's start page `src-tauri/offline/index.html`.
 - The scripts' own tests: `tests/scripts.rs`, in the suite.
 - The scripts: `e2e/run.sh`, `e2e/full.sh` (a full run's half) and the throwaway site it shares with the scan (`e2e/lib/site.sh`), `security/site.sh` and `sign-in.sh` (the scan's parts), `src-tauri/{app-for,devices,links,screens,linux}.sh`, `src-tauri/opaque.swift` (a build script).
-- The native files: `MainActivity.kt` in `src-tauri/gen/android`; the rest of `gen/` is Tauri's.
+- The native files: `MainActivity.kt` and `RenderGuard.kt` in `src-tauri/gen/android`, the rest of `gen/` Tauri's; the iPhone's plugin `src-tauri/app-mark/` (`AppMarkPlugin.swift`, its crate).
 - The config: `config/*.yaml`, `src-tauri/tauri.conf.json`, the Android manifest; no `capabilities/`.
 
 ## Scans
 
-- `cargo xtask scan` (shared CI's, `security/README.md`): ZAP 2.17.0's plan, signed in as an admin and attacking, and Nuclei v3.11.1 in Docker, the templates at v10.5.2, against a throwaway site (`e2e/lib/site.sh`); ZAP's plan `security/zap.yaml`, Nuclei's options shared CI's. Its own attacks: five forged cross-site posts to `/forgot`, each with the answer it must get, and the server log's count of the refusals. Reports in `target/security/`; the passive baseline's last run 2026-12-01, green; the plan's first run under way (2026-12-02).
+- `cargo xtask scan` (shared CI's, `security/README.md`): ZAP 2.17.1's plan, signed in as an admin and attacking, and Nuclei v3.11.1 in Docker, the templates at v10.5.3, against a throwaway site (`e2e/lib/site.sh`); ZAP's plan `security/zap.yaml`, Nuclei's options shared CI's. Its own attacks: five forged cross-site posts to `/forgot`, each with the answer it must get, and the server log's count of the refusals. Reports in `target/security/`; the passive baseline's last run 2026-12-01, green; the plan's first run under way (2026-12-02).
 
 ## None here
 

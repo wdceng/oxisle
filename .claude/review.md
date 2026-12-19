@@ -36,7 +36,7 @@ The WASM budget: [docs/development.md](../docs/development.md), WASM size; the `
 
 ## 10 Depth and props
 
-`.into_any()` in `src/views/layout.rs`.
+The islands' props in `src/islands.rs`: plain data, content as `children` (CLAUDE.md, "Thin islands"); no island takes children yet, so no `.into_any()` cut.
 
 ## 11 Policy and pages
 

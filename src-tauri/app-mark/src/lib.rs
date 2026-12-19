@@ -12,7 +12,7 @@ use tauri::plugin::{Builder, TauriPlugin};
 tauri::ios_plugin_binding!(init_plugin_app_mark);
 
 /// The plugin, for the app's builder, with `agent`, the in-page script
-/// whose value is WebKit's user agent (the app's `in_page::Script::Agent`).
+/// whose value is WebKit's user agent (the app's `in_page::agent`).
 pub fn init<R: Runtime>(agent: String) -> TauriPlugin<R> {
     let builder = Builder::new("app-mark");
     #[cfg(target_os = "ios")]
