@@ -16,6 +16,10 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every role, the list [`Role::named`] reads; its test's `match` names
+    /// each variant, so a new one stops the build there until it is here.
+    pub const ALL: [Self; 2] = [Self::Member, Self::Admin];
+
     /// The word the column keeps.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -28,9 +32,7 @@ impl Role {
     /// The role a word names; none for a word the app doesn't know.
     #[must_use]
     pub fn named(word: &str) -> Option<Self> {
-        [Self::Member, Self::Admin]
-            .into_iter()
-            .find(|role| role.as_str() == word)
+        Self::ALL.into_iter().find(|role| role.as_str() == word)
     }
 
     /// The role of the user whose row is `user_id`. A word the app doesn't
@@ -67,9 +69,20 @@ mod tests {
 
     #[test]
     fn a_role_is_its_word_and_back() {
-        for role in [Role::Member, Role::Admin] {
+        for role in Role::ALL {
             assert_eq!(Role::named(role.as_str()), Some(role));
         }
         assert_eq!(Role::named("owner"), None);
+    }
+
+    /// Every variant in `ALL`: a new one fails to build here (the `match`
+    /// names them all) until `ALL` and this list hold it.
+    #[test]
+    fn every_role_is_in_the_list() {
+        for role in [Role::Member, Role::Admin] {
+            match role {
+                Role::Member | Role::Admin => assert!(Role::ALL.contains(&role), "{role:?}"),
+            }
+        }
     }
 }

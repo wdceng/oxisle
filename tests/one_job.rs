@@ -516,11 +516,13 @@ fn every_upload_route_is_upload_route() {
 /// handlers and five answers wrote them by hand until 2026-12-14 (a sister
 /// project's guard, `/alignment` guards 155). The files' fallback
 /// (controllers/not_found.rs) keeps a body-less copy of a request it still
-/// sends on whole.
+/// sends on whole. The error page built one field by field from an empty
+/// request until 2026-12-19.
 #[test]
 fn a_requests_head_and_no_store_are_written_once() {
     let rebuilt = outside_home_by(&["render.rs", "controllers/not_found.rs"], |line| {
-        line.contains("Request::from_parts(") && line.contains("Body::empty()")
+        (line.contains("Request::from_parts(") || line.contains("Request::new("))
+            && line.contains("Body::empty()")
     });
     assert!(
         rebuilt.is_empty(),

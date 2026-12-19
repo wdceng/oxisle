@@ -436,7 +436,9 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
             page.until(
                 &format!("{what}: the form saying it did not go through"),
                 &format!(
-                    "return document.querySelector('main form [role=alert]')?.textContent === {NOT_SENT:?}"
+                    "const line = document.querySelector('main form [role=alert]'); \
+                     return !!line && !line.hidden && line.checkVisibility() \
+                     && line.textContent.trim() === {NOT_SENT:?}"
                 ),
             )
             .await?;
@@ -480,7 +482,7 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
             "the line cleared while the next try is on its way",
             "const form = document.querySelector('main form');
              return form?.getAttribute('aria-busy') === 'true'
-                 && form.querySelector('[role=alert]').textContent === ''",
+                 && form.querySelector('[role=alert]').hidden",
         )
         .await
     })
