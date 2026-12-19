@@ -1,7 +1,7 @@
-//! A refused form, tested one way: the refused field alone marked, focused
-//! and pointing at its line, or nothing refused. As an islands app on this
-//! stack tests it (2026-12-08); the markup is `ProblemLine` and the forms
-//! in `src/views/`.
+//! A refused form, tested one way: the refused field alone marked, focused,
+//! pointing at its line and cleared with it, or nothing refused. As an
+//! islands app on this stack tests it (2026-12-08); the markup is
+//! `RefusedForm` and `refused_field` and the forms in `src/views/`.
 
 use std::collections::BTreeSet;
 
@@ -116,10 +116,25 @@ pub fn assert_field_refused(body: &str, id: &str, line: &str) {
         attribute(field, "aria-describedby").is_some_and(|ids| ids.split(' ').any(|it| it == line)),
         "#{id} not described by #{line}: {field}"
     );
+    // Cleared with its line once it passes, as every refused field is.
+    assert_eq!(
+        attribute(field, "x-bind:aria-invalid"),
+        Some("invalid"),
+        "#{id}: {field}"
+    );
+    assert!(
+        attribute(field, "x-on:change").is_some(),
+        "#{id} not cleared on change: {field}"
+    );
     let shown = start_tags(body)
         .find(|tag| attribute(tag, "id") == Some(line))
         .unwrap_or_else(|| panic!("no line #{line}: {body}"));
     assert_eq!(attribute(shown, "role"), Some("alert"), "#{line}: {shown}");
+    assert_eq!(
+        attribute(shown, "x-show"),
+        Some("invalid"),
+        "#{line}: {shown}"
+    );
 }
 
 /// That `body` refuses nothing: no field marked, none pointing at a line,
@@ -142,7 +157,7 @@ pub fn assert_none_refused(body: &str) {
 }
 
 /// A page refusing `email`, `name` left alone.
-const REFUSED_PAGE: &str = r#"<p id="sign-up-problem" role="alert" x-show="invalid">Invalid email</p><form x-data="{ a: 1 > 0 }"><input id="name" name="name" x-bind:aria-invalid="invalid"><input id="email" name="email" autofocus aria-invalid="true" aria-describedby="sign-up-problem" x-bind:aria-invalid="invalid"></form>"#;
+const REFUSED_PAGE: &str = r#"<p id="sign-up-problem" role="alert" x-show="invalid">Invalid email</p><form x-data="{ a: 1 > 0 }"><input id="name" name="name"><input id="email" name="email" autofocus aria-invalid="true" aria-describedby="sign-up-problem" x-on:change="invalid = !$el.checkValidity()" x-bind:aria-invalid="invalid"></form>"#;
 
 #[test]
 fn the_refusal_is_read_from_the_page() {
@@ -177,6 +192,16 @@ fn a_refused_field_without_its_line_fails() {
 }
 
 #[test]
+#[should_panic(expected = "not cleared on change")]
+fn a_refused_field_that_never_clears_fails() {
+    assert_field_refused(
+        &REFUSED_PAGE.replace(r#" x-on:change="invalid = !$el.checkValidity()""#, ""),
+        "email",
+        "sign-up-problem",
+    );
+}
+
+#[test]
 #[should_panic(expected = "a field marked refused")]
 fn a_refusing_page_is_not_one_refusing_nothing() {
     assert_none_refused(REFUSED_PAGE);
@@ -185,6 +210,6 @@ fn a_refusing_page_is_not_one_refusing_nothing() {
 #[test]
 fn a_page_refusing_nothing_passes() {
     assert_none_refused(
-        r#"<form><input id="email" name="email" x-bind:aria-invalid="invalid"></form>"#,
+        r#"<div x-data="{ invalid: false }"><form><input id="email" name="email"></form></div>"#,
     );
 }

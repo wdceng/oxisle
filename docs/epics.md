@@ -267,7 +267,7 @@ comes with an epic's first task.
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E4t1 | Testing | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | |
+| E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
 
 ## E5: dependencies
 
@@ -280,19 +280,20 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
-| E6t1s2 | Testing | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | |
+| E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
 
 ## E7: the site
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E7t1 | Testing | The whole review's small site fixes: 429's viewport, `PAGE_MAIN`, `noindex`, the resend page's title, the fold's marker, `busy:`'s guard | |
-| E7t2 | Testing | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | |
-| E7t3 | Testing | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | |
+| E7t1 | Merged | The whole review's small site fixes: 429's viewport, `PAGE_MAIN`, `noindex`, the resend page's title, the fold's marker, `busy:`'s guard | c6173d14 |
+| E7t2 | Merged | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | e26d6e57 |
+| E7t3 | Merged | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | 22149c0c |
+| E7t3s2 | Testing | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | |
 
 ## E8: docs, skills and guards
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E8t1 | Testing | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | |
-| E8t2 | Testing | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | |
+| E8t1 | Merged | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | 23423680 |
+| E8t2 | Merged | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | 23423680 |

@@ -1295,7 +1295,7 @@ fn every_form_is_sent_in_the_one_sending_state() {
 }
 
 /// Every form is sent through `BusyForm`, and every refusal said by
-/// `ProblemLine` (views/layout.rs): the sending state was written out in
+/// `RefusedForm` (views/layout.rs): the sending state was written out in
 /// ten forms and the refusal's line in five, the account page's own pair
 /// private beside them, until 2026-11-04.
 #[test]
@@ -1308,7 +1308,7 @@ fn every_form_is_sent_and_refused_through_the_one_component() {
     assert_one_home(
         "role=\"alert\"",
         &["views/layout.rs"],
-        "`ProblemLine` (views/layout.rs)",
+        "`RefusedForm` (views/layout.rs)",
     );
 }
 
@@ -1342,15 +1342,17 @@ fn every_side_gap_reads_the_inset_variables() {
 
 /// A refused form says so in one way: "Error: " first in the title
 /// (`PageMeta::refused`), the field red from its own `aria-invalid`
-/// (`FIELD`), its line `PROBLEM`. An islands app drew a refused field per
-/// form until `aria-invalid` became its one look.
+/// (`FIELD`), its line `PROBLEM`, the field marked and cleared by
+/// `refused_field` inside a `RefusedForm`. An islands app drew a refused
+/// field per form until `aria-invalid` became its one look; the starter
+/// marked one three ways until 2026-12-19.
 #[test]
 fn every_refused_form_says_so_one_way() {
-    for pattern in ["\"Error: ", "aria-invalid:"] {
+    for pattern in ["\"Error: ", "aria-invalid:", "aria-invalid=", "{ invalid"] {
         assert_one_home(
             pattern,
             &["views/layout.rs", "views/classes.rs"],
-            "`PageMeta::refused` (views/layout.rs), `FIELD` and `PROBLEM` (views/classes.rs)",
+            "`PageMeta::refused`, `refused_field` and `RefusedForm` (views/layout.rs), `FIELD` and `PROBLEM` (views/classes.rs)",
         );
     }
 }

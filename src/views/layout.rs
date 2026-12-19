@@ -176,27 +176,51 @@ pub const BRAND_HEX: &str = "#155dfc";
 
 /// Alpine's check of a refused field as the visitor leaves it changed, its
 /// `x-on:change`: the field's `invalid` follows the browser's own check, so
-/// its mark (`x-bind:aria-invalid="invalid"`) and its [`ProblemLine`]
-/// (`shown="invalid"`) go together once it passes.
-pub const CLEARS: &str = "invalid = !$el.checkValidity()";
+/// its mark and its [`RefusedForm`]'s line go together once it passes.
+const CLEARS: &str = "invalid = !$el.checkValidity()";
 
-/// The line saying why a form was refused ([`PROBLEM`]), an alert: its
-/// refused field is `aria-invalid` and points at `id` (`aria-describedby`).
-/// Nothing where nothing was refused. `shown`, an Alpine expression, hides
-/// it once the field's mark goes, so the line and the mark tell one story.
+/// A refused field's attributes, `line` its [`RefusedForm`]'s `id`: marked
+/// (`aria-invalid`), pointing at the line (`aria-describedby`), and
+/// Alpine's pair that clears both as the visitor leaves it changed and it
+/// passes the browser's own check. Nothing on a field not refused, so a
+/// first visit is never marked. The one way every form marks a field
+/// (the maintainer's call, 2026-12-19).
+pub fn refused_field(refused: bool, line: &'static str) -> Vec<AnyAttribute> {
+    if !refused {
+        return Vec::new();
+    }
+    vec![
+        custom_attribute("aria-invalid", "true").into_any_attr(),
+        custom_attribute("aria-describedby", line).into_any_attr(),
+        custom_attribute("x-on:change", CLEARS).into_any_attr(),
+        custom_attribute("x-bind:aria-invalid", "invalid").into_any_attr(),
+    ]
+}
+
+/// A form that can be refused, `children` its form, with the line saying
+/// why above it ([`PROBLEM`]), an alert, `id` what its field points at
+/// ([`refused_field`]). Nothing drawn where nothing was refused. The line
+/// and the field's mark share one Alpine state, so they go together.
 #[component]
-pub fn ProblemLine(
-    id: &'static str,
-    problem: Option<String>,
-    #[prop(optional)] shown: Option<&'static str>,
-) -> impl IntoView {
-    problem.map(|problem| {
-        view! {
-            <p id=id role="alert" class=format!("mt-6 {PROBLEM}") x-show=shown>
-                {problem}
-            </p>
-        }
-    })
+pub fn RefusedForm(id: &'static str, problem: Option<String>, children: Children) -> impl IntoView {
+    let state = if problem.is_some() {
+        "{ invalid: true }"
+    } else {
+        "{ invalid: false }"
+    };
+    view! {
+        <div x-data=state>
+            {problem
+                .map(|problem| {
+                    view! {
+                        <p id=id role="alert" class=format!("mt-6 {PROBLEM}") x-show="invalid">
+                            {problem}
+                        </p>
+                    }
+                })}
+            {children()}
+        </div>
+    }
 }
 
 /// The line saying what was just done ([`SAID`]), a status; nothing where
