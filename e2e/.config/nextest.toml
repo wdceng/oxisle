@@ -21,6 +21,12 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 # The run's end lists what failed and what was flaky.
 final-status-level = "flaky"
 
+# The app starts again after a renderer's crash once a minute at most
+# (MainActivity's `survived`), so a retry at once can only fail.
+[[profile.default.overrides]]
+filter = "test(the_app_survives_its_renderers_crash)"
+retries = 0
+
 # A JUnit report of the run, each attempt with its output, for any viewer,
 # in target/e2e/nextest/<lane>/junit.xml: a profile a lane (below), so the
 # lanes running side by side each write their own.

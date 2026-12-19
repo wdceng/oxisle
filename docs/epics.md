@@ -273,4 +273,5 @@ comes with an epic's first task.
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E6t1 | Testing | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | |
+| E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
+| E6t1s2 | Testing | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | |
