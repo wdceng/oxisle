@@ -207,14 +207,14 @@ M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/la
   Store on as the emulator boots, wait until Chrome's version holds 30 s
   (90 s at most), then turn it off, so Chrome never moves under a running
   lane and strands its driver. The low bar's Play Store stays off.
-- **Emulator 37.2.13 crashes, 37.2.12 holds.** 37.2.13 crashed every lane
+- **Emulator 37.3.10 holds; never 37.2.13.** 37.2.13 crashed every lane
   in its own OpenGL layer, on the GPU and in software alike (2026-10-30);
-  `e2e/run.sh` refuses it. `sdkmanager --update` brings it back: update the
-  rest by name. The way back, Google's own 37.2.12 (build 16428233, about
-  400 MB), in place of `emulator/`; it prints `37.2.12.0`:
+  `e2e/run.sh` refuses it. 37.3.10 runs every lane (2026-12-19). The way
+  back, Google's own 37.3.10 (build 16970787, about 420 MB), in place of
+  `emulator/`; it prints `37.3.10.0`:
 
   ```bash
-  S=/opt/homebrew/share/android-commandlinetools && curl -fL -o /tmp/emulator-37.2.12.zip https://dl.google.com/android/repository/emulator-darwin_aarch64-16428233.zip && rm -rf "$S/emulator" && ditto -x -k /tmp/emulator-37.2.12.zip "$S" && rm /tmp/emulator-37.2.12.zip && "$S/emulator/emulator" -version | head -1
+  S=/opt/homebrew/share/android-commandlinetools && curl -fL -o /tmp/emulator-37.3.10.zip https://dl.google.com/android/repository/emulator-darwin_aarch64-16970787.zip && rm -rf "$S/emulator" && ditto -x -k /tmp/emulator-37.3.10.zip "$S" && rm /tmp/emulator-37.3.10.zip && "$S/emulator/emulator" -version | head -1
   ```
 
   The zip holds no `package.xml`, so `sdkmanager` may not list it as
@@ -560,7 +560,7 @@ When (`docs/decisions.md`, Working):
   (`gradles_download_is_checked`, src-tauri).
 - **Never in a testing period, never while the browser lanes run.**
 - **Keep the way back**: the previous emulator build's address before
-  `sdkmanager` replaces it (37.2.12's: Browsers, the devices).
+  `sdkmanager` replaces it (37.3.10's: Browsers, the devices).
 - **A workaround goes when its fix is released** and two weeks old, not
   by the month: `/deps-check` says when, from `.claude/deps.md`'s
   Workarounds.

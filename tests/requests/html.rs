@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 /// Each start tag in `body`, its text between `<` and `>`, a `>` inside
-/// quotes kept.
-fn start_tags(body: &str) -> impl Iterator<Item = &str> {
+/// quotes kept: the request tests' one reader of a page's tags.
+pub(super) fn start_tags(body: &str) -> impl Iterator<Item = &str> {
     body.split('<').skip(1).filter_map(|rest| {
         if rest.starts_with('/') || rest.starts_with('!') {
             return None;
@@ -23,6 +23,53 @@ fn start_tags(body: &str) -> impl Iterator<Item = &str> {
         })?;
         Some(&rest[..end])
     })
+}
+
+/// `value` as the browser reads it, its character references turned back
+/// into the characters the server escaped.
+fn unescaped(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// Every attribute of a tag's text, `(name, value)`, the value as the
+/// browser reads it, empty where it has none; double-quoted as the server
+/// writes them, single-quoted or bare read too.
+pub(super) fn attributes(tag: &str) -> Vec<(&str, String)> {
+    let mut found = Vec::new();
+    let mut rest = tag
+        .split_once(char::is_whitespace)
+        .map_or("", |(_, attributes)| attributes);
+    while let Some(at) = rest.find(|c: char| !c.is_whitespace() && c != '/') {
+        rest = &rest[at..];
+        let end = rest
+            .find(|c: char| c == '=' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        rest = &rest[end..];
+        let value = match rest.strip_prefix('=') {
+            Some(after) => {
+                let (value, after) = match after.chars().next() {
+                    Some(quote @ ('"' | '\'')) => {
+                        after[1..].split_once(quote).unwrap_or((&after[1..], ""))
+                    }
+                    _ => after.split_once(char::is_whitespace).unwrap_or((after, "")),
+                };
+                rest = after;
+                value
+            }
+            None => "",
+        };
+        if !name.is_empty() {
+            found.push((name, unescaped(value)));
+        }
+    }
+    found
 }
 
 /// The value of `tag`'s attribute `name` (`""` for a bare one), the name

@@ -15,61 +15,10 @@ use app::app::App;
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
-use super::prepare_data::every_page;
-
-/// Every start tag's text in `body`, from its name to its `>`.
-fn start_tags(body: &str) -> impl Iterator<Item = &str> {
-    body.split('<')
-        .skip(1)
-        .map(|tag| tag.split('>').next().unwrap_or_default())
-}
-
-/// `value` as the browser reads it, its character references turned back
-/// into the characters the server escaped.
-fn unescaped(value: &str) -> String {
-    value
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
-}
-
-/// Every attribute of a tag's text, `(name, value)`, the value as the
-/// browser reads it, empty where it has none; double-quoted as the server
-/// writes them, single-quoted or bare read too.
-fn attributes(tag: &str) -> Vec<(&str, String)> {
-    let mut found = Vec::new();
-    let mut rest = tag
-        .split_once(char::is_whitespace)
-        .map_or("", |(_, attributes)| attributes);
-    while let Some(at) = rest.find(|c: char| !c.is_whitespace() && c != '/') {
-        rest = &rest[at..];
-        let end = rest
-            .find(|c: char| c == '=' || c.is_whitespace())
-            .unwrap_or(rest.len());
-        let name = &rest[..end];
-        rest = &rest[end..];
-        let value = match rest.strip_prefix('=') {
-            Some(after) => {
-                let (value, after) = match after.chars().next() {
-                    Some(quote @ ('"' | '\'')) => {
-                        after[1..].split_once(quote).unwrap_or((&after[1..], ""))
-                    }
-                    _ => after.split_once(char::is_whitespace).unwrap_or((after, "")),
-                };
-                rest = after;
-                value
-            }
-            None => "",
-        };
-        if !name.is_empty() {
-            found.push((name, unescaped(value)));
-        }
-    }
-    found
-}
+use super::{
+    html::{attributes, start_tags},
+    prepare_data::every_page,
+};
 
 /// Every Alpine attribute in `body`'s start tags, `(name, value)`: `x-…`,
 /// and the shorthands `@…` and `:…`.

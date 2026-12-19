@@ -106,7 +106,14 @@ impl Page {
             Browser::Firefox => (None, Some(listen(&driver, heard.clone()).await?)),
             // Safari's driver, on the Mac or in a Simulator, and Chrome's
             // on an emulator pass no page's errors on.
-            _ => (None, None),
+            Browser::Safari
+            | Browser::Iphone
+            | Browser::IpadAir
+            | Browser::Android
+            | Browser::AndroidTablet
+            | Browser::App
+            | Browser::IphoneApp
+            | Browser::IpadApp => (None, None),
         };
         let page = Self {
             driver,

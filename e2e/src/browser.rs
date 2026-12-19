@@ -138,7 +138,7 @@ impl Browser {
             Self::AndroidTablet => Some(Screen::Tablet),
             // Held upright: the iPad Air's 820 pixels, the iPad Pro 11-inch's 834.
             Self::IpadAir | Self::IpadApp => Some(Screen::Middle),
-            _ => None,
+            Self::Chrome | Self::Edge | Self::Firefox | Self::Safari => None,
         }
     }
 

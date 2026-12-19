@@ -68,15 +68,15 @@ pub(crate) async fn attached(page: &Page, on_the_site: bool) -> WebDriverResult<
     }
 }
 
-/// The lane's adb (`E2E_ADB`).
-fn adb_tool() -> String {
+/// The lane's adb (`E2E_ADB`), else the one on the PATH.
+pub(crate) fn adb_tool() -> String {
     std::env::var("E2E_ADB").unwrap_or_else(|_| "adb".to_owned())
 }
 
 /// `adb -s <device> <args>`'s output, or why it failed. Blocking: called
 /// off the async threads, or before a test starts and after it ends
 /// ([`Offline`]).
-fn adb(tool: &str, device: &str, args: &[&str]) -> Result<String, String> {
+pub(crate) fn adb(tool: &str, device: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(tool)
         .args(["-s", device])
         .args(args)

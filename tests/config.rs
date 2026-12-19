@@ -1441,8 +1441,8 @@ fn the_sites_mail_has_one_bucket(#[case] env: Environment, #[case] mail: (u32, u
 /// The iPhone app's language is the site's (`LANG`), in the Xcode project
 /// and the app's Info.plist, so iOS's own words in it follow the site's (a
 /// sister project's, `/alignment` guards 137, 2026-12-14). Here, not in the
-/// app's tests, which read no file outside src-tauri/ (ci/lib.sh's
-/// `ci_app_sources`).
+/// app's tests, which read no file outside src-tauri/ (xtask/src/main.rs's
+/// `app_sources`).
 #[test]
 fn the_iphones_app_speaks_the_sites_language() {
     let lang = app::views::layout::LANG;
