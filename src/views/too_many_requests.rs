@@ -12,7 +12,7 @@
 use leptos::prelude::*;
 
 use super::{
-    layout::{BODY, COLUMN, LANG, Notice, full_title},
+    layout::{BODY, COLUMN, LANG, Notice, VIEWPORT, full_title},
     pages,
 };
 
@@ -30,7 +30,7 @@ pub fn document(stylesheet: String) -> String {
         <html lang=LANG>
             <head>
                 <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <meta name="viewport" content=VIEWPORT />
                 <title>{full_title(pages::TOO_MANY_REQUESTS)}</title>
                 <meta name="robots" content="noindex" />
                 <link rel="stylesheet" href=stylesheet />
@@ -68,6 +68,8 @@ mod tests {
             )),
             "{page}"
         );
+        // The shell's viewport, the safe areas' insets with it.
+        assert!(page.contains(&format!(r#"content="{VIEWPORT}""#)), "{page}");
         // No script of any kind: the fallback CSP would block it.
         assert!(!page.contains("<script"), "{page}");
         assert!(!page.contains("<!>"), "{page}");

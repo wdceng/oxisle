@@ -46,7 +46,7 @@ fn meta() -> PageMeta {
         lang: LANG,
         title: pages::FORGOT_PASSWORD.into(),
         description: "Get a link to choose a new password.".into(),
-        robots: None,
+        noindex: false,
         canonical: Some(PATH.into()),
         structured: None,
         signed_in: false,

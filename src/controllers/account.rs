@@ -107,7 +107,7 @@ fn meta() -> PageMeta {
         title: pages::ACCOUNT.into(),
         description: "Your account: where you are signed in, your password.".into(),
         // A page of one signed-in person, never a search's.
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         // Behind `Signed`: only a signed-in person sees it.

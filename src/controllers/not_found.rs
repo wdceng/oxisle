@@ -68,7 +68,7 @@ async fn miss(State(ctx): State<AppContext>, req: Request) -> Result<Response> {
         description: pages::NOT_FOUND_SAYS.into(),
         // The 404 status keeps it out of the index already; the tag says
         // so in the page too.
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         signed_in: false,

@@ -143,6 +143,18 @@ async fn a_fold_opens_from_its_heading() {
                 .await?,
             Value::Bool(false)
         );
+        // The browser's marker shows the fold's state: drawn for a list
+        // item alone. A tap target's 44px.
+        assert_eq!(
+            page.eval(
+                "const s = document.querySelector('details summary'); \
+                 return getComputedStyle(s).display === 'list-item' \
+                 && s.getBoundingClientRect().height >= 44"
+            )
+            .await?,
+            Value::Bool(true),
+            "the summary a list item, 44px tall"
+        );
         page.press("details summary").await?;
         page.until(
             "the fold open",

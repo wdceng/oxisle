@@ -73,7 +73,7 @@ fn meta() -> PageMeta {
         title: pages::NEW_PASSWORD.into(),
         description: "Choose a new password for your account.".into(),
         // A page reached from a mail, never from a search.
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         signed_in: false,
