@@ -281,6 +281,7 @@ comes with an epic's first task.
 |---|---|---|---|
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
 | E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
+| E6t2 | Testing | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | |
 
 ## E7: the site
 
@@ -289,7 +290,7 @@ comes with an epic's first task.
 | E7t1 | Merged | The whole review's small site fixes: 429's viewport, `PAGE_MAIN`, `noindex`, the resend page's title, the fold's marker, `busy:`'s guard | c6173d14 |
 | E7t2 | Merged | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | e26d6e57 |
 | E7t3 | Merged | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | 22149c0c |
-| E7t3s2 | Testing | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | |
+| E7t3s2 | Merged | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | 94a8811c |
 
 ## E8: docs, skills and guards
 
