@@ -716,7 +716,7 @@ fi
 export E2E_BINARY
 
 # The devices.
-android_sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}}
+android_sdk=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
 adb="$android_sdk/platform-tools/adb"
 case $browser in
   iphone) device_name=${E2E_IPHONE:-iPhone 18 Pro} ;;

@@ -281,3 +281,4 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E8t1 | Testing | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | |
+| E8t2 | Testing | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | |

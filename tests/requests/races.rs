@@ -13,7 +13,10 @@ use app::app::App;
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
-use super::prepare_data::{WantsPage, every_page};
+use super::{
+    html::start_tags,
+    prepare_data::{WantsPage, every_page},
+};
 
 /// The click handlers in `body` that flip a state on an element that sends
 /// a request: each start tag's `x-on:click`, an assignment whose value
@@ -22,8 +25,7 @@ use super::prepare_data::{WantsPage, every_page};
 /// link, a form's submit button). Each one found, cut to 200 characters.
 fn flips_on_a_request(body: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for tag in body.split('<').skip(1) {
-        let tag = tag.split('>').next().unwrap_or_default();
+    for tag in start_tags(body) {
         let Some(click) = tag
             .split(r#"x-on:click=""#)
             .nth(1)

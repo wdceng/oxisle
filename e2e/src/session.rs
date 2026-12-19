@@ -21,7 +21,10 @@ use std::{future::Future, panic, time::Duration};
 
 use thirtyfour::{Capabilities, prelude::*};
 
-use crate::{Browser, Page};
+use crate::{
+    Browser, Page,
+    device::{adb, adb_tool},
+};
 
 /// Where the run's parts listen, from `e2e/run.sh`.
 #[derive(Debug, Clone)]
@@ -557,25 +560,15 @@ fn hung_browser_folder(browser: Browser, capabilities: &Capabilities) -> Option<
         .map(str::to_owned)
 }
 
-/// The adb the run uses (`E2E_ADB`), else the one on the PATH.
-fn adb() -> String {
-    std::env::var("E2E_ADB").unwrap_or_else(|_| "adb".to_owned())
-}
-
 /// The lane's emulator's Chrome stopped, the next session starting it
 /// afresh; whether adb did.
 fn stop_android_chrome(run: &Run) -> bool {
-    std::process::Command::new(adb())
-        .args([
-            "-s",
-            &run.device,
-            "shell",
-            "am",
-            "force-stop",
-            "com.android.chrome",
-        ])
-        .status()
-        .is_ok_and(|status| status.success())
+    adb(
+        &adb_tool(),
+        &run.device,
+        &["shell", "am", "force-stop", "com.android.chrome"],
+    )
+    .is_ok()
 }
 
 /// The file a lane's engine is kept in, `run.sh` emptying it at the lane's
@@ -602,18 +595,14 @@ fn android_release(run: &Run) -> Option<String> {
     if !run.browser.is_android() || run.device.is_empty() {
         return None;
     }
-    let said = std::process::Command::new(adb())
-        .args([
-            "-s",
-            &run.device,
-            "shell",
-            "getprop",
-            "ro.build.version.release",
-        ])
-        .output()
-        .ok()?;
-    let release = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    (said.status.success() && !release.is_empty()).then_some(release)
+    let said = adb(
+        &adb_tool(),
+        &run.device,
+        &["shell", "getprop", "ro.build.version.release"],
+    )
+    .ok()?;
+    let release = said.trim().to_owned();
+    (!release.is_empty()).then_some(release)
 }
 
 /// A session's engine in one line, from the capabilities its driver
