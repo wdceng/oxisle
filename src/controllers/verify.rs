@@ -72,10 +72,19 @@ fn meta() -> PageMeta {
         title: pages::VERIFY_EMAIL.into(),
         description: "Finish signing up by verifying your email address.".into(),
         // A page reached from a mail, never from a search.
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         signed_in: false,
+    }
+}
+
+/// The tokenless page's, the form that sends the mail again, on its GET and
+/// its post's answer alike.
+fn resend_meta() -> PageMeta {
+    PageMeta {
+        title: pages::RESEND_WELCOME.into(),
+        ..meta()
     }
 }
 
@@ -89,11 +98,7 @@ async fn page(
     req: Request,
 ) -> Result<Response> {
     if link.token.is_empty() {
-        let meta = PageMeta {
-            title: pages::RESEND_WELCOME.into(),
-            ..meta()
-        };
-        return render_private_page(&ctx, req, meta, StatusCode::OK, || {
+        return render_private_page(&ctx, req, resend_meta(), StatusCode::OK, || {
             view! { <ResendForm /> }
         })
         .await;
@@ -141,7 +146,7 @@ async fn resend(
         Ok(())
     })
     .await?;
-    render_private_page(&ctx, req, meta(), StatusCode::OK, || {
+    render_private_page(&ctx, req, resend_meta(), StatusCode::OK, || {
         view! { <ResendSent /> }
     })
     .await

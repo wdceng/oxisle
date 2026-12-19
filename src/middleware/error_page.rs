@@ -129,7 +129,7 @@ async fn page(
         lang: LANG,
         title: heading.into(),
         description: lead.into(),
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         signed_in: false,

@@ -70,6 +70,10 @@ mod waiting;
 /// `#page`, views/layout.rs), by its id.
 pub const PAGE_REGION: &str = "page";
 
+/// The page's `<main>`, which the skip link points at and a move in place
+/// focuses (views/layout.rs), by its id.
+pub const PAGE_MAIN: &str = "content";
+
 /// The polite live region outside the page's region that reads the new
 /// page's title after a move (views/layout.rs).
 pub const PAGE_ANNOUNCE: &str = "page-announce";
@@ -566,7 +570,7 @@ fn arrive() {
         .is_some_and(|active| active.has_attribute("autofocus"));
     if !on_autofocus
         && let Some(main) = document()
-            .get_element_by_id("content")
+            .get_element_by_id(PAGE_MAIN)
             .and_then(|main| main.dyn_into::<web_sys::HtmlElement>().ok())
     {
         focus_quietly(&main);

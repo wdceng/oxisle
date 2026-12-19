@@ -75,7 +75,7 @@ fn meta() -> PageMeta {
         lang: LANG,
         title: pages::SIGN_IN.into(),
         description: "Sign in to your account.".into(),
-        robots: None,
+        noindex: false,
         canonical: Some(PATH.into()),
         structured: None,
         signed_in: false,

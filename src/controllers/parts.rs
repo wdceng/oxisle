@@ -40,7 +40,7 @@ async fn page(State(ctx): State<AppContext>, req: Request) -> Result<Response> {
         lang: LANG,
         title: pages::PARTS.into(),
         description: "The template's parts, for the browser tests.".into(),
-        robots: Some("noindex"),
+        noindex: true,
         canonical: None,
         structured: None,
         signed_in: false,

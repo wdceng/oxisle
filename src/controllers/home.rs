@@ -42,7 +42,7 @@ async fn index(State(ctx): State<AppContext>, req: Request) -> Result<Response> 
         // results show for the home page (Google's title links guide).
         title: TAGLINE.into(),
         description: DESCRIPTION.into(),
-        robots: None,
+        noindex: false,
         canonical: Some(PATH.into()),
         structured: Some(website(site_address(&ctx))),
         signed_in: false,

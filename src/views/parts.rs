@@ -104,12 +104,13 @@ pub fn DialogCancel(#[prop(into)] target: String) -> impl IntoView {
 
 /// A part folded away under its heading, `summary`, until opened: the
 /// native `<details>`, opened and closed by the browser, its state found
-/// by a page's search. 44px tall to tap.
+/// by a page's search. 44px tall to tap, by its padding: the summary stays
+/// a list item, so the browser draws its open-or-closed marker.
 #[component]
 pub fn Fold(#[prop(into)] summary: String, children: Children) -> impl IntoView {
     view! {
         <details class="mt-6 border-b border-ink-muted">
-            <summary class="flex min-h-11 cursor-pointer items-center font-semibold">
+            <summary class="min-h-11 cursor-pointer py-2.5 font-semibold">
                 {summary}
             </summary>
             <div class="pb-4">{children()}</div>

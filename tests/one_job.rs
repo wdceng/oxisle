@@ -838,6 +838,46 @@ fn bracketed(list: &str) -> Vec<String> {
     names
 }
 
+/// A busy button is one list of selectors: `busy:`'s own and Reduce
+/// Motion's reset of its delay (style/tailwind.css), where CSS can't share
+/// a list. The loading bar's pair drifted (2026-12-02); this pair has no
+/// other guard.
+#[test]
+fn a_busy_button_is_one_list_of_selectors() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("style/tailwind.css");
+    let css = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let selectors = |list: &str| -> Vec<String> {
+        list.split(',')
+            .map(|selector| selector.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|selector| !selector.is_empty())
+            .collect()
+    };
+    let variant = css
+        .split_once("@custom-variant busy {")
+        .and_then(|(_, rest)| rest.split_once("&:is("))
+        .and_then(|(_, rest)| rest.split_once(") {"))
+        .map(|(list, _)| selectors(list))
+        .unwrap_or_else(|| panic!("style/tailwind.css: no `busy:` variant"));
+    let reduced = css
+        .split("}\n")
+        .filter_map(|rule| rule.split_once('{'))
+        .filter(|(_, body)| body.contains("transition: opacity 0s 200ms"))
+        .map(|(list, _)| {
+            let list = list.rsplit_once("*/").map_or(list, |(_, after)| after);
+            selectors(list)
+        })
+        .find(|list| {
+            list.iter()
+                .all(|selector| selector.ends_with(r#"[type="submit"]"#))
+        })
+        .unwrap_or_else(|| panic!("style/tailwind.css: no Reduce Motion rule for a busy button"));
+    assert!(!variant.is_empty(), "`busy:` names no selector");
+    assert_eq!(
+        variant, reduced,
+        "style/tailwind.css: `busy:` and its Reduce Motion rule name other buttons"
+    );
+}
+
 /// "A move" is a request from an element with none of htmx's request
 /// attributes, named once in `OWN_REQUEST` (src/islands.rs) and again in
 /// the loading bar's selectors (style/tailwind.css), where CSS can't read

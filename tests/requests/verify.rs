@@ -145,6 +145,14 @@ async fn the_mail_comes_again_with_a_fresh_link() {
             .form(&serde_json::json!({ "email": email }))
             .await;
         assert!(soon.text().contains("Check your mail"));
+        // One address, one page name: the post's answer keeps the form's.
+        let title = |body: &str| {
+            body.split_once("<title>")
+                .and_then(|(_, rest)| rest.split_once("</title>"))
+                .map(|(title, _)| title.to_owned())
+        };
+        assert_eq!(title(&soon.text()), title(&body), "the resend page's title");
+        assert!(title(&body).is_some(), "a title: {body}");
         assert_eq!(
             ctx.mailer.as_ref().expect("stub mailer").deliveries().count,
             1,

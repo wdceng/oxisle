@@ -24,7 +24,10 @@ use leptos::{
 use crate::{
     assets::Assets,
     controllers::login,
-    islands::{BUILD_META, Navigation, PAGE_ANNOUNCE, PAGE_NOT_LOADED, PAGE_REGION, PAGE_STATUSES},
+    islands::{
+        BUILD_META, Navigation, PAGE_ANNOUNCE, PAGE_MAIN, PAGE_NOT_LOADED, PAGE_REGION,
+        PAGE_STATUSES,
+    },
     paths::{
         self,
         assets::{js, vendor},
@@ -315,10 +318,10 @@ pub struct PageMeta {
     /// ([`full_title`]). The tagline for the home page (`TAGLINE`).
     pub title: String,
     pub description: String,
-    /// A `<meta name="robots">` value: `Some("noindex")` for pages that have
-    /// no business in search results (the not-found page, the error page).
-    /// `None` renders no tag: index and follow.
-    pub robots: Option<&'static str>,
+    /// `<meta name="robots" content="noindex">` for pages that have no
+    /// business in search results (the not-found page, the error page).
+    /// `false` renders no tag: index and follow.
+    pub noindex: bool,
     /// The path of the page's one address for search engines and link
     /// previews; the shell makes it absolute (`server.host` first). An
     /// indexable page names its own, so a query (`?utm_source=…`) never
@@ -388,7 +391,7 @@ pub const BOLD_TEXT_AGENT: &str = " app-bold-text";
 /// and the apps' viewport, no pinch; no browser carries it. A space before
 /// it, so no other word that ends in it counts.
 pub const APP_AGENT: &str = " oxisle-app";
-const VIEWPORT: &str = "width=device-width, initial-scale=1, viewport-fit=cover";
+pub(crate) const VIEWPORT: &str = "width=device-width, initial-scale=1, viewport-fit=cover";
 const APP_VIEWPORT: &str =
     "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
 
@@ -550,7 +553,7 @@ pub fn shell(
                 // showed in every tab, and htmx copies it on every swap.
                 <title inner_html=escaped(&title)></title>
                 {description.clone().map(|content| view! { <meta name="description" content=content/> })}
-                {meta.robots.map(|content| view! { <meta name="robots" content=content/> })}
+                {meta.noindex.then(|| view! { <meta name="robots" content="noindex"/> })}
                 {page_head}
                 // A data block no browser runs, so the CSP's script rule
                 // never applies to it; its text made safe by `json_ld`.
@@ -646,7 +649,7 @@ pub fn shell(
                 // First focusable element: keyboard and screen-reader users
                 // jump past the navigation. Invisible until it has focus.
                 <a
-                    href="#content"
+                    href=format!("#{PAGE_MAIN}")
                     class="sr-only focus:not-sr-only focus:absolute focus:left-[max(1rem,var(--safe-area-left))] focus:top-[calc(1rem+var(--safe-area-top))] focus:z-20 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-on-primary"
                 >
                     "Skip to content"
@@ -679,7 +682,7 @@ pub fn shell(
                             </a>
                         })}
                     </header>
-                    <main id="content" tabindex="-1" class=format!("{COLUMN} py-16 outline-hidden")>
+                    <main id=PAGE_MAIN tabindex="-1" class=format!("{COLUMN} py-16 outline-hidden")>
                         {page}
                     </main>
                     <footer class=format!("{COLUMN} py-6 {NOTE}")>
@@ -743,7 +746,7 @@ mod tests {
             lang: LANG,
             title: "Reset".into(),
             description: String::new(),
-            robots: None,
+            noindex: false,
             canonical: None,
             structured: None,
             signed_in: false,
