@@ -9,7 +9,8 @@ use crate::{
     models::users::{EMAIL_VERIFICATION_EXPIRATION_HOURS, PASSWORD_MAX, PASSWORD_MIN, SignUpField},
     views::{
         layout::{
-            BUTTON, BusyForm, CLEARS, FIELD, LABEL, LEAD, NextSteps, Notice, ProblemLine, TITLE,
+            BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, Notice, RefusedForm, TITLE,
+            refused_field,
         },
         pages,
     },
@@ -21,49 +22,23 @@ const SIGN_UP_PROBLEM: &str = "sign-up-problem";
 /// The form: the name, the email and the password. `problem` is what the
 /// server refused last time, if anything, and in which field; then the
 /// name and email typed come back and the line is above the form, an
-/// alert. The refused field is `aria-invalid`, points at the line and has
-/// the focus (`autofocus`); as the visitor leaves it changed, Alpine marks
-/// it from the browser's own check and clears the mark and the line once it
-/// passes, as the reset page's field does. Sent as every form is
-/// (`BusyForm`).
+/// alert. The refused field is marked (`refused_field`) and has the focus
+/// (`autofocus`). Sent as every form is (`BusyForm`).
 #[component]
 pub fn RegisterForm(
     name: String,
     email: String,
     problem: Option<(SignUpField, String)>,
 ) -> impl IntoView {
-    let refused_field = problem.as_ref().map(|(field, _)| *field);
-    let refused = |field: SignUpField| refused_field == Some(field);
-    // The refused field's attributes: its mark, its line, the focus, and
-    // Alpine's pair; none on the others.
-    let marked = move |field: SignUpField| {
-        let is = refused(field);
-        (
-            is.then_some("true"),
-            is.then_some(SIGN_UP_PROBLEM),
-            is,
-            is.then_some(CLEARS),
-            is.then_some("invalid"),
-        )
-    };
-    let (name_invalid, name_described, name_focus, name_change, name_bind) =
-        marked(SignUpField::Name);
-    let (email_invalid, email_described, email_focus, email_change, email_bind) =
-        marked(SignUpField::Email);
-    let (password_invalid, password_described, password_focus, password_change, password_bind) =
-        marked(SignUpField::Password);
+    let refused_one = problem.as_ref().map(|(field, _)| *field);
+    let refused = move |field: SignUpField| refused_one == Some(field);
     let problem = problem.map(|(_, line)| line);
     view! {
         <h1 class=TITLE>{pages::SIGN_UP}</h1>
         <p class=LEAD>
             {format!("A password of {PASSWORD_MIN} to {PASSWORD_MAX} characters. Any characters work.")}
         </p>
-        <div x-data=if refused_field.is_some() {
-            "{ invalid: true }"
-        } else {
-            "{ invalid: false }"
-        }>
-            <ProblemLine id=SIGN_UP_PROBLEM problem shown="invalid" />
+        <RefusedForm id=SIGN_UP_PROBLEM problem>
             <BusyForm action=PATH>
                 <label for="name" class=LABEL>"Name"</label>
                 <input
@@ -71,13 +46,10 @@ pub fn RegisterForm(
                     name="name"
                     type="text"
                     autocomplete="name"
-                    autofocus=name_focus
+                    autofocus=refused(SignUpField::Name)
                     required
+                    {..refused_field(refused(SignUpField::Name), SIGN_UP_PROBLEM)}
                     value=name
-                    aria-invalid=name_invalid
-                    aria-describedby=name_described
-                    x-on:change=name_change
-                    x-bind:aria-invalid=name_bind
                     class=FIELD
                 />
                 <label for="email" class=format!("mt-6 {LABEL}")>"Email"</label>
@@ -86,13 +58,10 @@ pub fn RegisterForm(
                     name="email"
                     type="email"
                     autocomplete="email"
-                    autofocus=email_focus
+                    autofocus=refused(SignUpField::Email)
                     required
+                    {..refused_field(refused(SignUpField::Email), SIGN_UP_PROBLEM)}
                     value=email
-                    aria-invalid=email_invalid
-                    aria-describedby=email_described
-                    x-on:change=email_change
-                    x-bind:aria-invalid=email_bind
                     class=FIELD
                 />
                 <label for="password" class=format!("mt-6 {LABEL}")>"Password"</label>
@@ -101,21 +70,18 @@ pub fn RegisterForm(
                     name="password"
                     type="password"
                     autocomplete="new-password"
-                    autofocus=password_focus
+                    autofocus=refused(SignUpField::Password)
                     required
+                    {..refused_field(refused(SignUpField::Password), SIGN_UP_PROBLEM)}
                     minlength=PASSWORD_MIN
                     maxlength=PASSWORD_MAX
-                    aria-invalid=password_invalid
-                    aria-describedby=password_described
-                    x-on:change=password_change
-                    x-bind:aria-invalid=password_bind
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>
                     "Sign up"
                 </button>
             </BusyForm>
-        </div>
+        </RefusedForm>
         <NextSteps links=vec![(login::PATH, "Have an account? Sign in")] />
     }
 }

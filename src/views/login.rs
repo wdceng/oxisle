@@ -13,8 +13,8 @@ use crate::{
     models::sign_ins::{CODE_MINUTES, DIGITS},
     views::{
         layout::{
-            BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, ProblemLine, QUIET_BUTTON, SaidLine,
-            TITLE,
+            BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, QUIET_BUTTON, RefusedForm, SaidLine,
+            TITLE, refused_field,
         },
         pages,
     },
@@ -25,7 +25,7 @@ const SIGN_IN_PROBLEM: &str = "sign-in-problem";
 
 /// The form: the email and the password. `problem` is what the server
 /// refused last time, if anything; then the email typed comes back, the
-/// password field is `aria-invalid` and `autofocus`, so the focus is in it
+/// password field is marked (`refused_field`) and `autofocus`, so the focus is in it
 /// for the next try (`Navigation` leaves an `autofocus` field alone). Sent
 /// as every form is (`BusyForm`).
 #[component]
@@ -34,34 +34,34 @@ pub fn LoginForm(email: String, problem: Option<String>) -> impl IntoView {
     view! {
         <h1 class=TITLE>{pages::SIGN_IN}</h1>
         <p class=LEAD>"With the email and password you signed up with."</p>
-        <ProblemLine id=SIGN_IN_PROBLEM problem />
-        <BusyForm action=PATH>
-            <label for="email" class=LABEL>"Email"</label>
-            <input
-                id="email"
-                name="email"
-                type="email"
-                autocomplete="username"
-                required
-                value=email
-                class=FIELD
-            />
-            <label for="password" class=format!("mt-6 {LABEL}")>"Password"</label>
-            <input
-                id="password"
-                name="password"
-                type="password"
-                autocomplete="current-password"
-                autofocus=refused
-                required
-                aria-invalid=refused.then_some("true")
-                aria-describedby=refused.then_some(SIGN_IN_PROBLEM)
-                class=FIELD
-            />
-            <button type="submit" class=BUTTON>
-                "Sign in"
-            </button>
-        </BusyForm>
+        <RefusedForm id=SIGN_IN_PROBLEM problem>
+            <BusyForm action=PATH>
+                <label for="email" class=LABEL>"Email"</label>
+                <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autocomplete="username"
+                    required
+                    value=email
+                    class=FIELD
+                />
+                <label for="password" class=format!("mt-6 {LABEL}")>"Password"</label>
+                <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autocomplete="current-password"
+                    autofocus=refused
+                    required
+                    {..refused_field(refused, SIGN_IN_PROBLEM)}
+                    class=FIELD
+                />
+                <button type="submit" class=BUTTON>
+                    "Sign in"
+                </button>
+            </BusyForm>
+        </RefusedForm>
         <NextSteps links=vec![
             (forgot::PATH, pages::FORGOT_PASSWORD),
             (register::PATH, "No account yet? Sign up"),
@@ -112,9 +112,10 @@ pub fn CodeForm(
     view! {
         <h1 class=TITLE>{pages::SIGN_IN_CODE}</h1>
         <p class=LEAD>{lead}</p>
-        <ProblemLine id=CODE_PROBLEM problem />
-        <SaidLine said />
-        {mailed.then(|| view! { <CodeField wrong /> })}
+        <RefusedForm id=CODE_PROBLEM problem>
+            <SaidLine said />
+            {mailed.then(|| view! { <CodeField wrong /> })}
+        </RefusedForm>
         <BusyForm action=CODE_AGAIN class="">
             <button type="submit" class=QUIET_BUTTON>
                 {again}
@@ -138,8 +139,7 @@ fn CodeField(wrong: bool) -> impl IntoView {
                 maxlength=DIGITS
                 autofocus
                 required
-                aria-invalid=wrong.then_some("true")
-                aria-describedby=wrong.then_some(CODE_PROBLEM)
+                {..refused_field(wrong, CODE_PROBLEM)}
                 class=FIELD
             />
             <button type="submit" class=BUTTON>

@@ -122,6 +122,12 @@ moves to `tried-and-dropped.md`.
   image**, the only 37.2 image Google ships with Play; the maintainer's
   call to move before the flagship, the emulators shared with the sister
   project on the same Mac.
+- 2026-12-19: **A refused field is marked one way** (`RefusedForm`,
+  `refused_field`): only after a refused post, cleared with its line once
+  it passes as it's left; the maintainer's call. The reset page checked
+  its field on every leave, sign-in and the deletion never cleared. The
+  cleared line keeps its place (`invisible`): hidden, it moved the form
+  up under a mouse pressing its button, and the click was lost.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

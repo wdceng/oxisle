@@ -19,7 +19,10 @@ use chrono::{Duration, Utc};
 use loco_rs::{TestServer, app::AppContext, testing::prelude::*};
 use serial_test::serial;
 
-use super::prepare_data::{PASSWORD, session_cookie, sign_in, user};
+use super::{
+    html::assert_field_refused,
+    prepare_data::{PASSWORD, session_cookie, sign_in, user},
+};
 
 const EMAIL: &str = "admin@example.com";
 
@@ -141,6 +144,7 @@ async fn an_admin_signs_in_with_the_mailed_code() {
             .await;
         assert_eq!(wrong.status_code(), 400);
         assert!(wrong.text().contains("4 tries left"), "{}", wrong.text());
+        assert_field_refused(&wrong.text(), "code", "code-problem");
 
         let right = request
             .post("/login/code")

@@ -16,8 +16,8 @@ use crate::{
     uploads::{SHRINK_SIDE, SHRINK_UNDER},
     views::{
         layout::{
-            BUTTON, BusyForm, CLEARS, DANGER_BUTTON, FIELD, LABEL, LEAD, Notice, ProblemLine,
-            SECTION_TITLE, SaidLine, TITLE, UPLOAD_CONFIG,
+            BUTTON, BusyForm, DANGER_BUTTON, FIELD, LABEL, LEAD, Notice, RefusedForm,
+            SECTION_TITLE, SaidLine, TITLE, UPLOAD_CONFIG, refused_field,
         },
         pages,
         parts::{Dialog, DialogCancel, opens},
@@ -127,31 +127,31 @@ pub fn AccountPage(
                     />
                 }
             })}
-        <ProblemLine id=AVATAR_PROBLEM problem=avatar_problem />
         // A photo shrunk in the browser before it goes (`data-shrink`, the
         // `shrink` in islands.rs), so a phone's photo doesn't go up whole
         // over mobile data; the server makes the avatar either way.
-        <BusyForm action=AVATAR class=FORM enctype="multipart/form-data" config=UPLOAD_CONFIG>
-            <label for="avatar" class=LABEL>
-                "A photo, JPEG, PNG or WebP"
-            </label>
-            <input
-                id="avatar"
-                name="avatar"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                required
-                data-shrink=SHRINK_SIDE.to_string()
-                data-shrink-under=SHRINK_UNDER.to_string()
-                autofocus=avatar_refused
-                aria-invalid=avatar_refused.then_some("true")
-                aria-describedby=avatar_refused.then_some(AVATAR_PROBLEM)
-                class=FIELD
-            />
-            <button type="submit" class=BUTTON>
-                "Save the picture"
-            </button>
-        </BusyForm>
+        <RefusedForm id=AVATAR_PROBLEM problem=avatar_problem>
+            <BusyForm action=AVATAR class=FORM enctype="multipart/form-data" config=UPLOAD_CONFIG>
+                <label for="avatar" class=LABEL>
+                    "A photo, JPEG, PNG or WebP"
+                </label>
+                <input
+                    id="avatar"
+                    name="avatar"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    required
+                    {..refused_field(avatar_refused, AVATAR_PROBLEM)}
+                    data-shrink=SHRINK_SIDE.to_string()
+                    data-shrink-under=SHRINK_UNDER.to_string()
+                    autofocus=avatar_refused
+                    class=FIELD
+                />
+                <button type="submit" class=BUTTON>
+                    "Save the picture"
+                </button>
+            </BusyForm>
+        </RefusedForm>
 
         <h2 class=SECTION_TITLE>"Where you're signed in"</h2>
         // Above the list, so a long one doesn't hide it.
@@ -233,14 +233,7 @@ pub fn AccountPage(
                 "{PASSWORD_MIN} to {PASSWORD_MAX} characters. Every other browser is signed out.",
             )}
         </p>
-        // The refused field's mark and its line clear together as it
-        // passes the browser's own check, as the reset page's field does.
-        <div x-data=if current_refused || new_refused {
-            "{ invalid: true }"
-        } else {
-            "{ invalid: false }"
-        }>
-            <ProblemLine id=PASSWORD_PROBLEM problem=password_problem shown="invalid" />
+        <RefusedForm id=PASSWORD_PROBLEM problem=password_problem>
             <BusyForm action=PASSWORD class=FORM>
                 <label for="current" class=LABEL>
                     "Current password"
@@ -252,10 +245,7 @@ pub fn AccountPage(
                     autocomplete="current-password"
                     autofocus=current_refused
                     required
-                    aria-invalid=current_refused.then_some("true")
-                    aria-describedby=current_refused.then_some(PASSWORD_PROBLEM)
-                    x-on:change=current_refused.then_some(CLEARS)
-                    x-bind:aria-invalid=current_refused.then_some("invalid")
+                    {..refused_field(current_refused, PASSWORD_PROBLEM)}
                     class=FIELD
                 />
                 <label for="password" class=format!("mt-6 {LABEL}")>
@@ -268,19 +258,16 @@ pub fn AccountPage(
                     autocomplete="new-password"
                     autofocus=new_refused
                     required
+                    {..refused_field(new_refused, PASSWORD_PROBLEM)}
                     minlength=PASSWORD_MIN
                     maxlength=PASSWORD_MAX
-                    aria-invalid=new_refused.then_some("true")
-                    aria-describedby=new_refused.then_some(PASSWORD_PROBLEM)
-                    x-on:change=new_refused.then_some(CLEARS)
-                    x-bind:aria-invalid=new_refused.then_some("invalid")
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>
                     "Save the new password"
                 </button>
             </BusyForm>
-        </div>
+        </RefusedForm>
 
         <h2 class=SECTION_TITLE>"Delete the account"</h2>
         <p class=LEAD>
@@ -292,8 +279,9 @@ pub fn AccountPage(
         // Refused, the dialog opens again as the page arrives, its line
         // above the form and the focus in its field.
         <Dialog id=DELETE_DIALOG title="Delete your account?" opened=delete_refused>
-            <ProblemLine id=DELETE_PROBLEM problem=delete_problem />
-            <DeleteForm proven refused=delete_refused />
+            <RefusedForm id=DELETE_PROBLEM problem=delete_problem>
+                <DeleteForm proven refused=delete_refused />
+            </RefusedForm>
         </Dialog>
     }
 }
@@ -317,8 +305,7 @@ fn DeleteForm(proven: bool, refused: bool) -> impl IntoView {
                             autocomplete="current-password"
                             autofocus=refused
                             required
-                            aria-invalid=refused.then_some("true")
-                            aria-describedby=refused.then_some(DELETE_PROBLEM)
+                            {..refused_field(refused, DELETE_PROBLEM)}
                             class=FIELD
                         />
                     }

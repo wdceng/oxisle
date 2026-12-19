@@ -8,7 +8,7 @@ use crate::{
     controllers::reset::PATH,
     models::users::{PASSWORD_MAX, PASSWORD_MIN, RESET_TOKEN_EXPIRATION_MIN},
     views::{
-        layout::{BUTTON, BusyForm, CLEARS, FIELD, LABEL, LEAD, Notice, ProblemLine, TITLE},
+        layout::{BUTTON, BusyForm, FIELD, LABEL, LEAD, Notice, RefusedForm, TITLE, refused_field},
         pages,
     },
 };
@@ -22,11 +22,9 @@ const PASSWORD_PROBLEM: &str = "password-problem";
 /// try: htmx focuses it in the swapped-in page, and `Navigation` leaves an
 /// `autofocus` field alone instead of focusing `<main>`.
 ///
-/// A refused field is `aria-invalid` and points at its line
-/// (`aria-describedby`). As the visitor leaves a changed field, Alpine
-/// marks it the same way from the browser's own check (`minlength`,
-/// `maxlength`), and clears the mark once it passes, the refusal's line
-/// going with it: one Alpine state for both.
+/// Refused, the field is marked and points at its line (`refused_field`),
+/// both cleared once it passes the browser's own check (`minlength`,
+/// `maxlength`); a first visit marks nothing.
 ///
 /// Sent as every form is (`BusyForm`): a second press sends nothing, where
 /// it would find the token used up and swap "expired" over "changed".
@@ -38,8 +36,7 @@ pub fn ResetForm(token: String, problem: Option<String>) -> impl IntoView {
         <p class=LEAD>
             {format!("{PASSWORD_MIN} to {PASSWORD_MAX} characters. Any characters work.")}
         </p>
-        <div x-data=if refused { "{ invalid: true }" } else { "{ invalid: false }" }>
-            <ProblemLine id=PASSWORD_PROBLEM problem shown="invalid" />
+        <RefusedForm id=PASSWORD_PROBLEM problem>
             <BusyForm action=PATH>
                 <input type="hidden" name="token" value=token />
                 <label for="password" class=LABEL>"New password"</label>
@@ -50,19 +47,16 @@ pub fn ResetForm(token: String, problem: Option<String>) -> impl IntoView {
                     autocomplete="new-password"
                     autofocus=refused
                     required
+                    {..refused_field(refused, PASSWORD_PROBLEM)}
                     minlength=PASSWORD_MIN
                     maxlength=PASSWORD_MAX
-                    aria-invalid=refused.then_some("true")
-                    aria-describedby=refused.then_some(PASSWORD_PROBLEM)
-                    x-on:change=CLEARS
-                    x-bind:aria-invalid="invalid"
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>
                     "Save the new password"
                 </button>
             </BusyForm>
-        </div>
+        </RefusedForm>
     }
 }
 

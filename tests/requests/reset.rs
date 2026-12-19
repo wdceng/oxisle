@@ -93,13 +93,10 @@ async fn the_reset_page_changes_the_password_once() {
         assert!(!body.contains("autofocus"), "a first visit takes no focus");
         assert_none_refused(&body);
         assert!(!body.contains("<title>Error: "), "{body}");
-        // Marked as the visitor leaves a changed field.
-        for wanted in [
-            r#"x-data="{ invalid: false }""#,
-            r#"x-on:change="invalid = !$el.checkValidity()""#,
-            r#"x-bind:aria-invalid="invalid""#,
-        ] {
-            assert!(body.contains(wanted), "{wanted}: {body}");
+        // Marked only after a refusal, as every form's field is.
+        assert!(body.contains(r#"x-data="{ invalid: false }""#), "{body}");
+        for unwanted in ["x-on:change", "x-bind:aria-invalid"] {
+            assert!(!body.contains(unwanted), "{unwanted}: {body}");
         }
         // On its way: a second press dropped, the form busy, the button's
         // busy look after 200 ms.
@@ -151,12 +148,7 @@ async fn the_reset_page_changes_the_password_once() {
         // focus for the next try and points at its line.
         assert_field_refused(&body, "password", "password-problem");
         let title = format!("<title>Error: {} | ", app::views::pages::NEW_PASSWORD);
-        for wanted in [
-            title.as_str(),
-            r#"x-data="{ invalid: true }""#,
-            // The line goes with the mark once the password passes.
-            r#"x-show="invalid""#,
-        ] {
+        for wanted in [title.as_str(), r#"x-data="{ invalid: true }""#] {
             assert!(body.contains(wanted), "{wanted}: {body}");
         }
 

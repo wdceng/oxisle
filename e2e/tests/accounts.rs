@@ -41,7 +41,8 @@ async fn a_visitor_signs_up_and_signs_in_in_place() {
 }
 
 /// A wrong password is said in the region: "Error: " first in the title,
-/// the field marked and the focus back in it for the next try.
+/// the field marked and the focus back in it for the next try, the mark
+/// cleared once it's changed.
 #[tokio::test]
 async fn a_wrong_password_is_refused_in_the_region() {
     browse(|page| async move {
@@ -70,6 +71,20 @@ async fn a_wrong_password_is_refused_in_the_region() {
         page.until(
             "the focus back in the password",
             "return document.activeElement?.id === 'password'",
+        )
+        .await?;
+        // Changed, the mark and the line go together, as every form's do.
+        page.eval(
+            "const field = document.getElementById('password');
+             field.value = 'another try';
+             field.dispatchEvent(new Event('change', { bubbles: true }))",
+        )
+        .await?;
+        page.until(
+            "the refusal's line and mark gone",
+            "const line = document.getElementById('sign-in-problem');
+             return document.getElementById('password').getAttribute('aria-invalid') !== 'true'
+                 && !!line && getComputedStyle(line).visibility === 'hidden'",
         )
         .await?;
         Ok(())
