@@ -204,8 +204,13 @@ async fn avatar(
         }
     };
     let Avatars(folder) = stored(&ctx)?;
-    let (pool, user_id) = (sql::pool(&ctx).clone(), signed.user.id);
-    uploads::in_turn(async move { replace_avatar(&pool, &folder, user_id, &made).await }).await??;
+    let pool = sql::pool(&ctx).clone();
+    let ids = (signed.user.id, signed.session.id);
+    let replaced =
+        uploads::in_turn(async move { replace_avatar(&pool, &folder, ids, &made).await }).await??;
+    if !replaced {
+        return closed_meanwhile(&ctx, &signed.user, "avatar not changed");
+    }
     tracing::info!(pid = signed.user.pid.to_string(), "avatar changed");
     let said = "Your picture is changed.";
     answer(&ctx, req, signed, StatusCode::OK, None, Some(said)).await
@@ -231,29 +236,36 @@ async fn avatar_field(form: &mut Multipart) -> std::result::Result<Vec<u8>, &'st
     Ok(upload)
 }
 
-/// `avatar` kept and made `user_id`'s, the one it replaced taken away
-/// once nobody shows it. Run in the uploads' turn (`uploads::in_turn`). The
-/// file kept goes too where no row names it after all: the write refused,
-/// or the account deleted meanwhile.
+/// `avatar` kept and made `user_id`'s while `session_id` is open, the one
+/// it replaced taken away once nobody shows it; false where the session
+/// was closed meanwhile and nothing changed. Run in the uploads' turn
+/// (`uploads::in_turn`). The file kept goes too where no row names it
+/// after all: the write refused, the session closed, or the account
+/// deleted meanwhile.
 async fn replace_avatar(
     pool: &SqlitePool,
     folder: &std::path::Path,
-    user_id: i64,
+    (user_id, session_id): (i64, i64),
     avatar: &uploads::Avatar,
-) -> Result<()> {
+) -> Result<bool> {
     uploads::keep(folder, avatar).await.map_err(Error::wrap)?;
     let name = &avatar.name;
-    let before = match avatars::set(pool, user_id, name).await {
-        Ok(before) => before,
+    let set = match avatars::set(pool, user_id, session_id, name).await {
+        Ok(set) => set,
         Err(e) => {
             forget_unused(pool, folder, name).await?;
             return Err(Error::wrap(e));
         }
     };
+    let avatars::Set::Replaced(before) = set else {
+        forget_unused(pool, folder, name).await?;
+        return Ok(false);
+    };
     if let Some(before) = before.filter(|before| before != name) {
         forget_unused(pool, folder, &before).await?;
     }
-    forget_unused(pool, folder, name).await
+    forget_unused(pool, folder, name).await?;
+    Ok(true)
 }
 
 /// The avatar `name` taken away from `folder` once no user shows it. Run in

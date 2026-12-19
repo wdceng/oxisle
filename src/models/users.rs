@@ -163,11 +163,12 @@ pub fn sign_up_problem(
         .or_else(|| name_or_email_refusal(name, email))
 }
 
-/// [`name_or_email_problem`] with the field it names.
+/// [`name_or_email_problem`] with the field it names. The email checked as
+/// it is kept ([`normalized_email`]), so the save takes what the form took.
 fn name_or_email_refusal(name: &str, email: &str) -> Option<(SignUpField, String)> {
     let details = Validator {
         name: one_line_text(name),
-        email: email.to_owned(),
+        email: normalized_email(email),
     };
     let errors = Validate::validate(&details).err()?;
     let fields = errors.field_errors();
@@ -738,6 +739,26 @@ mod tests {
         // A final capital sigma folds as UTS-46 folds it (σ), never as
         // Rust's lowercase does (ς), so the domain checked is the one kept.
         assert_eq!(normalized_email("ana@ΒΌΛΟΣ"), normalized_email("ana@βόλοσ"));
+    }
+
+    /// The address checked as it is kept: a domain short enough typed but
+    /// over 255 characters in punycode is refused by the form, never
+    /// passed there and refused by the save.
+    #[test]
+    fn an_address_is_checked_as_it_is_kept() {
+        let domain = vec!["čččččččččč"; 20].join(".");
+        let email = format!("ana@{domain}.example");
+        assert!(domain.chars().count() < 255, "short typed");
+        assert!(normalized_email(&email).len() > 255, "long kept");
+        assert!(
+            name_or_email_problem("Ana", &email).is_some(),
+            "{email} passed the form"
+        );
+        let kept = Validator {
+            name: "Ana".into(),
+            email: normalized_email(&email),
+        };
+        assert!(Validate::validate(&kept).is_err(), "the save refuses it");
     }
 
     /// A paste's separators made spaces and its direction marks dropped,

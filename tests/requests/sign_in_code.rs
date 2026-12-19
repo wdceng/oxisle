@@ -229,6 +229,15 @@ async fn a_new_code_waits_a_minute_and_nobody_waiting_goes_to_the_password() {
         let nobody = request.get("/login/code").await;
         assert_eq!(nobody.status_code(), 303);
         assert_eq!(nobody.header("location"), "/login");
+        // The code step's three routes alike (`Waiting`).
+        for path in ["/login/code", "/login/code/again"] {
+            let nobody = request
+                .post(path)
+                .form(&serde_json::json!({ "code": "123456" }))
+                .await;
+            assert_eq!(nobody.status_code(), 303, "{path}");
+            assert_eq!(nobody.header("location"), "/login", "{path}");
+        }
     })
     .await;
 }
