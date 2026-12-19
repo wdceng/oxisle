@@ -97,7 +97,8 @@ async fn submit(
         Ok(())
     })
     .await?;
-    render_private_page(&ctx, req, meta(), StatusCode::OK, || {
+    let meta = meta().named(pages::CHECK_YOUR_MAIL);
+    render_private_page(&ctx, req, meta, StatusCode::OK, || {
         view! { <ForgotSent /> }
     })
     .await

@@ -71,13 +71,13 @@ pub fn ResendSent() -> impl IntoView {
     let lead = format!(
         "If an account with that address still waits to be verified, a new link is on its way. It works for {EMAIL_VERIFICATION_EXPIRATION_HOURS} hours; earlier links no longer do.",
     );
-    view! { <Notice heading="Check your mail" lead /> }
+    view! { <Notice heading=pages::CHECK_YOUR_MAIL lead /> }
 }
 
 /// After a good press: the address is verified, now or before.
 #[component]
 pub fn VerifyDone() -> impl IntoView {
-    view! { <Notice heading="Your email is verified" lead="You can sign in now." /> }
+    view! { <Notice heading=pages::EMAIL_VERIFIED lead="You can sign in now." /> }
 }
 
 /// The link's token is unknown, used or expired.
@@ -86,5 +86,5 @@ pub fn VerifyExpired() -> impl IntoView {
     let lead = format!(
         "A verification link works once, within {EMAIL_VERIFICATION_EXPIRATION_HOURS} hours. If your email is verified already, sign in; if not, ask for a new mail.",
     );
-    view! { <Notice heading="This link no longer works" lead /> }
+    view! { <Notice heading=pages::VERIFY_LINK_GONE lead /> }
 }

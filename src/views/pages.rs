@@ -17,6 +17,22 @@ pub const RESEND_WELCOME: &str = "Send the welcome mail again";
 /// After a deletion (views/account.rs).
 pub const ACCOUNT_DELETED: &str = "Your account is deleted";
 
+/// After a post that mails a link: signing up, the forgotten password,
+/// the welcome mail again (views/register.rs, forgot.rs, verify.rs).
+pub const CHECK_YOUR_MAIL: &str = "Check your mail";
+
+/// After a new password from the reset link (views/reset.rs).
+pub const PASSWORD_CHANGED: &str = "Your password is changed";
+
+/// A reset link run out or used (views/reset.rs).
+pub const RESET_LINK_EXPIRED: &str = "This link has expired";
+
+/// After the welcome mail's link (views/verify.rs).
+pub const EMAIL_VERIFIED: &str = "Your email is verified";
+
+/// A welcome mail's link run out or used (views/verify.rs).
+pub const VERIFY_LINK_GONE: &str = "This link no longer works";
+
 /// Signing up (views/register.rs).
 pub const SIGN_UP: &str = "Sign up";
 
