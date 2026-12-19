@@ -84,7 +84,7 @@ async fn a_wrong_password_is_refused_in_the_region() {
             "the refusal's line and mark gone",
             "const line = document.getElementById('sign-in-problem');
              return document.getElementById('password').getAttribute('aria-invalid') !== 'true'
-                 && !!line && getComputedStyle(line).display === 'none'",
+                 && !!line && getComputedStyle(line).visibility === 'hidden'",
         )
         .await?;
         Ok(())

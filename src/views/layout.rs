@@ -200,7 +200,10 @@ pub fn refused_field(refused: bool, line: &'static str) -> Vec<AnyAttribute> {
 /// A form that can be refused, `children` its form, with the line saying
 /// why above it ([`PROBLEM`]), an alert, `id` what its field points at
 /// ([`refused_field`]). Nothing drawn where nothing was refused. The line
-/// and the field's mark share one Alpine state, so they go together.
+/// and the field's mark share one Alpine state, so they go together; the
+/// line cleared keeps its place (`invisible`), since a field is left by a
+/// press on the form's button, and a form moving up under the pointer
+/// loses the click.
 #[component]
 pub fn RefusedForm(id: &'static str, problem: Option<String>, children: Children) -> impl IntoView {
     let state = if problem.is_some() {
@@ -213,7 +216,12 @@ pub fn RefusedForm(id: &'static str, problem: Option<String>, children: Children
             {problem
                 .map(|problem| {
                     view! {
-                        <p id=id role="alert" class=format!("mt-6 {PROBLEM}") x-show="invalid">
+                        <p
+                            id=id
+                            role="alert"
+                            class=format!("mt-6 {PROBLEM}")
+                            x-bind:class="{ invisible: !invalid }"
+                        >
                             {problem}
                         </p>
                     }

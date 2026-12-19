@@ -947,7 +947,7 @@ async fn a_refused_form_swaps_in_and_keeps_the_address() {
             "the refusal's line and mark gone",
             "const line = document.getElementById('password-problem');
              return document.getElementById('password').getAttribute('aria-invalid') !== 'true'
-                 && !!line && getComputedStyle(line).display === 'none'",
+                 && !!line && getComputedStyle(line).visibility === 'hidden'",
         )
         .await?;
         Ok(())

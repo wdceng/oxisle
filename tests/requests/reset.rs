@@ -148,12 +148,7 @@ async fn the_reset_page_changes_the_password_once() {
         // focus for the next try and points at its line.
         assert_field_refused(&body, "password", "password-problem");
         let title = format!("<title>Error: {} | ", app::views::pages::NEW_PASSWORD);
-        for wanted in [
-            title.as_str(),
-            r#"x-data="{ invalid: true }""#,
-            // The line goes with the mark once the password passes.
-            r#"x-show="invalid""#,
-        ] {
+        for wanted in [title.as_str(), r#"x-data="{ invalid: true }""#] {
             assert!(body.contains(wanted), "{wanted}: {body}");
         }
 

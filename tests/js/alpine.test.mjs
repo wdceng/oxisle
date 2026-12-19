@@ -11,6 +11,7 @@ test("the expressions the views write are read", () => {
     ["x-bind:aria-busy", "sending"],
     ["x-on:change", "invalid = !$el.checkValidity()"],
     ["x-show", "!invalid"],
+    ["x-bind:class", "{ invisible: !invalid }"],
     ["x-data", ""],
   ]) {
     assert.equal(refused(name, value), null, `${name}="${value}"`);

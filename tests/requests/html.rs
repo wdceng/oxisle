@@ -131,8 +131,8 @@ pub fn assert_field_refused(body: &str, id: &str, line: &str) {
         .unwrap_or_else(|| panic!("no line #{line}: {body}"));
     assert_eq!(attribute(shown, "role"), Some("alert"), "#{line}: {shown}");
     assert_eq!(
-        attribute(shown, "x-show"),
-        Some("invalid"),
+        attribute(shown, "x-bind:class"),
+        Some("{ invisible: !invalid }"),
         "#{line}: {shown}"
     );
 }
@@ -157,7 +157,7 @@ pub fn assert_none_refused(body: &str) {
 }
 
 /// A page refusing `email`, `name` left alone.
-const REFUSED_PAGE: &str = r#"<p id="sign-up-problem" role="alert" x-show="invalid">Invalid email</p><form x-data="{ a: 1 > 0 }"><input id="name" name="name"><input id="email" name="email" autofocus aria-invalid="true" aria-describedby="sign-up-problem" x-on:change="invalid = !$el.checkValidity()" x-bind:aria-invalid="invalid"></form>"#;
+const REFUSED_PAGE: &str = r#"<p id="sign-up-problem" role="alert" x-bind:class="{ invisible: !invalid }">Invalid email</p><form x-data="{ a: 1 > 0 }"><input id="name" name="name"><input id="email" name="email" autofocus aria-invalid="true" aria-describedby="sign-up-problem" x-on:change="invalid = !$el.checkValidity()" x-bind:aria-invalid="invalid"></form>"#;
 
 #[test]
 fn the_refusal_is_read_from_the_page() {
