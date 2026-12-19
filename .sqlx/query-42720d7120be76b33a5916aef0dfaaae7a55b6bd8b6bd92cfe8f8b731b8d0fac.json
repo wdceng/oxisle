@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET avatar = ?\n         WHERE id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "42720d7120be76b33a5916aef0dfaaae7a55b6bd8b6bd92cfe8f8b731b8d0fac"
+}

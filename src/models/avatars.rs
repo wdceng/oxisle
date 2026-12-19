@@ -29,22 +29,49 @@ pub async fn of<'e>(
     )
 }
 
-/// The user whose row is `user_id` given the avatar `name`: the one they
-/// had before, if any. No avatar is taken away yet; that job gets its own
-/// way when it comes. Read and written in one write, so two pictures
-/// sent at once each hand back the one they replaced, and no file is left
-/// that nobody shows.
+/// What [`set`] did.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Set {
+    /// The avatar given, the one shown before handed back, if any.
+    Replaced(Option<String>),
+    /// Nothing written: the session that sent it was closed meanwhile (a
+    /// reset, a new password in another browser).
+    SessionClosed,
+}
+
+/// The user whose row is `user_id` given the avatar `name`, while their
+/// session `session_id` is still open: the upload is long, and a session
+/// closed meanwhile changes nothing, as a new password does. No avatar is
+/// taken away yet; that job gets its own way when it comes. Read and
+/// written in one write, so two pictures sent at once each hand back the
+/// one they replaced, and no file is left that nobody shows.
 ///
 /// # Errors
 /// The database refused the write.
-pub async fn set(pool: &SqlitePool, user_id: i64, name: &str) -> sqlx::Result<Option<String>> {
+pub async fn set(
+    pool: &SqlitePool,
+    user_id: i64,
+    session_id: i64,
+    name: &str,
+) -> sqlx::Result<Set> {
     let mut tx = sql::write(pool).await?;
     let before = of(&mut *tx, user_id).await?;
-    sqlx::query!("UPDATE users SET avatar = ? WHERE id = ?", name, user_id)
-        .execute(&mut *tx)
-        .await?;
+    let set = sqlx::query!(
+        "UPDATE users SET avatar = ?
+         WHERE id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id)",
+        name,
+        user_id,
+        session_id,
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if set == 0 {
+        return Ok(Set::SessionClosed);
+    }
     tx.commit().await?;
-    Ok(before)
+    Ok(Set::Replaced(before))
 }
 
 /// Whether any user still has the avatar `name`: the same picture is one

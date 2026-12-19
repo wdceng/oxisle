@@ -11,7 +11,7 @@
 
 use axum::{
     Form,
-    extract::Request,
+    extract::{FromRequestParts, Request},
     http::{HeaderMap, StatusCode, header::LOCATION, request::Parts},
 };
 use chrono::Utc;
@@ -184,16 +184,31 @@ pub fn signed_out_cookies(res: &mut Response, secure: bool) -> Result<()> {
     cookies::store(res, &return_to::cookie_deleted(secure))
 }
 
-/// The sign-in waiting for its code, by the `signin` cookie; none, the
-/// password again.
-async fn waiting(ctx: &AppContext, headers: &HeaderMap) -> Result<Option<(String, SignIn)>> {
-    let Some(secret) = SignIn::secret_from(headers) else {
-        return Ok(None);
-    };
-    Ok(SignIn::find(sql::pool(ctx), &secret)
-        .await
-        .map_err(Error::wrap)?
-        .map(|sign_in| (secret, sign_in)))
+/// The sign-in waiting for its code, by the `signin` cookie, and its
+/// secret: the code step's proof, as [`Signed`](super::signed::Signed) is
+/// a session's. None, the password again (`to_password`), before the
+/// handler runs.
+struct Waiting {
+    secret: String,
+    sign_in: SignIn,
+}
+
+impl FromRequestParts<AppContext> for Waiting {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        ctx: &AppContext,
+    ) -> std::result::Result<Self, Response> {
+        let Some(secret) = SignIn::secret_from(&parts.headers) else {
+            return Err(to_password(ctx).unwrap_or_else(IntoResponse::into_response));
+        };
+        match SignIn::find(sql::pool(ctx), &secret).await {
+            Ok(Some(sign_in)) => Ok(Self { secret, sign_in }),
+            Ok(None) => Err(to_password(ctx).unwrap_or_else(IntoResponse::into_response)),
+            Err(e) => Err(Error::wrap(e).into_response()),
+        }
+    }
 }
 
 fn code_meta() -> PageMeta {
@@ -262,10 +277,11 @@ async fn code_wait(ctx: &AppContext, sign_in: &SignIn) -> Result<Option<i64>> {
 /// once how long the account waits, if it does: the password reached it
 /// with no code mailed.
 #[debug_handler]
-async fn code_page(State(ctx): State<AppContext>, req: Request) -> Result<Response> {
-    let Some((_, sign_in)) = waiting(&ctx, req.headers()).await? else {
-        return to_password(&ctx);
-    };
+async fn code_page(
+    State(ctx): State<AppContext>,
+    Waiting { sign_in, .. }: Waiting,
+    req: Request,
+) -> Result<Response> {
     let problem = code_wait(&ctx, &sign_in).await?.map(wait_line);
     let mailed = sign_in.code_mailed();
     show_code(&ctx, req, StatusCode::OK, problem, None, mailed).await
@@ -299,12 +315,10 @@ async fn user_of(ctx: &AppContext, sign_in: &SignIn) -> Result<users::Model> {
 /// password again. A wrong or spent one counts toward the account's wait.
 async fn code_submit(
     State(ctx): State<AppContext>,
+    Waiting { secret, sign_in }: Waiting,
     parts: Parts,
     Form(form): Form<Code>,
 ) -> Result<Response> {
-    let Some((secret, sign_in)) = waiting(&ctx, &parts.headers).await? else {
-        return to_password(&ctx);
-    };
     let pool = sql::pool(&ctx);
     let user = user_of(&ctx, &sign_in).await?;
     match sign_in
@@ -372,10 +386,11 @@ async fn tell_of_failures(
 /// `POST /login/code/again`: a new code mailed, unless the account waits
 /// after wrong codes or one went within the last minute; the form again,
 /// saying which.
-async fn code_again(State(ctx): State<AppContext>, parts: Parts) -> Result<Response> {
-    let Some((secret, sign_in)) = waiting(&ctx, &parts.headers).await? else {
-        return to_password(&ctx);
-    };
+async fn code_again(
+    State(ctx): State<AppContext>,
+    Waiting { secret, sign_in }: Waiting,
+    parts: Parts,
+) -> Result<Response> {
     let req = parts.head();
     if let Some(seconds) = code_wait(&ctx, &sign_in).await? {
         let problem = Some(wait_line(seconds));

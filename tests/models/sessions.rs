@@ -1,6 +1,7 @@
 use app::{
     app::App,
     models::{
+        avatars,
         sessions::{BROWSERS_LISTED, NewPassword, Session},
         users::{self, RegisterParams},
     },
@@ -153,6 +154,35 @@ async fn a_new_password_from_a_session_closed_meanwhile_sets_nothing() {
         .expect("the user");
     assert!(row.verify_password(&"12341234".into()).await, "the old one");
     assert_eq!(Session::count(pool, user.id).await.expect("counted"), 1);
+}
+
+/// An avatar sent from a session closed meanwhile (its upload is long) is
+/// given nobody; from an open one it replaces the one shown.
+#[tokio::test]
+#[serial]
+async fn an_avatar_from_a_session_closed_meanwhile_sets_nothing() {
+    let boot = boot_test::<App>().await.expect("the app boots");
+    let ctx = &boot.app_context;
+    let pool = sql::pool(ctx);
+    let user = user(ctx, "avatar-meanwhile@example.com").await;
+    let (_, open_one) = open(pool, &user, BROWSER).await;
+    let (_, closed) = open(pool, &user, BROWSER).await;
+    Session::close(pool, closed.id).await.expect("closed");
+
+    let set = avatars::set(pool, user.id, closed.id, "late.webp")
+        .await
+        .expect("asked");
+    assert_eq!(set, avatars::Set::SessionClosed);
+    assert_eq!(avatars::of(pool, user.id).await.expect("read"), None);
+
+    let set = avatars::set(pool, user.id, open_one.id, "kept.webp")
+        .await
+        .expect("asked");
+    assert_eq!(set, avatars::Set::Replaced(None));
+    assert_eq!(
+        avatars::of(pool, user.id).await.expect("read").as_deref(),
+        Some("kept.webp")
+    );
 }
 
 /// An account is deleted only from a session still open: a reset or a new

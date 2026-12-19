@@ -263,6 +263,12 @@ comes with an epic's first task.
 | E2t95 | Merged | Epics by feature from here (E3 to E8); this epic closed, its ids kept | eec88fb0 |
 | E2t95s2 | Merged | The epics list: the split's row marked Merged | b705bbce |
 
+## E4: security and the scan
+
+| Task | Stage | What | Merged |
+|---|---|---|---|
+| E4t1 | Testing | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | |
+
 ## E5: dependencies
 
 | Task | Stage | What | Merged |
