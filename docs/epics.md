@@ -278,6 +278,7 @@ comes with an epic's first task.
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
 | E3t3s4 | Merged | `ci/check.sh` and `ci/merge.sh` deleted: `cargo xtask check` and `cargo xtask merge` alone, the project's last shell gone | 1de513da |
+| E3t3s5 | Testing | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | |
 
 ## E4: security and the scan
 
