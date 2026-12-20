@@ -6,8 +6,8 @@ use std::{env, ffi::OsString, path::Path, time::Duration};
 use anyhow::{Context, Result};
 
 use crate::{
-    Settings, check, git, lanes, log, merge, nextest, prepare, push, run, running, scan, site,
-    steps, wait, watch,
+    Settings, app_for, categories, check, git, lanes, log, merge, nextest, prepare, push, run,
+    running, scan, screens, site, steps, wait, watch,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -36,10 +36,14 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   lane <lane> [nextest's args]       the lane run: site, device, driver, boot test, tests;
                                      a bar's name (E2E_LANES, E2E_MAC) runs its lanes
   full m1|m5                         the Mac's rounds of the full run, to the results log
-  lane-boot <lane>                   its device booted, its id and driver said, held until a TERM
+  lane-boot <lane> [<built>]         its device booted (an app lane's app started over), its id and driver said, held until a TERM
   lane-stop <lane> <id>              a device a lane left, shut down
   emulator-crashes <folder> <pid>    macOS's crash reports of that emulator since the lane's seed
   lane-summary <lane> [<folder>]     its summary from its folder's files, as a bar says it
+  app-for config <apple|android> <a> the Tauri app's config merged for a run's site, its path
+  app-for android|ios <address>      the app built for a run's site (E2E_APP_RELEASE=1: release), its path
+  screens [--turn] [--http(s)://<a>] the app's pictures on this Mac's devices, the Mac's own last
+  categories <libapp.a> <binary>     every category method of the library linked in the iPhone app
   fetch-chromedriver <major> <dir>   chromedriver for Chrome's major, into the folder
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
@@ -62,6 +66,9 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
     match word.to_str().unwrap_or_default() {
         "lane-hold" | "lane-turn" => Ok(running::hold_word(args)),
         "lanes-running" => Ok(running::running_word(args)),
+        "app-for" => Ok(app_for::word(settings, rest)),
+        "screens" => Ok(screens::word(settings, rest)),
+        "categories" => Ok(categories::word(rest)),
         "run" => run::run(settings, args),
         "watch" => watch::watch(settings, args),
         "merge" => merge::merge(settings, args),

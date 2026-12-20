@@ -35,5 +35,5 @@ A phone upright and on its side, a tablet, 768 to 1023px (`md` to `lg`), a deskt
 
 ## Screens
 
-- The lanes' kept pages (`target/e2e/<lane>/failures/`) and the app's pictures (`src-tauri/screens.sh`, only on the maintainer's word): the `e2e` skill.
+- The lanes' kept pages (`target/e2e/<lane>/failures/`) and the app's pictures (`cargo xtask screens`, only on the maintainer's word): the `e2e` skill.
 - The hand checks: `docs/testing.md`.

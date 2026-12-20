@@ -11,8 +11,9 @@
 //!                        site, device and driver, the boot test, the tests;
 //!                        a bar's name runs its lanes, family by family
 //!   full m1|m5           the Mac's rounds of the full run, to the results log
-//!   lane-boot <lane>     its device booted, `<id>\t<driver>` said, held until
-//!                        a TERM, then shut down (130)
+//!   lane-boot <lane> [<built>]   its device booted (an app lane's app
+//!                        `<built>` started over on it), `<id>\t<driver>`
+//!                        said, held until a TERM, then shut down (130)
 //!   lane-stop <lane> <id>   a device a lane left, shut down
 //!   emulator-crashes <folder> <pid>   macOS's crash reports of the emulator
 //!                        `pid` since the lane's seed, one line each
@@ -20,12 +21,23 @@
 //!                        (its own, or one named under target/e2e), as a bar says it
 //!   fetch-chromedriver <major> <folder>   chromedriver for Chrome's major
 
+mod app;
 mod bars;
 mod devices;
 mod drivers;
 mod lane;
 mod summary;
 mod table;
+
+pub(crate) use app::{built_in_turn, in_build_turn, installed, ios_running};
+pub(crate) use devices::{
+    BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, boot_emulator,
+    boot_simulator_id, emulator_booted, last_lines, listed_devices, newest_simulator,
+    package_manager_up, pause, run, simulator_bootstatus, simulators,
+};
+pub use devices::{STOPPED, android_ndk, android_sdk, files_under};
+pub use table::set;
+pub(crate) use table::{Given, device as lane_device};
 
 use std::{ffi::OsString, path::Path};
 
@@ -35,7 +47,7 @@ use crate::{Lanes, Settings, git, running, steps, words};
 /// server a shell at 256 started kept 256, and chromedriver's connections
 /// ran out mid-lane (2026-11-24). 65536, else macOS's most a process may
 /// have, else as it was.
-fn raise_open_files() {
+pub(crate) fn raise_open_files() {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
     let limit = getrlimit(Resource::Nofile);
     let per_process = steps::command("sysctl")
@@ -204,16 +216,35 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
         return None;
     }
     if name == "lane-boot" {
-        let [lane] = rest else {
-            eprintln!("usage: cargo xtask lane-boot <lane>");
-            return Some(2);
+        let (lane, built) = match rest {
+            [lane] => (*lane, None),
+            [lane, built] => (*lane, Some(Path::new(*built))),
+            _ => {
+                eprintln!("usage: cargo xtask lane-boot <lane> [<built>]");
+                return Some(2);
+            }
         };
         return Some(with_device(settings, name, lane, |lanes, named, device| {
             let root = git::root_for(name).map_err(|_| String::new())?;
             let site = table::ports(lanes, named).site;
-            let low = lane.ends_with("-low");
-            let dir = root.join("target/e2e").join(lane);
-            let booted = devices::boot(lanes, &device, &dir, site, low)?;
+            let used = devices::use_of(lanes, lane)?;
+            let dir = root.join(crate::site::TARGET).join(lane);
+            // An app lane's built app started over once its device is up.
+            let start = match built {
+                None => None,
+                Some(_) if !matches!(used, devices::Use::App { .. }) => {
+                    return Err(format!("{lane} is no app lane (the settings' apps)"));
+                }
+                Some(built) if !built.exists() => {
+                    return Err(format!("no app at {}", built.display()));
+                }
+                Some(built) => Some((app::start(&root, settings, lanes, lane, &dir)?, built)),
+            };
+            let booted = devices::boot(lanes, &device, &dir, site, used)?;
+            if let Some((start, built)) = &start {
+                app::clear_why(&dir);
+                app::start_over(start, &device, &booted, built)?;
+            }
             println!("{}\t{}", booted.id, booted.driver);
             while !steps::stopped() {
                 std::thread::sleep(steps::TICK);
@@ -281,7 +312,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             }
             0
         }
-        "lane-own" => u8::from(!lanes.own_lanes.contains(&lane)),
+        "lane-own" => u8::from(!table::own(&lanes, lane)),
         "lane-driver" => {
             let port = table::ports(&lanes, &named).driver;
             match drivers::driven(&lanes, &named, port) {

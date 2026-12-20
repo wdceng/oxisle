@@ -110,7 +110,7 @@ pub fn today() -> Result<String> {
 }
 
 /// `date` in `format`.
-fn date(format: &str) -> Result<String> {
+pub(crate) fn date(format: &str) -> Result<String> {
     let out = steps::command("date")
         .arg(format)
         .output()

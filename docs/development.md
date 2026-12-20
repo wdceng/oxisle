@@ -146,7 +146,7 @@ ci/check.sh
 - **Its builds go to `target/claude`,** whatever `CARGO_TARGET_DIR`
   says, apart from the watch loop's `target/`. The runs and the lanes
   (`cargo xtask run`, its watcher, `cargo xtask lane`, `cargo xtask
-  full`, `e2e/apps.sh`) drop a
+  full`) drop a
   `CARGO_TARGET_DIR` they are given and build in the checkout's own
   `target/`.
 - **The values,** in `xtask/src/main.rs`: the folder
@@ -191,21 +191,16 @@ npm run lint
 
 The hand-written scripts by shellcheck (`docs/prerequisites.md`), as
 `ci/check.sh` runs it where a script changed: every script, tracked or
-new, but `xtask/src/main.rs`'s `shellcheck_skip` (the files only
-sourced, checked through the scripts that source them by `-x`); prints
+new (`xtask/src/main.rs`'s `shellcheck_skip` names none); prints
 nothing when clean:
 
 ```bash
-git ls-files --cached --others --exclude-standard '*.sh' | grep -vxF -e ci/lib.sh | xargs shellcheck -x -S warning -P ci
+git ls-files --cached --others --exclude-standard '*.sh' | xargs shellcheck -x -S warning -P ci
 ```
 
 The wasm32 clippy checks the browser half. It's the only one that sees
 island code, and it fails if a server-only dependency leaks out of the
 `ssr` gate: the normal build and tests compile the server alone.
-
-- **A name a sourced file sets for its caller, or reads from it,** gets
-  `# shellcheck disable=SC2034` or `SC2154` with who reads or sets it
-  (`src-tauri/devices.sh`): it is checked alone too.
 
 - **A Baseline finding on a feature a browser can do without** gets
   `/* eslint-disable css/use-baseline */` … `/* eslint-enable … */`
@@ -566,7 +561,7 @@ where not up, photographed; `--https://<site>` for another (`testing.md`,
 "The app on the phones"):
 
 ```bash
-src-tauri/screens.sh
+cargo xtask screens
 ```
 
 The build for TestFlight and the App Store, `version` raised first
@@ -753,7 +748,7 @@ The phones:
   home screen.
 - **Android builds with Java 21,** the one tested here: Gradle before 9.8
   failed on Java 27 ("Unsupported class file major version 71").
-  `screens.sh` and the app's browser-test lane set it (`app-for.sh`); without the profile line
+  `cargo xtask screens` and the app lanes set it (`cargo xtask app-for`); without the profile line
   (`prerequisites.md`), put
   `JAVA_HOME=$(/usr/libexec/java_home -v 21)` on `cargo tauri android`.
 - **Play signs what it hands out with its own key** (Play App Signing):

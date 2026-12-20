@@ -60,7 +60,7 @@ android {
             }
         }
         getByName("release") {
-            // The app lanes' release (src-tauri/app-for.sh,
+            // The app lanes' release (`cargo xtask app-for`,
             // E2E_APP_RELEASE=1): signed with the Mac's debug key, so the
             // emulator installs it, and the lane's site on plain http.
             val forTests = providers.environmentVariable("E2E_APP_RELEASE").orNull == "1"

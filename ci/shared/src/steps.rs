@@ -125,6 +125,17 @@ pub fn on_path(program: &str) -> bool {
     })
 }
 
+/// A command run quietly to its end: whether it succeeded.
+pub fn quiet(program: &str, args: &[&str]) -> bool {
+    command(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// Whether a TERM, an INT or a HUP came.
 pub fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)

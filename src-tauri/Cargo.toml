@@ -49,7 +49,7 @@ tauri-plugin-app-mark = { path = "app-mark" }
 serde_json = "1.0.157"
 
 [features]
-# The app lanes' release build (app-for.sh, E2E_APP_RELEASE=1): the
+# The app lanes' release build (`cargo xtask app-for`, E2E_APP_RELEASE=1): the
 # webview's inspector on, which debug builds alone have, so a driver
 # reaches it. Never in a store's build.
 devtools = ["tauri/devtools"]

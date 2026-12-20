@@ -66,6 +66,9 @@ pub struct Settings {
     /// The browser lanes: their table, ports and devices (`lane-*`);
     /// `None` where the project has none.
     pub lanes: Option<Lanes>,
+    /// The Tauri app in `app`'s folder, built for a run's site
+    /// (`app-for`); `None` where the project has none.
+    pub tauri: Option<Tauri>,
     /// What `scan` scans and checks; `None` where the project has no scan.
     pub scan: Option<Scan>,
     /// The command from the project's root that starts the scan's site and
@@ -75,6 +78,39 @@ pub struct Settings {
     /// cookie (`&["security/sign-in.sh"]`); `&[]` where the scan is signed
     /// out alone.
     pub sign_in_command: &'static [&'static str],
+}
+
+/// The Tauri app, built for a run's site: its start page's SITE, its CSP's
+/// connect-src and its site capability's one address the run's.
+#[derive(Debug, Clone, Copy)]
+pub struct Tauri {
+    /// The site's capability, its `remote.urls` the run's address alone
+    /// (`Some("capabilities/site.json")`); `None` where the app has none.
+    pub capability: Option<&'static str>,
+    /// The Java major the Android build runs on where JAVA_HOME is unset
+    /// (`21`).
+    pub java: u32,
+    /// The Android activity an app lane starts (`".MainActivity"`).
+    pub activity: &'static str,
+    /// The Android permissions granted after an app lane's fresh install
+    /// (`&["android.permission.POST_NOTIFICATIONS"]`); `&[]` for none.
+    pub grants: &'static [&'static str],
+    /// The devices `screens` takes the app's pictures on.
+    pub screens: Screens,
+}
+
+/// The app's pictures (`screens`): the devices, one at a time, then this
+/// Mac's own app.
+#[derive(Debug, Clone, Copy)]
+pub struct Screens {
+    /// The Simulators by name (`iPhone 18 Pro`), each on the newest
+    /// runtime that has it; `&[]` for none.
+    pub simulators: &'static [&'static str],
+    /// The emulators: each AVD and the console port it boots on
+    /// (`("android-phone-full", 5590)`), beside the lanes'; `&[]` for none.
+    pub emulators: &'static [(&'static str, u16)],
+    /// Whether this Mac's own app is shot at its two window sizes.
+    pub mac: bool,
 }
 
 /// The throwaway site: built into `target/e2e` (`LOCO_ENV=e2e`), a fresh
@@ -135,9 +171,12 @@ pub struct Lanes {
     /// side by side, the devices first, longest first (`("high", &[MAIN,
     /// TABLETS])`).
     pub bars: &'static [(&'static str, &'static [&'static [&'static str]])],
-    /// A bar's lanes all at once on the big M1 (48 GB or more), in place of
-    /// its families (`("high", ALL_AT_ONCE)`).
-    pub big_mac: &'static [(&'static str, &'static [&'static str])],
+    /// A bar's families on the big M1 (48 GB or more), in place of its own
+    /// (`("high", &[ALL_AT_ONCE])`).
+    pub big_mac: &'static [(&'static str, &'static [&'static [&'static str]])],
+    /// The project's own files and folders in a lane's folder, cleared
+    /// before each run of it (`&["admin-ready", "photos"]`).
+    pub leftovers: &'static [&'static str],
     /// Each Mac's half of a bar in a full run, by `E2E_MAC`: the bar, the
     /// Mac (`m1`, `m5`) and its families (`("low", "m5", &[&["android-low"],
     /// &["android-tablet-low"]])`).
@@ -149,12 +188,37 @@ pub struct Lanes {
     /// The full run's rounds on each Mac: the Mac, then each round's bar and
     /// whether it takes the Mac's half (`("m5", &[("high", true)])`).
     pub full: &'static [(&'static str, &'static [(&'static str, bool)])],
-    /// The lanes the project's own command runs (`own_command`), an app's
-    /// or a device only it drives; `&[]` for none.
+    /// The Simulator lanes whose Safari is driven through Appium (XCUITest)
+    /// in place of safaridriver, on the driver's port, its WebDriverAgent
+    /// on the lane's `wda` port; `&[]` for none.
+    pub appium: &'static [&'static str],
+    /// The app lanes, each its system the number its name ends with
+    /// (`app-ios-27`); each also in `devices`, an iOS one in `appium`;
+    /// `&[]` for none.
+    pub apps: &'static [AppLane],
+    /// The lanes the project's own command runs (`own_command`), a device
+    /// only it drives; never one in `apps`, which shared CI runs; `&[]` for
+    /// none.
     pub own_lanes: &'static [&'static str],
     /// The project's command for its own lanes, from its root, the lane and
     /// nextest's arguments appended; `&[]` with no own lanes.
     pub own_command: &'static [&'static str],
+}
+
+/// An app lane: the Tauri app installed on its device and its own tests.
+#[derive(Debug, Clone, Copy)]
+pub struct AppLane {
+    /// The lane's name in the table (`app-android-17`).
+    pub lane: &'static str,
+    /// The browser tests' module of its app tests (`app`, `app_ios`); read
+    /// by the app lane's run in `lane`.
+    pub module: &'static str,
+    /// Its tests' filter in place of the module's (`Some("test(/smoke/)")`);
+    /// `None` for the module's; read by the app lane's run in `lane`.
+    pub tests: Option<&'static str>,
+    /// The tests a release build runs, by name; `&[]` for none; read by the
+    /// app lane's run in `lane`.
+    pub release: &'static [&'static str],
 }
 
 /// A lane's ports, or the first of each kind.

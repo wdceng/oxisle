@@ -156,22 +156,34 @@ pub struct LaneJudged {
     pub words: String,
 }
 
-/// The same lines, each judged (`lane_lines` says how).
+/// An app lane's line under its summary where the app's new build did not
+/// start; the lane is red.
+pub const STARTS: &str = "   STARTS: ";
+
+/// The same lines, each judged (`lane_lines` says how); an app lane with a
+/// STARTS line under its summary red.
 pub fn lanes_judged(output: &str, root: &Path) -> Vec<LaneJudged> {
-    output
-        .lines()
-        .filter_map(lane_summary)
-        .map(|summary| {
+    let lines: Vec<&str> = output.lines().collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(at, line)| Some((at, lane_summary(line)?)))
+        .map(|(at, summary)| {
             let lane = summary.lane.to_owned();
             let boot = format!("target/e2e/{lane}/boot.txt");
             let booted = read(&root.join(&boot))
                 .lines()
                 .any(|line| line.starts_with("booted"));
+            let starts_failed = lines[at + 1..]
+                .iter()
+                .take_while(|line| !line.starts_with("== "))
+                .any(|line| line.starts_with(STARTS));
             let (verdict, words) = if !booted {
                 (Verdict::Red, format!("did not boot ({boot})"))
             } else if summary.failed == 0
                 && summary.passed >= 0
                 && summary.passed + summary.flaky > 0
+                && !starts_failed
             {
                 (Verdict::Green, summary.counts.to_owned())
             } else {
@@ -182,7 +194,12 @@ pub fn lanes_judged(output: &str, root: &Path) -> Vec<LaneJudged> {
                 } else {
                     format!("; {names}")
                 };
-                (Verdict::Red, format!("{}{names}", summary.counts))
+                let starts = if starts_failed {
+                    "; the app did not start (STARTS)"
+                } else {
+                    ""
+                };
+                (Verdict::Red, format!("{}{names}{starts}", summary.counts))
             };
             LaneJudged {
                 lane,

@@ -6,6 +6,8 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Stdio,
+    thread,
+    time::{Duration, Instant},
 };
 
 use crate::{Device, Lanes, log, steps};
@@ -41,6 +43,15 @@ pub fn executable(path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
+/// A program by its path, or a bare name on the PATH (`geckodriver`).
+fn runnable(program: &str) -> bool {
+    if program.contains('/') {
+        executable(Path::new(program))
+    } else {
+        steps::on_path(program)
+    }
+}
+
 /// What `program --version` says, or nothing.
 fn version_said(program: &Path) -> String {
     steps::command(program)
@@ -69,7 +80,8 @@ fn app_version(app: &str) -> String {
         .unwrap_or_default()
 }
 
-fn first_number(version: &str) -> &str {
+/// A version's first number (`27.3`: `27`).
+pub(super) fn first_number(version: &str) -> &str {
     version.split('.').next().unwrap_or_default()
 }
 
@@ -110,6 +122,17 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
         .find(|(name, _)| *name == lane)
         .map(|(_, device)| device);
     let mut driver: Vec<String> = match (device, named.kind) {
+        (Some(Device::Simulator { .. }), _) if lanes.appium.contains(&lane) => {
+            // On the loopback alone: Appium's own default is every address.
+            vec![
+                "appium".into(),
+                "server".into(),
+                "--address".into(),
+                "127.0.0.1".into(),
+                "--port".into(),
+                port.clone(),
+            ]
+        }
         (Some(Device::Simulator { .. }), _) | (None, "safari") => {
             vec!["safaridriver".into(), "-p".into(), port.clone()]
         }
@@ -217,17 +240,44 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
     if let Some(floor) = floor {
         at_floor(lane, floor, Path::new(&binary))?;
     }
-    if lane.ends_with("-beta")
-        && !driver
-            .first()
-            .is_some_and(|program| executable(Path::new(program)))
-    {
+    if lane.ends_with("-beta") && !driver.first().is_some_and(|program| runnable(program)) {
         return Err(format!(
             "no driver at {} (docs/prerequisites.md, the beta bar)",
             driver.first().map_or("", String::as_str)
         ));
     }
     Ok(Driven { driver, binary })
+}
+
+/// How long a WebDriverAgent's xcodebuild has to end after its TERM.
+const WDA_STOP_WITHIN: Duration = Duration::from_secs(10);
+/// How long it has to end after its KILL.
+const WDA_KILL_WITHIN: Duration = Duration::from_secs(2);
+
+/// The WebDriverAgent's xcodebuild Appium started for the Simulator
+/// `udid` ended and waited for, up to 10 s, then killed: it would outlive
+/// the driver and boot the Simulator again. Appium marks its own with an
+/// argument.
+pub fn stop_wda(udid: &str) {
+    let pattern = format!("xcodebuild .*-destination id={udid} .*APPIUM_XCODEBUILD_WDA_MARKER");
+    // Whether it ended within `within`.
+    let gone_within = |within: Duration| {
+        let until = Instant::now() + within;
+        loop {
+            if !steps::quiet("pgrep", &["-f", &pattern]) {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            thread::sleep(steps::TICK);
+        }
+    };
+    if !steps::quiet("pkill", &["-f", &pattern]) || gone_within(WDA_STOP_WITHIN) {
+        return;
+    }
+    steps::quiet("pkill", &["-KILL", "-f", &pattern]);
+    gone_within(WDA_KILL_WITHIN);
 }
 
 /// The highest `chrome-<N>` folder in `beta`, with its N.
@@ -406,5 +456,13 @@ mod tests {
         std::fs::write(at.join("no.zip"), "no zip").expect("written");
         assert!(unzip_into(&at.join("no.zip"), &into).is_err());
         let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn a_bare_driver_name_is_looked_up_on_the_path() {
+        assert!(runnable("sh"));
+        assert!(runnable("/bin/sh"));
+        assert!(!runnable("no-such-driver-anywhere"));
+        assert!(!runnable("./no-such-driver-anywhere"));
     }
 }

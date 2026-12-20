@@ -211,7 +211,7 @@ impl Browser {
                     "androidDeviceSerial": device,
                 },
             }),
-            // The app `apps.sh` installed and started (`E2E_APP`, its id),
+            // The app its lane installed and started (`E2E_APP`, its id),
             // attached to as it runs rather than started afresh with its
             // data wiped (chromedriver's `androidUseRunningApp`, as an
             // islands app on this stack found). Its webview's debugging is
@@ -236,14 +236,14 @@ impl Browser {
     }
 }
 
-/// The lane's WebDriverAgent port (`E2E_WDA_PORT`, `e2e/apps.sh`): 8200 and
+/// The lane's WebDriverAgent port (`E2E_WDA_PORT`, shared CI's): 8200 and
 /// the lane's number, clear of Appium's 8100, the chrome lane's Mailpit.
 fn wda_port() -> Option<u16> {
     std::env::var("E2E_WDA_PORT").ok()?.parse().ok()
 }
 
 /// The iOS app's session, Appium's XCUITest driver on the lane's Simulator
-/// `device`. The app `apps.sh` installed (`bundle`, `E2E_APP`) started anew
+/// `device`. The app its lane installed (`bundle`, `E2E_APP`) started anew
 /// by the session even where it runs (`forceAppLaunch`), its data kept
 /// (`noReset`), in its webview from the first command (`autoWebview`; wry
 /// marks the webview inspectable in a debug build), each context listed

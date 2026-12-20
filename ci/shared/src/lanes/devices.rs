@@ -1,7 +1,8 @@
 //! A lane's device: an iOS Simulator found by its runtime and name and
 //! booted within three minutes, or an Android emulator booted cold, the
-//! lane's site port reversed to the Mac and its Chrome given its own
-//! chromedriver. Stopped when what booted it is dropped, a failed boot too.
+//! lane's site port reversed to the Mac and its Chrome (an app lane's
+//! webview) given its own chromedriver. Stopped when what booted it is
+//! dropped, a failed boot too.
 
 use std::{
     fs::{self, File},
@@ -16,11 +17,11 @@ use crate::{Lanes, log, steps};
 
 use super::{
     drivers,
-    table::{Given, given},
+    table::{self, Given, given, set},
 };
 
 /// How long a device has to boot.
-const BOOT_WITHIN: Duration = Duration::from_secs(180);
+pub(crate) const BOOT_WITHIN: Duration = Duration::from_secs(180);
 /// How long an emulator has to stop when asked, before its process is.
 const STOP_WITHIN: Duration = Duration::from_secs(20);
 /// What a boot says when a TERM, an INT or a HUP ended it.
@@ -61,33 +62,97 @@ impl Drop for Booted {
     }
 }
 
+/// A device a run uses: one it booted, shut down when dropped, or one it
+/// found running, left as it is.
+#[derive(Debug)]
+pub(crate) enum Taken {
+    Borrowed(String),
+    Booted(Booted),
+}
+
+impl Taken {
+    /// The Simulator's UDID or the emulator's adb serial.
+    pub(crate) fn id(&self) -> &str {
+        match self {
+            Self::Borrowed(id) => id,
+            Self::Booted(booted) => &booted.id,
+        }
+    }
+
+    /// Whether the run booted it.
+    pub(crate) fn owned(&self) -> bool {
+        matches!(self, Self::Booted(_))
+    }
+}
+
+/// What a lane's device is for: a browser's lane (`low` a low bar's), an
+/// app's on the system its name ends with, or the app's pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Use {
+    Browser { low: bool },
+    App { system: u32 },
+    Pictures,
+}
+
+/// What the lane `lane` uses its device for; an app lane whose name names
+/// no system, with no device, or on iOS outside `appium`, refused.
+pub fn use_of(lanes: &Lanes, lane: &str) -> Result<Use, String> {
+    let Some(app) = table::app(lanes, lane) else {
+        return Ok(Use::Browser {
+            low: lane.ends_with("-low"),
+        });
+    };
+    let (_, system) = table::kind_and_system(app.lane)
+        .ok_or_else(|| format!("the app lane {lane} names no system (app-ios-27)"))?;
+    match table::device(lanes, lane) {
+        None => Err(format!("the app lane {lane} has no device (devices)")),
+        Some(Given::Simulator(_)) if !lanes.appium.contains(&lane) => {
+            Err(format!("the iOS app lane {lane} is not in appium"))
+        }
+        Some(_) => Ok(Use::App { system }),
+    }
+}
+
+/// The major number of a version (`27.3`: 27).
+fn major(version: &str) -> Option<u32> {
+    drivers::first_number(version.trim()).parse().ok()
+}
+
 /// The lane's device booted, its output's files in `dir`; `site` the lane's
-/// site port, reversed on an emulator; `low` a low bar's lane.
+/// site port, reversed on an emulator; `used` what the lane uses it for.
 pub fn boot(
     lanes: &Lanes,
     device: &Given,
     dir: &Path,
     site: u16,
-    low: bool,
+    used: Use,
 ) -> Result<Booted, String> {
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     match device {
         Given::Simulator(name) => {
-            let runtime = if low {
+            let runtime = if used == (Use::Browser { low: true }) {
                 given("E2E_IOS_LOW", lanes.ios.1)
             } else {
                 given("E2E_IOS", lanes.ios.0)
             };
+            // An app lane boots the iOS its name says, none other.
+            if let Use::App { system } = used
+                && major(&runtime) != Some(system)
+            {
+                return Err(format!(
+                    "the app lane is for iOS {system}, the Simulator's runtime is {runtime} (E2E_IOS)"
+                ));
+            }
             boot_simulator(dir, name, &runtime)
         }
         Given::Emulator { avd, port } => {
-            let low_chrome = low.then(|| {
+            let low_chrome = (used == Use::Browser { low: true }).then(|| {
                 given(
                     "E2E_ANDROID_LOW_CHROME",
                     &lanes.android_low_chrome.to_string(),
                 )
             });
-            boot_emulator(dir, avd, *port, site, low_chrome.as_deref())
+            boot_emulator(dir, avd, *port, Some(site), used, low_chrome.as_deref())
         }
     }
 }
@@ -101,22 +166,27 @@ pub fn stop(device: &Given, id: &str) {
 }
 
 /// What a command said, and whether it succeeded.
-struct Ran {
-    ok: bool,
-    out: String,
-    err: String,
+pub(crate) struct Ran {
+    pub(crate) ok: bool,
+    pub(crate) out: String,
+    pub(crate) err: String,
 }
 
 impl Ran {
     /// Its two streams together, as `2>&1` reads them.
-    fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         format!("{}{}", self.out, self.err)
     }
 }
 
 /// `program` run as a step within `limit`, its output in files in `dir`,
 /// never a pipe a stop could leave it blocked on.
-fn run(dir: &Path, program: &str, args: &[&str], limit: Option<Duration>) -> Result<Ran, String> {
+pub(crate) fn run(
+    dir: &Path,
+    program: &str,
+    args: &[&str],
+    limit: Option<Duration>,
+) -> Result<Ran, String> {
     let out_path = dir.join("device-out.txt");
     let err_path = dir.join("device-err.txt");
     let file =
@@ -143,16 +213,23 @@ fn run(dir: &Path, program: &str, args: &[&str], limit: Option<Duration>) -> Res
     Ok(ran)
 }
 
-/// A pause a stop ends.
-fn pause(length: Duration) -> Result<(), String> {
+/// A pause a stop ends; none at all with E2E_DEVICE_WAITS=0 (the tests').
+pub(crate) fn pause(length: Duration) -> Result<(), String> {
+    let length = if set("E2E_DEVICE_WAITS").as_deref() == Some("0") {
+        Duration::ZERO
+    } else {
+        length
+    };
     let end = Instant::now() + length;
-    while Instant::now() < end {
+    loop {
         if steps::stopped() {
             return Err(STOPPED.to_owned());
         }
+        if Instant::now() >= end {
+            return Ok(());
+        }
         thread::sleep(steps::TICK);
     }
-    Ok(())
 }
 
 /// A command run to its end or its limit, then stopped; for a device's
@@ -178,36 +255,85 @@ fn within(command: &mut Command, limit: Duration) {
 }
 
 /// The last `count` lines of `text`.
-fn last_lines(text: &str, count: usize) -> String {
+pub(crate) fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 // ------------------------------------------------------------ the Simulator
 
+/// An available Simulator as `simctl list devices -j` lists it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Simulator {
+    /// Its iOS runtime's version, `[27, 3]`.
+    pub(crate) version: Vec<u32>,
+    pub(crate) udid: String,
+    /// `Shutdown`, `Booting`, `Booted`, `Shutting Down`.
+    pub(crate) state: String,
+}
+
+/// The available Simulators named `name`, one an iOS runtime that has it,
+/// from `simctl list devices -j`'s answer.
+pub(crate) fn simulators(listed: &str, name: &str) -> Vec<Simulator> {
+    const RUNTIME: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
+    let Ok(listed) = serde_json::from_str::<serde_json::Value>(listed) else {
+        return Vec::new();
+    };
+    let Some(runtimes) = listed.get("devices").and_then(serde_json::Value::as_object) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (runtime, devices) in runtimes {
+        let Some(version) = runtime.strip_prefix(RUNTIME) else {
+            continue;
+        };
+        let version: Vec<u32> = version.split('-').filter_map(|n| n.parse().ok()).collect();
+        for device in devices.as_array().into_iter().flatten() {
+            let field = |key: &str| device.get(key).and_then(serde_json::Value::as_str);
+            let available = device
+                .get("isAvailable")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true);
+            if available
+                && field("name") == Some(name)
+                && let Some(udid) = field("udid")
+            {
+                found.push(Simulator {
+                    version: version.clone(),
+                    udid: udid.to_owned(),
+                    state: field("state").unwrap_or_default().to_owned(),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// The Simulator `name` on the newest iOS runtime that has it.
+pub(crate) fn newest_simulator(listed: &str, name: &str) -> Option<Simulator> {
+    simulators(listed, name)
+        .into_iter()
+        .max_by(|a, b| a.version.cmp(&b.version))
+}
+
 /// The UDID of the available device `name` on the iOS `runtime`, from
 /// `simctl list devices -j`'s answer.
 fn udid(listed: &str, runtime: &str, name: &str) -> Option<String> {
-    let key = format!(
-        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
-        runtime.replace('.', "-")
-    );
-    let listed: serde_json::Value = serde_json::from_str(listed).ok()?;
-    listed
-        .get("devices")?
-        .get(key)?
-        .as_array()?
-        .iter()
-        .find(|device| {
-            device.get("name").and_then(serde_json::Value::as_str) == Some(name)
-                && device
-                    .get("isAvailable")
-                    .and_then(serde_json::Value::as_bool)
-                    == Some(true)
-        })?
-        .get("udid")?
-        .as_str()
-        .map(str::to_owned)
+    let wanted: Vec<u32> = runtime.split('.').filter_map(|n| n.parse().ok()).collect();
+    simulators(listed, name)
+        .into_iter()
+        .find(|simulator| simulator.version == wanted)
+        .map(|simulator| simulator.udid)
+}
+
+/// The Simulator `id`'s boot waited for, up to three minutes.
+pub(crate) fn simulator_bootstatus(dir: &Path, id: &str) -> Result<Ran, String> {
+    run(
+        dir,
+        "xcrun",
+        &["simctl", "bootstatus", id, "-b"],
+        Some(BOOT_WITHIN),
+    )
 }
 
 /// Whether a boot's words say its runtime is not there (SimError 401).
@@ -224,20 +350,19 @@ fn boot_simulator(dir: &Path, name: &str, runtime: &str) -> Result<Booted, Strin
             "no {name} on the iOS {runtime} Simulator (docs/prerequisites.md, Browsers and devices)"
         )
     })?;
+    boot_simulator_id(dir, name, &id)
+}
+
+/// The Simulator `id` (`name`) booted within three minutes, as
+/// `boot_simulator` boots it.
+pub(crate) fn boot_simulator_id(dir: &Path, name: &str, id: &str) -> Result<Booted, String> {
     let booted = Booted {
-        id: id.clone(),
+        id: id.to_owned(),
         driver: String::new(),
         emulator: None,
     };
-    let boot = || run(dir, "xcrun", &["simctl", "boot", &id], None);
-    let status = || {
-        run(
-            dir,
-            "xcrun",
-            &["simctl", "bootstatus", &id, "-b"],
-            Some(BOOT_WITHIN),
-        )
-    };
+    let boot = || run(dir, "xcrun", &["simctl", "boot", id], None);
+    let status = || simulator_bootstatus(dir, id);
     let mut said = boot()?.said();
     let first = status()?;
     said.push_str(&first.said());
@@ -284,11 +409,33 @@ fn printed(program: &str, args: &[&str]) -> String {
 
 /// The reports in `folder` and its subfolders newer than `since` whose
 /// names `wanted` takes, sorted.
-fn reports_since(
+pub(super) fn reports_since(
     folder: &Path,
     since: Option<std::time::SystemTime>,
     wanted: impl Fn(&str) -> bool,
 ) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = files_under(folder, wanted)
+        .into_iter()
+        .filter(|(_, at)| since.is_some_and(|since| *at > since))
+        .map(|(path, _)| path)
+        .collect();
+    found.sort();
+    found
+}
+
+/// macOS's crash reports' folder.
+pub(super) fn reports() -> PathBuf {
+    log::home()
+        .unwrap_or_default()
+        .join("Library/Logs/DiagnosticReports")
+}
+
+/// The files in `folder` and its subfolders whose names `wanted` takes,
+/// each with its last change.
+pub fn files_under(
+    folder: &Path,
+    wanted: impl Fn(&str) -> bool,
+) -> Vec<(PathBuf, std::time::SystemTime)> {
     let mut found = Vec::new();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -302,13 +449,12 @@ fn reports_since(
             if meta.is_dir() {
                 folders.push(entry.path());
             } else if entry.file_name().to_str().is_some_and(&wanted)
-                && matches!((meta.modified().ok(), since), (Some(at), Some(since)) if at > since)
+                && let Ok(at) = meta.modified()
             {
-                found.push(entry.path());
+                found.push((entry.path(), at));
             }
         }
     }
-    found.sort();
     found
 }
 
@@ -341,10 +487,7 @@ pub fn why(dir: &Path, name: &str, id: &str) -> String {
     let since = fs::metadata(dir.join("seed.log"))
         .and_then(|meta| meta.modified())
         .ok();
-    let reports = log::home()
-        .unwrap_or_default()
-        .join("Library/Logs/DiagnosticReports");
-    let found: Vec<String> = reports_since(&reports, since, |file| {
+    let found: Vec<String> = reports_since(&reports(), since, |file| {
         file.contains("WebDriver")
             || file.contains("safaridriver")
             || file.contains("Simulator")
@@ -369,10 +512,7 @@ pub fn emulator_crashes(dir: &Path, pid: u32) -> Vec<String> {
     let since = fs::metadata(dir.join("seed.log"))
         .and_then(|meta| meta.modified())
         .ok();
-    let reports = log::home()
-        .unwrap_or_default()
-        .join("Library/Logs/DiagnosticReports");
-    crashes(&reports, since, pid)
+    crashes(&reports(), since, pid)
 }
 
 /// `emulator_crashes` from the reports in `reports`.
@@ -406,8 +546,7 @@ fn crashes(reports: &Path, since: Option<std::time::SystemTime>, pid: u32) -> Ve
 
 /// The emulator `id`'s crash buffer, as adb's logcat keeps it.
 pub fn crash_log(id: &str) -> String {
-    let adb = format!("{}/platform-tools/adb", android_sdk());
-    printed(&adb, &["-s", id, "logcat", "-b", "crash", "-d"])
+    printed(&adb(), &["-s", id, "logcat", "-b", "crash", "-d"])
 }
 
 /// The Simulator `id` shut down.
@@ -420,26 +559,132 @@ fn stop_simulator(id: &str) {
 
 // ------------------------------------------------------------ the emulator
 
-/// The Android SDK, ANDROID_SDK_ROOT's or Homebrew's.
+/// The Android SDK: ANDROID_SDK_ROOT's, ANDROID_HOME's, or Homebrew's.
 pub fn android_sdk() -> String {
-    given(
-        "ANDROID_SDK_ROOT",
-        "/opt/homebrew/share/android-commandlinetools",
-    )
+    set("ANDROID_SDK_ROOT")
+        .or_else(|| set("ANDROID_HOME"))
+        .unwrap_or_else(|| "/opt/homebrew/share/android-commandlinetools".to_owned())
+}
+
+/// The SDK's adb.
+pub fn adb() -> String {
+    format!("{}/platform-tools/adb", android_sdk())
+}
+
+/// `adb` on the device `serial`, as a step.
+pub(crate) fn adb_on(dir: &Path, serial: &str, args: &[&str]) -> Result<Ran, String> {
+    let mut words = vec!["-s", serial];
+    words.extend_from_slice(args);
+    run(dir, &adb(), &words, None)
+}
+
+/// `adb_on` whose failure is said with adb's last line.
+pub(crate) fn adb_must(dir: &Path, serial: &str, args: &[&str]) -> Result<Ran, String> {
+    let said = adb_on(dir, serial, args)?;
+    if said.ok {
+        Ok(said)
+    } else {
+        Err(format!(
+            "adb {}: {}",
+            args.join(" "),
+            last_lines(&said.said(), 1)
+        ))
+    }
+}
+
+/// `adb` on `serial` run within 20 s even after a stop, for what is put
+/// back on every way out; its failure unsaid.
+pub(crate) fn adb_after(serial: &str, args: &[&str]) {
+    within(
+        steps::command(adb()).args(["-s", serial]).args(args),
+        STOP_WITHIN,
+    );
+}
+
+/// The devices `adb devices` lists, each serial with its state.
+pub(crate) fn listed_devices(devices: &str) -> Vec<(String, String)> {
+    devices
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\t');
+            let serial = parts.next()?.trim();
+            let state = parts.next()?.trim();
+            (!serial.is_empty() && parts.next().is_none())
+                .then(|| (serial.to_owned(), state.to_owned()))
+        })
+        .collect()
+}
+
+/// Whether the emulator `serial` has finished booting, asked every 2 s for
+/// up to three minutes while `alive` says its process lives.
+pub(crate) fn emulator_booted(
+    dir: &Path,
+    serial: &str,
+    mut alive: impl FnMut() -> bool,
+) -> Result<bool, String> {
+    let started = Instant::now();
+    for _ in 0..BOOT_WITHIN.as_secs() / 2 {
+        let answer = adb_on(dir, serial, &["shell", "getprop", "sys.boot_completed"])?;
+        if answer.out.trim() == "1" {
+            return Ok(true);
+        }
+        if !alive() || started.elapsed() >= BOOT_WITHIN {
+            return Ok(false);
+        }
+        pause(Duration::from_secs(2))?;
+    }
+    Ok(false)
+}
+
+/// Whether this Mac has the emulator `avd`.
+pub(crate) fn avd_exists(avd: &str) -> Result<bool, String> {
+    let home = log::home().map_err(|error| format!("{error:#}"))?;
+    Ok(home
+        .join(".android/avd")
+        .join(format!("{avd}.avd"))
+        .is_dir())
+}
+
+/// The package manager of the emulator `serial` waited for, up to 60 s: a
+/// fresh boot says it is done a moment before it takes an install.
+pub(crate) fn package_manager_up(dir: &Path, serial: &str) -> Result<(), String> {
+    for _ in 0..30 {
+        let said = adb_on(dir, serial, &["shell", "pm", "path", "android"])?;
+        if said.out.lines().any(|line| line.starts_with("package:")) {
+            break;
+        }
+        pause(Duration::from_secs(2))?;
+    }
+    Ok(())
+}
+
+/// The Android NDK: NDK_HOME's, or the SDK's newest by name.
+pub fn android_ndk() -> Result<String, String> {
+    if let Some(ndk) = set("NDK_HOME") {
+        return Ok(ndk);
+    }
+    let parent = Path::new(&android_sdk()).join("ndk");
+    let mut folders: Vec<PathBuf> = fs::read_dir(&parent)
+        .map_err(|error| format!("{}: {error}", parent.display()))?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    folders.sort();
+    folders
+        .pop()
+        .map(|folder| folder.display().to_string())
+        .ok_or_else(|| format!("no NDK under {}", parent.display()))
 }
 
 /// Whether `adb devices` lists an emulator, another lane's on the one adb
 /// server.
 fn an_emulator_listed(devices: &str) -> bool {
-    devices.lines().any(|line| {
-        let mut parts = line.split('\t');
-        let serial = parts.next().unwrap_or_default();
-        let state = parts.next().unwrap_or_default();
+    listed_devices(devices).iter().any(|(serial, state)| {
         serial
             .strip_prefix("emulator-")
             .is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
-            && matches!(state, "device" | "offline" | "unauthorized")
-            && parts.next().is_none()
+            && matches!(state.as_str(), "device" | "offline" | "unauthorized")
     })
 }
 
@@ -453,34 +698,28 @@ fn version_name(dumped: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The emulator `avd` on console `port` booted cold, `site` reversed to the
-/// Mac's; the top bar's Chrome updated and then held, the low bar's
-/// refused unless it is `low_chrome`; then its chromedriver.
-fn boot_emulator(
+/// The emulator `avd` on console `port` booted cold, `site` (where given)
+/// reversed to the Mac's; its engine (an app's webview, else Chrome)
+/// updated and then held, the low bar's Chrome refused unless it is
+/// `low_chrome`; an app's Android refused unless its lane's; then its
+/// chromedriver, none for the pictures.
+pub(crate) fn boot_emulator(
     dir: &Path,
     avd: &str,
     port: u16,
-    site: u16,
+    site: Option<u16>,
+    used: Use,
     low_chrome: Option<&str>,
 ) -> Result<Booted, String> {
-    let home = log::home().map_err(|error| format!("{error:#}"))?;
-    if !home
-        .join(".android/avd")
-        .join(format!("{avd}.avd"))
-        .is_dir()
-    {
+    if !avd_exists(avd)? {
         return Err(format!(
             "no Android emulator {avd} (docs/prerequisites.md, Browsers and devices)"
         ));
     }
     let sdk = android_sdk();
-    let adb = format!("{sdk}/platform-tools/adb");
+    let adb = adb();
     let device = format!("emulator-{port}");
-    let adb_on = |args: &[&str]| {
-        let mut words = vec!["-s", device.as_str()];
-        words.extend_from_slice(args);
-        run(dir, &adb, &words, None)
-    };
+    let on_device = |args: &[&str]| adb_on(dir, &device, args);
     // The adb server started again where no other lane's emulator is on
     // it: a server a shell at 256 open files started keeps 256 for good.
     if an_emulator_listed(&run(dir, &adb, &["devices"], None)?.out) {
@@ -490,8 +729,17 @@ fn boot_emulator(
         run(dir, &adb, &["start-server"], None)?;
     }
     // The Mac's GPU with Vulkan off (MoltenVK crashed it mid-lane), a cold
-    // boot (a resumed one kept the day before's clock).
-    let gpu = given("E2E_EMULATOR_GPU", "host");
+    // boot (a resumed one kept the day before's clock); an app's on
+    // swiftshader: with no window, the GPU gave its webview no OpenGL ES.
+    let (gpu, engine, package) = match used {
+        Use::Browser { .. } => ("host", "Chrome", "com.android.chrome"),
+        Use::App { .. } | Use::Pictures => (
+            "swiftshader_indirect",
+            "webview",
+            "com.google.android.webview",
+        ),
+    };
+    let gpu = given("E2E_EMULATOR_GPU", gpu);
     let log_path = dir.join("emulator.log");
     let log =
         File::create(&log_path).map_err(|error| format!("{}: {error}", log_path.display()))?;
@@ -511,39 +759,44 @@ fn boot_emulator(
         driver: String::new(),
         emulator: Some(emulator),
     };
-    let started = Instant::now();
-    loop {
-        let answer = adb_on(&["shell", "getprop", "sys.boot_completed"])?;
-        if answer.out.trim() == "1" {
-            break;
-        }
-        let gone = booted
+    let up = emulator_booted(dir, &device, || {
+        booted
             .emulator
             .as_mut()
-            .is_none_or(|child| !matches!(child.try_wait(), Ok(None)));
-        if gone || started.elapsed() >= BOOT_WITHIN {
-            let said = fs::read_to_string(&log_path).unwrap_or_default();
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    })?;
+    if !up {
+        let said = fs::read_to_string(&log_path).unwrap_or_default();
+        return Err(format!(
+            "the {avd} emulator did not boot; {}:\n{}",
+            log_path.display(),
+            last_lines(&said, 20)
+        ));
+    }
+    // An app lane runs on the Android its name says, none other.
+    if let Use::App { system } = used {
+        let release = on_device(&["shell", "getprop", "ro.build.version.release"])?.out;
+        if major(&release) != Some(system) {
             return Err(format!(
-                "the {avd} emulator did not boot; {}:\n{}",
-                log_path.display(),
-                last_lines(&said, 20)
+                "the app lane is for Android {system}, the {avd} emulator runs {}",
+                release.trim()
             ));
         }
-        pause(Duration::from_secs(2))?;
     }
     // The emulator's localhost is its own: the lane's port reversed to the
     // Mac's, so its Chrome reaches the site at the same address.
-    let tcp = format!("tcp:{site}");
-    let reversed = adb_on(&["reverse", &tcp, &tcp])?;
-    if !reversed.ok {
-        return Err(format!(
-            "the {avd} emulator did not boot: adb reverse {tcp}: {}",
-            last_lines(&reversed.said(), 3)
-        ));
+    if let Some(site) = site {
+        let tcp = format!("tcp:{site}");
+        let reversed = on_device(&["reverse", &tcp, &tcp])?;
+        if !reversed.ok {
+            return Err(format!(
+                "the {avd} emulator did not boot: adb reverse {tcp}: {}",
+                last_lines(&reversed.said(), 3)
+            ));
+        }
     }
     let version = || {
-        adb_on(&["shell", "dumpsys", "package", "com.android.chrome"])
-            .map(|dumped| version_name(&dumped.out))
+        on_device(&["shell", "dumpsys", "package", package]).map(|dumped| version_name(&dumped.out))
     };
     let mut chrome = version()?;
     if let Some(low_chrome) = low_chrome {
@@ -554,10 +807,10 @@ fn boot_emulator(
             ));
         }
     } else {
-        // The top bar's Chrome as new as the Play Store makes it, then held:
-        // an update mid-lane left the lane's driver behind. Watched until
-        // its version holds 30 s (90 s at most), the Play Store then off.
-        adb_on(&["shell", "pm", "enable", "com.android.vending"])?;
+        // The engine as new as the Play Store makes it, then held: an
+        // update mid-lane left the lane's driver behind. Watched until its
+        // version holds 30 s (90 s at most), the Play Store then off.
+        on_device(&["shell", "pm", "enable", "com.android.vending"])?;
         let (mut held, mut watched) = (0, 0);
         while held < 30 && watched < 90 {
             pause(Duration::from_secs(5))?;
@@ -568,12 +821,12 @@ fn boot_emulator(
             } else if now == chrome {
                 held += 5;
             } else {
-                eprintln!("{avd}'s Chrome moved from {chrome} to {now} as it booted");
+                eprintln!("{avd}'s {engine} moved from {chrome} to {now} as it booted");
                 chrome = now;
                 held = 0;
             }
         }
-        adb_on(&[
+        on_device(&[
             "shell",
             "pm",
             "disable-user",
@@ -582,13 +835,15 @@ fn boot_emulator(
             "com.android.vending",
         ])?;
     }
-    booted.driver = chromedriver(&chrome)?;
+    if used != Use::Pictures {
+        booted.driver = chromedriver(&chrome, engine)?;
+    }
     Ok(booted)
 }
 
-/// The chromedriver of Android's Chrome `chrome` (CHROMEDRIVER_ANDROID
-/// names another), fetched where missing.
-fn chromedriver(chrome: &str) -> Result<String, String> {
+/// The chromedriver of Android's Chrome or webview (`engine`) at major
+/// `chrome` (CHROMEDRIVER_ANDROID names another), fetched where missing.
+fn chromedriver(chrome: &str, engine: &str) -> Result<String, String> {
     let named = given("CHROMEDRIVER_ANDROID", "");
     let folder = drivers::caches("chromedriver-android").join(chrome);
     let path = if named.is_empty() {
@@ -603,7 +858,7 @@ fn chromedriver(chrome: &str) -> Result<String, String> {
         Ok(path.display().to_string())
     } else {
         Err(format!(
-            "chromedriver {chrome} for the emulator's Chrome is missing: {} (docs/prerequisites.md, Browsers and devices)",
+            "chromedriver {chrome} for the emulator's {engine} is missing: {} (docs/prerequisites.md, Browsers and devices)",
             path.display()
         ))
     }
@@ -612,9 +867,8 @@ fn chromedriver(chrome: &str) -> Result<String, String> {
 /// The emulator `id` asked to stop within 20 s: an `emu kill` that hung
 /// held the Mac's one adb server for an hour.
 fn stop_emulator(id: &str) {
-    let adb = format!("{}/platform-tools/adb", android_sdk());
     within(
-        steps::command(adb).args(["-s", id, "emu", "kill"]),
+        steps::command(adb()).args(["-s", id, "emu", "kill"]),
         STOP_WITHIN,
     );
 }
@@ -638,6 +892,45 @@ mod tests {
         assert_eq!(udid(listed, "17.5", "iPhone 15").as_deref(), Some("B-2"));
         assert_eq!(udid(listed, "17.5", "iPhone 18 Pro"), None);
         assert_eq!(udid("not json", "27.3", "iPhone 18 Pro"), None);
+    }
+
+    #[test]
+    fn a_simulator_is_found_on_the_newest_runtime_that_has_it() {
+        let listed = r#"{"devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+                {"name": "iPhone 17e", "udid": "OLD", "state": "Booted", "isAvailable": true}],
+            "com.apple.CoreSimulator.SimRuntime.iOS-27-3": [
+                {"name": "iPhone 17e", "udid": "NEW", "state": "Shutdown", "isAvailable": true},
+                {"name": "iPhone Duo", "udid": "DUO", "state": "Shutdown", "isAvailable": true}],
+            "com.apple.CoreSimulator.SimRuntime.iOS-28-0": [
+                {"name": "iPhone 17e", "udid": "GONE", "state": "Shutdown", "isAvailable": false}],
+            "com.apple.CoreSimulator.SimRuntime.watchOS-12-0": [
+                {"name": "iPhone 17e", "udid": "WATCH", "state": "Shutdown", "isAvailable": true}]}}"#;
+        assert_eq!(
+            newest_simulator(listed, "iPhone 17e"),
+            Some(Simulator {
+                version: vec![27, 3],
+                udid: "NEW".to_owned(),
+                state: "Shutdown".to_owned()
+            })
+        );
+        assert_eq!(simulators(listed, "iPhone 17e").len(), 2);
+        assert_eq!(udid(listed, "26.2", "iPhone 17e").as_deref(), Some("OLD"));
+        assert_eq!(newest_simulator(listed, "iPad mini (A17 Pro)"), None);
+        assert_eq!(newest_simulator("not json", "iPhone 17e"), None);
+    }
+
+    #[test]
+    fn adb_devices_lists_each_serial_with_its_state() {
+        assert_eq!(
+            listed_devices("List of devices attached\nemulator-5554\tdevice\nR5CT\toffline\n\n"),
+            [
+                ("emulator-5554".to_owned(), "device".to_owned()),
+                ("R5CT".to_owned(), "offline".to_owned())
+            ]
+        );
+        assert!(listed_devices("List of devices attached\n").is_empty());
+        assert!(listed_devices("a\tb\tc\n").is_empty());
     }
 
     #[test]
@@ -720,5 +1013,63 @@ mod tests {
     fn the_last_lines_are_kept_in_their_order() {
         assert_eq!(last_lines("a\nb\nc\nd\n", 3), "b\nc\nd");
         assert_eq!(last_lines("", 3), "");
+    }
+
+    #[test]
+    fn an_app_lanes_use_is_its_system_and_a_wrong_one_refused() {
+        use super::super::table::tests::{LANES as base, app};
+        use crate::{AppLane, Device};
+        static APPS: [AppLane; 3] = [app("app-android-17"), app("app-ios-27"), app("app-ipad")];
+        static DEVICES: [(&str, Device); 2] = [
+            base.devices[1],
+            (
+                "app-android-17",
+                Device::Emulator {
+                    avd: "android-phone-full",
+                    variable: "SHARED_CI_TEST_NO_SUCH_AVD",
+                    port: 5568,
+                },
+            ),
+        ];
+        let lanes = Lanes { apps: &[], ..base };
+        assert_eq!(
+            use_of(&lanes, "firefox-low"),
+            Ok(Use::Browser { low: true })
+        );
+        assert_eq!(use_of(&lanes, "chrome"), Ok(Use::Browser { low: false }));
+        let lanes = Lanes {
+            apps: &APPS,
+            ..base
+        };
+        assert_eq!(
+            use_of(&lanes, "app-ipad"),
+            Err("the app lane app-ipad names no system (app-ios-27)".to_owned())
+        );
+        assert_eq!(
+            use_of(&lanes, "app-android-17"),
+            Err("the app lane app-android-17 has no device (devices)".to_owned())
+        );
+        assert_eq!(
+            use_of(&lanes, "app-ios-27"),
+            Err("the iOS app lane app-ios-27 is not in appium".to_owned())
+        );
+        let lanes = Lanes {
+            apps: &APPS,
+            devices: &DEVICES,
+            appium: &["app-ios-27"],
+            ..base
+        };
+        assert_eq!(
+            use_of(&lanes, "app-android-17"),
+            Ok(Use::App { system: 17 })
+        );
+        assert_eq!(use_of(&lanes, "app-ios-27"), Ok(Use::App { system: 27 }));
+    }
+
+    #[test]
+    fn a_versions_major_is_its_first_number() {
+        assert_eq!(major("27.3"), Some(27));
+        assert_eq!(major("17\n"), Some(17));
+        assert_eq!(major("beta"), None);
     }
 }

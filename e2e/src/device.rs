@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// The app's id, Android's package and the iOS bundle id, the same one
-/// (`E2E_APP`, `e2e/apps.sh`, from `src-tauri/tauri.conf.json`): what
+/// (`E2E_APP`, shared CI's, from `src-tauri/tauri.conf.json`): what
 /// [`Page::on_top`] names while the app is in front.
 #[must_use]
 pub fn app_package() -> String {

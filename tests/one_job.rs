@@ -1869,8 +1869,7 @@ fn tracked_lines(under: &str, holds: impl Fn(&str) -> bool) -> Vec<String> {
 }
 
 /// A script's command given its seconds is shared CI's `in-time`
-/// (`ci/shared/src/words.rs`), its binary loaded through `ci/lib.sh` by the
-/// lanes and the device scripts; the device scripts had none, and a
+/// (`ci/shared/src/words.rs`); the device scripts had none, and a
 /// Simulator that never booted hung them (2026-12-11). No shell function
 /// of its own.
 #[test]
@@ -1996,14 +1995,13 @@ fn every_long_file_has_answered_whether_it_holds_two_jobs() {
 
 /// The folders and files the epics' ids are looked for in: the repo's own
 /// text, its build output and the epics' own list left out.
-const ID_ROOTS: [&str; 19] = [
+const ID_ROOTS: [&str; 18] = [
     "security",
     "src",
     "tests",
     "migration",
     "e2e/src",
     "e2e/tests",
-    "e2e/apps.sh",
     "xtask/src",
     "e2e/.config",
     "src-tauri",
@@ -2151,8 +2149,7 @@ fn an_epics_id_is_told_from_a_fingerprint_and_an_error_code() {
 }
 
 /// Each lane of the settings' table (xtask/src/main.rs) runs with a nextest
-/// profile of its own (shared CI's lanes and e2e/apps.sh, `--profile`
-/// the lane's name), so the lanes side by side
+/// profile of its own (shared CI's lanes, `--profile` the lane's name), so the lanes side by side
 /// each write their own report: a lane the runner's config doesn't know
 /// stops at its start, and a profile no lane has is a lane gone.
 #[test]

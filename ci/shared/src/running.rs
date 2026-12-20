@@ -16,10 +16,12 @@ use std::{
 
 use rustix::process::{Pid, test_kill_process};
 
-use crate::{git, steps, words};
+use crate::{git, lanes::STOPPED, steps, words};
 
 /// Where the locks are, from the repo's root.
 const FOLDER: &str = "target/e2e/running";
+/// Where a word's own one-a-repo lock is, which no lane counts.
+const ALONE: &str = "target/e2e/alone";
 /// How often a holder asks whether its run still lives.
 const POLL: Duration = Duration::from_millis(200);
 /// How long a take waits for a lock its ended run has not yet let go.
@@ -33,8 +35,8 @@ pub fn refusal(names: &[String]) -> String {
     )
 }
 
-fn lock_file(root: &Path, name: &str) -> Result<File, String> {
-    let folder = root.join(FOLDER);
+fn lock_file(root: &Path, at: &str, name: &str) -> Result<File, String> {
+    let folder = root.join(at);
     fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let path = folder.join(format!("{name}.lock"));
     OpenOptions::new()
@@ -104,20 +106,39 @@ pub fn held_here() -> Vec<String> {
 /// `name`'s lock taken for the run `pid`, its id written in it, or the
 /// refusal where another living run holds it.
 pub fn take(root: &Path, name: &str, pid: u32) -> Result<File, String> {
-    let mut file = lock_file(root, name)?;
+    take_in(root, FOLDER, name, pid, || refusal(&[name.to_owned()]))
+}
+
+/// The word `name`'s own lock taken for the run `pid`, one run of it a
+/// repo, in `target/e2e/alone/`, where no lane or site build looks.
+pub(crate) fn take_alone(root: &Path, name: &str, pid: u32) -> Result<File, String> {
+    take_in(root, ALONE, name, pid, || {
+        format!("another {name} is running in this repo: start this one after it")
+    })
+}
+
+/// `name`'s lock in the folder `at` taken for the run `pid`, or `refused`.
+fn take_in(
+    root: &Path,
+    at: &str,
+    name: &str,
+    pid: u32,
+    refused: impl Fn() -> String,
+) -> Result<File, String> {
+    let mut file = lock_file(root, at, name)?;
     let deadline = Instant::now() + LETTING_GO;
     loop {
         match file.try_lock() {
             Ok(()) => break,
             Err(TryLockError::WouldBlock) => {
                 if its_run_lives(&mut file) || Instant::now() >= deadline {
-                    return Err(refusal(&[name.to_owned()]));
+                    return Err(refused());
                 }
                 let _ = file.rewind();
                 thread::sleep(Duration::from_millis(20));
             }
             Err(TryLockError::Error(error)) => {
-                return Err(format!("{FOLDER}/{name}.lock: {error}"));
+                return Err(format!("{at}/{name}.lock: {error}"));
             }
         }
     }
@@ -125,8 +146,23 @@ pub fn take(root: &Path, name: &str, pid: u32) -> Result<File, String> {
         .and_then(|()| file.rewind())
         .and_then(|()| writeln!(file, "{pid}"))
         .and_then(|()| file.flush())
-        .map_err(|error| format!("{FOLDER}/{name}.lock: {error}"))?;
+        .map_err(|error| format!("{at}/{name}.lock: {error}"))?;
     Ok(file)
+}
+
+/// `name`'s lock waited for and taken for the run `pid`, one turn at a
+/// time; `STOPPED` where a stop comes first, a refusal where `pid` is gone.
+pub fn turn(root: &Path, name: &str, pid: u32) -> Result<File, String> {
+    let gone = || format!("no process {pid} to hold {name} for");
+    let process = i32::try_from(pid).ok().and_then(pid_of).ok_or_else(gone)?;
+    loop {
+        match take(root, name, pid) {
+            Ok(lock) => return Ok(lock),
+            Err(_) if steps::stopped() => return Err(STOPPED.to_owned()),
+            Err(_) if test_kill_process(process).is_err() => return Err(gone()),
+            Err(_) => thread::sleep(POLL),
+        }
+    }
 }
 
 /// The word `lanes-running`: the names, one a line.
@@ -170,17 +206,17 @@ pub fn hold_word(args: &[std::ffi::OsString]) -> u8 {
     if steps::watch_signals().is_err() {
         return 1;
     }
-    let _lock = loop {
-        match take(&root, name, number) {
-            Ok(lock) => break lock,
-            Err(said) if word == "lane-hold" => {
-                println!("{said}");
-                return 1;
-            }
-            Err(_) if steps::stopped() => return 130,
-            Err(_) if test_kill_process(pid).is_err() => return 1,
-            Err(_) => thread::sleep(POLL),
-        }
+    let held = if word == "lane-hold" {
+        take(&root, name, number).map_err(|said| {
+            println!("{said}");
+            1
+        })
+    } else {
+        turn(&root, name, number).map_err(|said| if said == STOPPED { 130 } else { 1 })
+    };
+    let _lock = match held {
+        Ok(lock) => lock,
+        Err(code) => return code,
     };
     let mut out = std::io::stdout();
     if writeln!(out, "held").and_then(|()| out.flush()).is_err() {
