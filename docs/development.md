@@ -855,7 +855,7 @@ iPhone:
   redraw them after each copy (a test holds it):
 
 ```bash
-swift src-tauri/opaque.swift src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/*.png
+cargo xtask opaque src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/*.png
 ```
 - **An installed Chrome site keeps its icon,** baked in at install:
   uninstall it, then Install again, to see a change.

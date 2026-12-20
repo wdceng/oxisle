@@ -1,9 +1,11 @@
 //! This project's CI: its settings, then shared CI's copy at the hash in
 //! xtask/pin (`cargo xtask <word>`; shared CI's `Settings` says what each
 //! setting is). Its own words, before shared CI's: shared CI's copy
-//! brought at a hash (`pin`), the Linux app built in Docker (`linux`).
+//! brought at a hash (`pin`), the Linux app built in Docker (`linux`), the
+//! iPhone's icons without an alpha channel (`opaque`).
 
 mod linux;
+mod opaque;
 mod pin;
 
 use shared_ci::{
@@ -72,6 +74,7 @@ fn main() -> ExitCode {
     match args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
         Some(("pin", rest)) => return pin::run(rest),
         Some(("linux", rest)) => return linux::run(rest),
+        Some(("opaque", rest)) => return opaque::run(rest),
         _ => {}
     }
     shared_ci::main(Settings {
