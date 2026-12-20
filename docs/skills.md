@@ -22,7 +22,7 @@ Most skills here are copies of the maintainer's own, made generic.
 |---|---|---|---|
 | `loco` | Writing or debugging anything Loco: controllers, models, workers, tasks, mailers, `cargo loco` | Loco's doctrine, its public API and recipes, so nothing is guessed | — |
 | `migration` | A new or changed table or column | The migration, the SQLx cache, the queries, the tests and the docs | — |
-| `e2e` | Running, reading or fixing the browser and app tests | A lane run by hash, `e2e/run.sh`, its lanes, the Simulators and emulators | — |
+| `e2e` | Running, reading or fixing the browser and app tests | A lane run by hash, `cargo xtask lane`, `e2e/apps.sh`, its lanes, the Simulators and emulators | — |
 
 ## Reviews and audits
 

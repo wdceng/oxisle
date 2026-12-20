@@ -464,7 +464,7 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   nothing outside `carry_paths` changed since, and no run marked the
   commit red.
 - **A TERM or Ctrl-C stops the run's step first,** with everything it
-  started (shared CI's steps; a lane's tests the same in `e2e/run.sh`,
+  started (shared CI's steps; an app lane's tests the same in `e2e/apps.sh`,
   `run_step` and its exit trap), then the lock goes; the hash is left
   unmarked (exit 130).
 - **A failed start is one red `run` line,** `did not run:` and why, no
@@ -626,7 +626,7 @@ requests:
 - `cargo audit`
 - the `.sqlx/` cache check: a fresh test database, migrated, then
   `cargo sqlx prepare --check -- --all-targets`
-- the browser tests in Chrome, `e2e/run.sh chrome` (below). A failed run
+- the browser tests in Chrome, `cargo xtask lane chrome` (below). A failed run
   keeps `target/e2e/chrome/` as an artifact
 
 Every job builds with `SQLX_OFFLINE=true`, from the committed cache, like
@@ -672,11 +672,10 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 
 ### The scripts' own tests
 
-`tests/scripts.rs`, in the suite: `e2e/run.sh`'s refusal of a lane it
-doesn't know, a full run's two halves each bar whole, a lane's summary,
-an emulator's crash, `e2e/full.sh`'s lines to the results log, a lane's
-step stopped on a TERM, the watcher's launchd job, `security/site.sh`'s
-refusals, the scan's ports, buckets and pins held to the
+`tests/scripts.rs`, in the suite: `e2e/apps.sh`'s refusal of an app lane
+on another system, its failed build, its emulator's crash, a lane's step
+stopped on a TERM, the watcher's launchd job, the scan's ports, buckets
+and pins held to the
 settings and shared CI's, and the shared copy held to its pin; each
 script's own lines run in bash on copies; no site, browser or device.
 The runs, the watcher, the merge, the check, `prepare` and the scan are
@@ -702,7 +701,7 @@ npm run format
 
 Each run's verdict, one log on the Mac that keeps it (the settings'
 `log_mac` and `log`), one shape for every line, written by the run and
-`e2e/full.sh` through shared CI's `line`: on
+the full run (`cargo xtask full`) through shared CI's `line`: on
 that Mac appended, from any other over ssh, never into a log of another
 Mac's own. A hand check's by hand:
 
@@ -720,7 +719,7 @@ Mac's own. A hand check's by hand:
 - **The run, one of:** `run` (a start that failed), `suite` (`carried`
   from a green hash, its reason after it), `lint`, `app` (the app's Rust
   tests), `advisories`, a lane's name, `round` (a full run's round, green
-  only where every lane was green and `run.sh` exited 0), `full` (a full
+  only where every lane was green and its bar exited 0), `full` (a full
   run's end, `done` in place of green), `scan`, `hand <check>` (two
   fields, the check's name one word).
 - **Where:** the Mac, `M1` or `M5`, read from its chip; a hand check's
@@ -732,7 +731,7 @@ Mac's own. A hand check's by hand:
 - **A hand check gets its line too** (Manual Testing), the device in the
   Mac's place.
 - A script's exit code is no verdict where it exits 0 with failures
-  (`run.sh`): its summary lines are.
+  (a lane's): its summary lines are.
 
 ### An island freed as it leaves
 
@@ -757,72 +756,75 @@ islands app on this stack runs them: eight on the top bar (the four desktop
 browsers, Safari on two iOS Simulators, the iPhone and the iPad Air
 upright, Chrome on two Android emulators), six on the low bar ("The Low
 Bar", below), four on the beta
-bar; and three for the apps (`apps`, below). Each lane's throwaway site is built, started and stopped by
-`e2e/lib/site.sh`, which the security scan shares.
+bar; and three for the apps (`apps`, below). The lanes, the bars, the
+full run and each lane's throwaway site are shared CI's (`cargo xtask
+lane`, `ci/shared/src/lanes/`, `site.rs`), the security scan's site too;
+this project's part is its settings (`xtask/src/main.rs`, `lanes` and
+`site`) and its app lanes' own command, `e2e/apps.sh`.
 
 The eight top lanes, the high bar (`all` its old name, kept); at once on a
-48 GB M1, else main then tablets:
+48 GB test machine, else main then tablets:
 
 ```bash
-e2e/run.sh high
+cargo xtask lane high
 ```
 
 A full run over two Macs, three rounds (high, low, then beta or the
 apps), each Mac's half in a checkout of its own at the commit, each
-lane's line to the results log (`e2e/full.sh`'s header). The test
-machine's half, its Simulators and desktop browsers:
+lane's line to the results log (the settings' `full` and `halves`). The
+test machine's half, its Simulators and desktop browsers:
 
 ```bash
-e2e/full.sh test
+cargo xtask full m1
 ```
 
 The development Mac's half, its emulators one at a time, its lines sent
 to the one log (shared CI's `line`):
 
 ```bash
-e2e/full.sh dev
+cargo xtask full m5
 ```
 
 Chrome, Edge, Firefox and Safari side by side:
 
 ```bash
-e2e/run.sh desktop
+cargo xtask lane desktop
 ```
 
 The two phones and the four desktop browsers:
 
 ```bash
-e2e/run.sh main
+cargo xtask lane main
 ```
 
 The iPhone and the Android phone:
 
 ```bash
-e2e/run.sh phones
+cargo xtask lane phones
 ```
 
-The iPad, the iPad Air upright and the Android tablet:
+The iPad Air upright and the Android tablet:
 
 ```bash
-e2e/run.sh tablets
+cargo xtask lane tablets
 ```
 
 The low bar's six, in two batches:
 
 ```bash
-e2e/run.sh low
+cargo xtask lane low
 ```
 
 The browsers' next releases:
 
 ```bash
-e2e/run.sh beta
+cargo xtask lane beta
 ```
 
 One lane:
 
 ```bash
-e2e/run.sh chrome
+cargo xtask lane chrome
 ```
 
 The Android app's own lane, after a change of the app: the app built for
@@ -830,41 +832,39 @@ the lane's site, the boot and the app's tests, about 10 minutes with the
 builds:
 
 ```bash
-e2e/run.sh app-android-17
+cargo xtask lane app-android-17
 ```
 
 The iOS app's lanes, the iPhone's, then the iPad's, never side by side:
 
 ```bash
-e2e/run.sh app-ios-27
+cargo xtask lane app-ios-27
 ```
 
 ```bash
-e2e/run.sh app-ipad-27
+cargo xtask lane app-ipad-27
 ```
 
 - **An app's lane is named by its system:** each platform's newest alone
-  (`app_systems` in `run.sh`); a lane named for another system is refused
-  with the apps' lanes, and a new major renames its lane.
+  (`app_systems` in `e2e/apps.sh`, the settings' `APPS`); a lane named for
+  another system is refused with the apps' lanes, and a new major renames
+  its lane.
 
 The three app lanes, one after another:
 
 ```bash
-e2e/run.sh apps
+cargo xtask lane apps
 ```
 
-The iOS lanes in a second clean checkout, beside Android's here; it is
-moved to this commit and builds once Android's tests begin:
-
-```bash
-E2E_IOS_CHECKOUT=~/Developer/oxisle-ios e2e/run.sh apps
-```
+- **The iOS lanes in a second checkout (`E2E_IOS_CHECKOUT`) are not on
+  shared CI's bar:** waiting for the maintainer's call (2026-12-20); `apps`
+  runs its three one at a time.
 
 An app's lane on a release build, the tests R8 or a store's build could
 break, in `target/e2e/app-android-17-release/`:
 
 ```bash
-E2E_APP_RELEASE=1 e2e/run.sh app-android-17
+E2E_APP_RELEASE=1 cargo xtask lane app-android-17
 ```
 
 - **Each app lane starts the app twice first:** over the last green build
@@ -874,23 +874,23 @@ E2E_APP_RELEASE=1 e2e/run.sh app-android-17
 One lane, its memory tests only (nextest's filter):
 
 ```bash
-e2e/run.sh firefox memory
+cargo xtask lane firefox memory
 ```
 
 With the browser's window:
 
 ```bash
-E2E_HEADED=1 e2e/run.sh chrome moves
+E2E_HEADED=1 cargo xtask lane chrome moves
 ```
 
 Some lanes, side by side:
 
 ```bash
-E2E_LANES="android chrome" e2e/run.sh main
+E2E_LANES="android chrome" cargo xtask lane main
 ```
 
 The harness's own tests, no browser; every run's build runs them first
-(`e2e/lib/site.sh`, `build`), a failure stopping it:
+(the settings' `site.build`), a failure stopping it:
 
 ```bash
 cargo test --manifest-path e2e/Cargo.toml --lib
@@ -914,7 +914,7 @@ cargo test --manifest-path e2e/Cargo.toml --lib
 | `app-ios-27` | 5182 | 9537 | the iOS app, Appium, iPhone 18 Pro Max Simulator, iOS 27.3; WebDriverAgent on 8222 |
 | `app-ipad-27` | 5183 | 9538 | the iOS app, Appium, iPad Pro 11-inch (M5) Simulator, iPadOS 27.3; WebDriverAgent on 8223 |
 
-5181 is the security scan's site (`security/site.sh`).
+5181 is the security scan's site (`cargo xtask scan-site`).
 
 Never two families at once, nor beside another project's lanes: they
 share the Simulators and the emulators.
@@ -942,7 +942,7 @@ As an islands app on this stack tests its own.
   this stack's own app lane:** never two of them at once.
 - **What it doesn't test:** the links to other apps (`tel:`, `mailto:`),
   which `links.sh` taps by hand.
-- **A filter given to it runs the app's tests alone** (`run.sh` adds
+- **A filter given to it runs the app's tests alone** (`apps.sh` adds
   `and test(/^app::/)` to each `-E`, and `-E 'test(/^app::/)'` beside a
   name alone): the browsers' tests ran inside the app, where no second tab
   or site header stands.
@@ -962,15 +962,13 @@ link going to Safari, the app woken on the same document. First run
 green, 3 of 3 on each (2026-12-02). As an islands app on this stack
 tests its own.
 
-- **An app's lane runs alone:** `run.sh` refuses an app lane, or `apps`,
-  while other lanes of this repo run, and any lane beside an app lane; a
-  stopped lane stops its app's build too.
+- **An app's lane runs alone** (the settings' `alone`): an app lane is
+  refused while other lanes of this repo run, and any lane beside an app
+  lane; a stopped lane stops its app's build too.
 
 - **The site is paused, not cut** (`kill -STOP` on the lane's
   `server.pid`, resumed whatever happens): a Simulator shares the Mac's
   network and has no airplane mode.
-- **One app lane of a platform at a time:** `app-ios-27` and `app-ipad-27` build
-  into the same folder, and a lock in `target/e2e` refuses the second.
 - **WebDriverAgent on 8200 plus the lane's number** (`E2E_WDA_PORT`):
   Appium's default 8100 is the chrome lane's Mailpit.
 - **A script's click leaves the app:** `Page::app_follows_out` sends it a
@@ -979,7 +977,7 @@ tests its own.
 - **The app's check is one on both platforms:** `window.isTauri`, which
   Tauri sets on every page the app shows.
 
-The script builds the site into `target/e2e` with `--split`, once. Each
+Shared CI builds the site into `target/e2e` with `--split`, once. Each
 lane then starts its own site (`LOCO_ENV=e2e`, `config/e2e.yaml`, a fresh
 SQLite file) and driver on its own ports, runs the boot test alone, then
 the rest one at a time through cargo-nextest, a failure tried once more
@@ -988,7 +986,7 @@ and called flaky if it then passes. It never touches the watch loop's
 watch`. Each lane's files are in `target/e2e/<lane>/`: `run.txt`,
 `server.log`, `driver.log`, `skipped.txt` and `failures/`.
 
-- **Every lane raises its open files** (`ulimit -n` at `run.sh`'s top):
+- **Every lane raises its open files** (shared CI, for every lane word):
   chromedriver keeps a connection to the adb server for each command, and
   an adb server a shell started at 256 ran out mid-lane ("Too many open
   files", then no session). An Android lane starts the adb server again
@@ -1132,13 +1130,13 @@ comes with macOS.
 The six: the phones and the desktop's, then the tablets:
 
 ```bash
-e2e/run.sh low
+cargo xtask lane low
 ```
 
 One of them, nextest's filter as on a top lane:
 
 ```bash
-e2e/run.sh chrome-low moves
+cargo xtask lane chrome-low moves
 ```
 
 | Lane | Site | Driver | Browser |
@@ -1168,7 +1166,7 @@ links):
 F=~/Library/Caches/e2e-floor && mkdir -p "$F" && curl -fL -o "$F/c.zip" https://storage.googleapis.com/chrome-for-testing-public/124.0.6367.207/mac-arm64/chrome-mac-arm64.zip && mkdir -p "$F/chrome-124" && ditto -x -k "$F/c.zip" "$F/chrome-124" && rm "$F/c.zip"
 ```
 
-Its driver, of the same build, where `run.sh` looks:
+Its driver, of the same build, where the lane looks:
 
 ```bash
 F=~/Library/Caches/e2e-floor && curl -fL -o "$F/d.zip" https://storage.googleapis.com/chrome-for-testing-public/124.0.6367.207/mac-arm64/chromedriver-mac-arm64.zip && mkdir -p "$F/chromedriver-124" && ditto -x -k "$F/d.zip" "$F/chromedriver-124" && rm "$F/d.zip"
@@ -1199,7 +1197,7 @@ $A shell pm disable-user --user 0 com.android.vending
 
 - **The low emulators' Play Store stays off.** It moved both to Chrome 156
   on 2026-10-29, and the low lanes ran on 156's driver without a word;
-  `e2e/run.sh` now stops a low lane whose Chrome is not 124. Going back
+  the lane now stops a low lane whose Chrome is not 124. Going back
   resets Chrome's data, so switch its translate offer off again after.
 
 Traps that looked like site bugs and weren't:

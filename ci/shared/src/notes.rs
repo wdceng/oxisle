@@ -2,19 +2,74 @@
 //! the run lines that gave it; and its lane note (`--ref=ci-lane`), the
 //! filter its browser change's tests go by.
 
-use std::{io::Write, path::Path, process::Stdio};
+use std::{
+    fmt,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use anyhow::{Context, Result, bail};
 
-use crate::{git::git, steps};
+use crate::{Settings, git::git, log, steps};
 
 /// The red line of a browser change run with no lane note: the run writes
 /// it, the watcher reads it.
 pub const LANE_NOT_RUN: &str = "a browser change, its lane not run";
+/// The marks' ref: each hash's verdict and lines.
+pub const MARKS: &str = "refs/notes/ci";
+/// The lane notes' ref: each browser change's filter.
+pub const LANES: &str = "refs/notes/ci-lane";
+
+/// A fetch's refspec for a notes ref, forced: the other side's are the ones.
+fn forced(notes: &str) -> String {
+    format!("+{notes}:{notes}")
+}
+
+/// The run Mac's checkout, where the marks are made.
+#[derive(Debug)]
+pub enum Runs {
+    /// This is the run Mac: the checkout's path here.
+    Here(PathBuf),
+    /// Another Mac: the run Mac's ssh alias, the checkout under its home.
+    Over { alias: String, repo: &'static str },
+}
+
+impl fmt::Display for Runs {
+    /// As git fetches from it: a path, or `alias:path`.
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Here(path) => write!(out, "{}", path.display()),
+            Self::Over { alias, repo } => write!(out, "{alias}:{repo}"),
+        }
+    }
+}
+
+/// The run Mac's checkout, from the settings and this Mac.
+pub fn runs(settings: &Settings) -> Result<Runs> {
+    Ok(if log::mac_of() == settings.run_mac {
+        Runs::Here(log::home()?.join(settings.run_repo))
+    } else {
+        Runs::Over {
+            alias: log::alias_of(settings.run_mac),
+            repo: settings.run_repo,
+        }
+    })
+}
+
+/// The marks fetched here from the run Mac's checkout (`runs`).
+pub fn fetched(root: &Path, runs: &Runs) -> Result<()> {
+    git(root, &["fetch", "-q", &runs.to_string(), &forced(MARKS)]).map(drop)
+}
+
+/// The lane notes fetched here from `remote`.
+pub fn lanes_fetched(root: &Path, remote: &str) -> Result<()> {
+    git(root, &["fetch", "-q", remote, &forced(LANES)]).map(drop)
+}
 
 /// A hash's verdict, the first line of its mark; empty where it has none.
 pub fn verdict_of(root: &Path, hash: &str) -> String {
-    note(root, "ci", hash)
+    note(root, MARKS, hash)
         .lines()
         .next()
         .unwrap_or_default()
@@ -23,7 +78,7 @@ pub fn verdict_of(root: &Path, hash: &str) -> String {
 
 /// The run lines of a hash's mark.
 pub fn lines_of(root: &Path, hash: &str) -> Vec<String> {
-    note(root, "ci", hash)
+    note(root, MARKS, hash)
         .split_once("\n\n")
         .map(|(_, lines)| lines.lines().map(str::to_owned).collect())
         .unwrap_or_default()
@@ -33,30 +88,14 @@ pub fn lines_of(root: &Path, hash: &str) -> Vec<String> {
 /// where it has none, or it says `none`.
 pub fn lane_note(root: &Path, hash: &str) -> Option<String> {
     // A fetch that fails leaves the notes this checkout has.
-    git(
-        root,
-        &[
-            "fetch",
-            "-q",
-            "origin",
-            "+refs/notes/ci-lane:refs/notes/ci-lane",
-        ],
-    )
-    .ok();
-    let filter = note(root, "ci-lane", hash)
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-    (!filter.is_empty() && filter != "none").then_some(filter)
+    lanes_fetched(root, "origin").ok();
+    lane_filter(root, hash)
 }
 
 /// Whether a hash red for its lane not run alone has a lane note now, one
 /// that names tests (fetched already).
 pub fn lane_note_came(root: &Path, hash: &str) -> bool {
-    let filter = lane_filter(root, hash);
-    if filter.trim().is_empty() || filter.trim() == "none" {
+    if lane_filter(root, hash).is_none() {
         return false;
     }
     let gone = format!(" red: {LANE_NOT_RUN}");
@@ -67,19 +106,17 @@ pub fn lane_note_came(root: &Path, hash: &str) -> bool {
     !reds.is_empty() && reds.iter().all(|line| line.contains(&gone))
 }
 
-/// The filter of a hash's lane note as it is here, its first line; empty
-/// where it has none.
-pub fn lane_filter(root: &Path, hash: &str) -> String {
-    note(root, "ci-lane", hash)
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .to_owned()
+/// The filter of a hash's lane note as it is here, its first line, trimmed;
+/// `None` where it has none, or it says `none`.
+pub fn lane_filter(root: &Path, hash: &str) -> Option<String> {
+    let note = note(root, LANES, hash);
+    let filter = note.lines().next().unwrap_or_default().trim();
+    (!filter.is_empty() && filter != "none").then(|| filter.to_owned())
 }
 
-/// A note's text; empty where there is none.
-fn note(root: &Path, kind: &str, hash: &str) -> String {
-    git(root, &["notes", &format!("--ref={kind}"), "show", hash]).unwrap_or_default()
+/// A note's text under the notes ref `notes`; empty where there is none.
+fn note(root: &Path, notes: &str, hash: &str) -> String {
+    git(root, &["notes", &format!("--ref={notes}"), "show", hash]).unwrap_or_default()
 }
 
 /// The verdict marked on the hash: `<verdict>: <what>`, a blank line, the lines.
@@ -93,7 +130,7 @@ pub fn mark(root: &Path, hash: &str, verdict: &str, lines: &[String]) -> Result<
             "-c",
             "user.email=ci@localhost",
             "notes",
-            "--ref=ci",
+            &format!("--ref={MARKS}"),
             "add",
             "-f",
             "-F",

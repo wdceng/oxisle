@@ -12,7 +12,6 @@ The scan is shared CI's (`ci/shared/src/scan.rs`), its values in `xtask/src/main
 
 | File | What it is |
 |---|---|
-| `site.sh` | the throwaway site on 5181, built and started as a browser lane's (`e2e/lib/site.sh`), its Mailpit on 1121 and 8121, until the scan's TERM; never run by hand |
 | `sign-in.sh` | the admin made and signed in, its `session=` cookie printed for ZAP |
 | `zap.yaml` | ZAP's plan (its Automation Framework): signed in as the admin, the cookie kept off the paths that would end the session, the signed-out pages and their forms sent first (a signed-in visitor's `/login` links none), the classic spider signed in and a browser's signed out, the passive rules, the active scan's attacks (default policy, 30 min at most); each rule decided with its reason, FAIL what the site must never answer, a false positive where an alert is false, IGNORE where it is true and decided |
 

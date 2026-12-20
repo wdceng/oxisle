@@ -2,7 +2,7 @@
 //! and its way to the results log; the Mac and the branch a line names.
 
 use std::{
-    env,
+    env, fmt,
     fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
@@ -13,6 +13,38 @@ use std::{
 use anyhow::{Context, Result, bail};
 
 use crate::{Settings, git::git, steps};
+
+/// A verdict the crate's own lines give (a project's script may log any
+/// word through `line`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Green,
+    Red,
+    /// A run's suite carried from an ancestor's.
+    Carried,
+}
+
+impl Verdict {
+    /// Green where `green`, else red.
+    pub fn of(green: bool) -> Self {
+        if green { Self::Green } else { Self::Red }
+    }
+
+    /// As the line writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Green => "green",
+            Self::Red => "red",
+            Self::Carried => "carried",
+        }
+    }
+}
+
+impl fmt::Display for Verdict {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(self.as_str())
+    }
+}
 
 /// This Mac, read once.
 static MAC: OnceLock<String> = OnceLock::new();
@@ -47,13 +79,22 @@ pub fn alias_of(mac: &str) -> String {
     mac.to_lowercase()
 }
 
-/// The branch a line names: `CI_BRANCH`, else the checkout's own, else "-"
-/// (a detached hash).
-pub fn branch_of(root: &Path) -> String {
+/// The home folder: the results log, the run checkout and the templates
+/// beside it.
+pub fn home() -> Result<PathBuf> {
+    env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .context("HOME not set")
+}
+
+/// The branch a line names: `CI_BRANCH`, else the checkout's own where
+/// there is a repo, else "-" (a detached hash, or no repo).
+pub fn branch_of(root: Option<&Path>) -> String {
     env::var("CI_BRANCH")
         .ok()
         .filter(|branch| !branch.is_empty())
-        .or_else(|| git(root, &["branch", "--show-current"]).ok())
+        .or_else(|| git(root?, &["branch", "--show-current"]).ok())
         .filter(|branch| !branch.is_empty())
         .unwrap_or_else(|| "-".to_owned())
 }
@@ -115,8 +156,7 @@ fn to_log(settings: &Settings, text: &str) -> Result<()> {
     let log = log.trim_start_matches('/');
     let line = format!("{text}\n");
     if mac_of() == settings.log_mac {
-        let home = env::var_os("HOME").context("HOME not set")?;
-        let path = PathBuf::from(home).join(log);
+        let path = home()?.join(log);
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)

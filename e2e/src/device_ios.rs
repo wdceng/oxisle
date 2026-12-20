@@ -134,7 +134,7 @@ pub(crate) async fn online(page: &Page) -> WebDriverResult<()> {
 }
 
 /// The lane's own site paused as a server down is (`kill -STOP` on its
-/// process, whose id e2e/lib/site.sh writes in the lane's `server.pid`):
+/// process, whose id shared CI's `site-serve` writes in the lane's `server.pid`):
 /// the Simulator shares the Mac's network, so nothing cuts the app off
 /// alone. Resumed when dropped, whatever the test did; the next session
 /// resumes it too ([`site_resumed`]).

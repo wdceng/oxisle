@@ -1,11 +1,11 @@
 //! `scan`: the site scanned, as a visitor's browser never would, by two
 //! scanners in Docker, from the project's repo, on the maintainer's word.
 //!
-//! A throwaway site started by the project's `security/site.sh` (built, its
+//! A throwaway site started by the project's `site_command` (built, its
 //! database fresh, bound on 127.0.0.1, where Docker reaches it at
 //! host.docker.internal; it runs until a TERM), its files and its log in
 //! `target/security/`, its port refused where something already listens on
-//! it. Signed in by `security/sign-in.sh` where the settings say so, its
+//! it. Signed in by its `sign_in_command` where the settings say so, its
 //! cookie put in place of `${SCAN_COOKIE}` in the copy of ZAP's plan ZAP
 //! runs (the plan's replacer rule; a signed-in plan without it refused);
 //! then ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
@@ -24,6 +24,7 @@ use std::{
     collections::BTreeSet,
     env,
     ffi::OsString,
+    fmt,
     fs::{self, File},
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
@@ -38,8 +39,11 @@ use serde_json::Value;
 
 use crate::{
     Forged, Scan, Settings,
+    advisories::text,
     git::{self, git},
-    log,
+    log::{self, Verdict},
+    nextest::text_of,
+    site,
     steps::{self, Outcome},
 };
 
@@ -66,8 +70,8 @@ struct Plan {
 }
 
 /// Nuclei's config, one for every project: signed out, http alone, the
-/// templates that harm or never end left out, a site dropped only after
-/// 100 errors in a row.
+/// templates that harm or never end left out, the site never dropped on its
+/// errors (a few timeouts dropped it whole): the lost count judges them.
 const NUCLEI_CONFIG: &str = "\
 disable-update-check: true
 no-interactsh: true
@@ -86,7 +90,7 @@ exclude-templates:
   - /templates/http/miscellaneous/crypto-address-detect.yaml
   - /templates/http/vulnerabilities/wp-functions-php-disclosure.yaml
 timeout: 20
-max-host-error: 100
+no-mhe: true
 exclude-id:
   - ds-store-file
   - weak-csp-detect
@@ -95,16 +99,23 @@ exclude-id:
 /// Past this many requests lost to the network, Nuclei's zero is no verdict.
 const LOST_LIMIT: usize = 10;
 /// The templates whose requests never end their headers: they time out by
-/// design.
-const BY_DESIGN: [&str; 2] = ["/CVE-2019-12987.yaml", "/CVE-2019-12988.yaml"];
-/// The errors that mean the site did not answer.
-const NETWORK: [&str; 7] = [
+/// design (processmaker's plain GET of the home page left out with it).
+const BY_DESIGN: [&str; 4] = [
+    "/CVE-2019-12987.yaml",
+    "/CVE-2019-12988.yaml",
+    "/dionaea-http-honeypot-detect.yaml",
+    "/processmaker-lfi.yaml",
+];
+/// The errors that mean the site did not answer (`port closed or filtered`
+/// Nuclei 3.11's word for a refused connection).
+const NETWORK: [&str; 8] = [
     "i/o timeout",
     "deadline exceeded",
     "could not connect",
     "connection refused",
     "connection reset",
     "context cancel",
+    "port closed or filtered",
     "EOF",
 ];
 /// The rate limits raised past what the attacks send.
@@ -126,17 +137,28 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("usage: cargo xtask scan, from the project's repo");
         return Ok(2);
     }
-    let root = match git::root() {
+    let root = match git::root_for("scan") {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("shared-ci scan: {error:#}");
-            return Ok(2);
-        }
+        Err(code) => return Ok(code),
     };
     let Some(scan) = settings.scan else {
         eprintln!("shared-ci scan: no scan in this project's settings");
         return Ok(1);
     };
+    let Some(site) = settings.site else {
+        eprintln!("shared-ci scan: no site in this project's settings (site), its health page");
+        return Ok(1);
+    };
+    if settings.site_command.is_empty() {
+        eprintln!("shared-ci scan: no site command in this project's settings (site_command)");
+        return Ok(1);
+    }
+    if scan.signed_in.is_some() && settings.sign_in_command.is_empty() {
+        eprintln!(
+            "shared-ci scan: signed in, but no sign-in command in this project's settings (sign_in_command)"
+        );
+        return Ok(1);
+    }
     if let Err(why) = ready(scan.port) {
         eprintln!("shared-ci scan: {why}");
         return Ok(1);
@@ -165,8 +187,8 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let pid = std::process::id();
     let mut run = Running {
         settings,
-        hash: git(&root, &["rev-parse", "--short=8", "HEAD"])?,
-        branch: log::branch_of(&root),
+        hash: git::short(&root, "HEAD")?,
+        branch: log::branch_of(Some(&root)),
         boxes: [
             format!("{}-scan-zap-{pid}", settings.name),
             format!("{}-scan-nuclei-{pid}", settings.name),
@@ -175,7 +197,13 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         said: false,
         code: 2,
     };
-    let ended = run.go(&root, &lane, &scan, &Plan { text: plan, rules });
+    let ended = run.go(
+        &root,
+        &lane,
+        &scan,
+        site.health,
+        &Plan { text: plan, rules },
+    );
     run.code = *ended.as_ref().unwrap_or(&2);
     ended
 }
@@ -190,8 +218,15 @@ pub fn left_behind() {
     }
 }
 
-/// The images, the templates and the site's port ready, else what is not.
+/// Docker, the images, the templates and the site's port ready, else what
+/// is not.
 fn ready(port: u16) -> Result<(), String> {
+    if !steps::on_path("docker") {
+        return Err(
+            "docker is not on the PATH (over ssh, a login shell has it: ssh <mac> 'bash -lc \"cargo xtask scan\"')"
+                .to_owned(),
+        );
+    }
     for image in [ZAP_IMAGE, NUCLEI_IMAGE] {
         let there = steps::command("docker")
             .args(["image", "inspect", image])
@@ -205,7 +240,7 @@ fn ready(port: u16) -> Result<(), String> {
             ));
         }
     }
-    let templates = templates();
+    let templates = templates().map_err(|error| format!("{error:#}"))?;
     if !templates.is_dir() {
         return Err(format!(
             "no Nuclei templates at {} (docs/prerequisites.md, the scan)",
@@ -220,34 +255,18 @@ fn ready(port: u16) -> Result<(), String> {
             if tag.is_empty() { "no tag" } else { &tag }
         ));
     }
-    let listening = steps::command("lsof")
-        .args(["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-t"])
-        .output()
-        .is_ok_and(|out| !out.stdout.is_empty());
-    if listening {
-        return Err(format!(
-            "port {port} is taken: a run still going, or something else on it"
-        ));
-    }
-    Ok(())
+    site::ports_free(&[port])
 }
 
 /// The templates' folder: `E2E_NUCLEI_TEMPLATES`, else the tag's beside home.
-fn templates() -> PathBuf {
+fn templates() -> Result<PathBuf> {
     env::var_os("E2E_NUCLEI_TEMPLATES")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env::var_os("HOME").unwrap_or_default())
-                .join(format!("nuclei-templates-{TEMPLATES_TAG}"))
-        })
-}
-
-/// A file's text, a byte that is no text replaced, as the scripts read it.
-fn text_of(path: &Path) -> Option<String> {
-    fs::read(path)
-        .ok()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_or_else(
+            || Ok(log::home()?.join(format!("nuclei-templates-{TEMPLATES_TAG}"))),
+            Ok,
+        )
 }
 
 /// A scan once its site is started: its containers, its site and its line
@@ -264,22 +283,32 @@ struct Running<'a> {
 }
 
 impl Running<'_> {
-    fn go(&mut self, root: &Path, lane: &Path, scan: &Scan, plan: &Plan) -> Result<u8> {
+    fn go(
+        &mut self,
+        root: &Path,
+        lane: &Path,
+        scan: &Scan,
+        health: &str,
+        plan: &Plan,
+    ) -> Result<u8> {
         let own = format!("http://127.0.0.1:{}", scan.port);
         let target = format!("http://host.docker.internal:{}", scan.port);
 
-        // The site, started by the project's script in a group of its own,
+        // The site, started by the project's command in a group of its own,
         // until a TERM.
-        let mut site = steps::command(root.join("security/site.sh"));
-        site.current_dir(root)
-            .env("E2E_BINDING", "127.0.0.1")
+        let named = self.settings.site_command.join(" ");
+        let mut site = steps::project_command(root, self.settings.site_command)
+            .context("no site command in the project's settings (site_command)")?;
+        site.env("E2E_BINDING", "127.0.0.1")
             .env("RUST_LOG", "info,tower_http=debug")
             .stdin(Stdio::null())
             .process_group(0);
         for variable in scan.raised {
             site.env(variable, RAISED);
         }
-        let started = site.spawn().context("security/site.sh did not start")?;
+        let started = site
+            .spawn()
+            .with_context(|| format!("{named} did not start"))?;
         if let Ok(mut left) = LEFT.lock() {
             *left = Some((started.id(), self.boxes.clone()));
         }
@@ -292,21 +321,16 @@ impl Running<'_> {
             if let Some(child) = self.site.as_mut()
                 && let Some(status) = child.try_wait()?
             {
-                eprintln!(
-                    "shared-ci scan: security/site.sh ended ({status}) before the site was up"
-                );
+                eprintln!("shared-ci scan: {named} ended ({status}) before the site was up");
                 // Reaped: its pid is no longer its to signal.
                 self.site = None;
                 return Ok(1);
             }
-            if answer(&[], &format!("{own}{}", scan.health)) == "200" {
+            if answer(&[], &format!("{own}{health}")) == "200" {
                 break;
             }
             if Instant::now() > deadline {
-                eprintln!(
-                    "shared-ci scan: the site not up on {own}{} in 30 minutes",
-                    scan.health
-                );
+                eprintln!("shared-ci scan: the site not up on {own}{health} in 30 minutes");
                 return Ok(1);
             }
             thread::sleep(Duration::from_secs(1));
@@ -315,7 +339,10 @@ impl Running<'_> {
         // The site from inside a container, or the scanners would scan nothing.
         let docker_reaches = steps::command("docker")
             .args(["run", "--rm", "--entrypoint", "sh", NUCLEI_IMAGE, "-c"])
-            .arg(format!("wget -qO- -T 10 {target}{}", scan.health))
+            .arg(format!(
+                "wget -qO- -T 10 {}",
+                log::quoted(&format!("{target}{health}"))
+            ))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
@@ -332,7 +359,7 @@ impl Running<'_> {
         // The session ZAP puts on every request, from the project's script.
         let cookie = match scan.signed_in {
             None => None,
-            Some(page) => match signed_in_by_script(root, lane, &own)? {
+            Some(page) => match signed_in_by(root, self.settings.sign_in_command, lane, &own)? {
                 SignIn::Stopped => return Ok(130),
                 SignIn::Cookie(cookie) if signed_in(&own, page, &cookie) => {
                     println!("signed in");
@@ -340,7 +367,8 @@ impl Running<'_> {
                 }
                 _ => {
                     eprintln!(
-                        "shared-ci scan: security/sign-in.sh signed no one in (target/security/server.log)"
+                        "shared-ci scan: {} signed no one in (target/security/server.log)",
+                        self.settings.sign_in_command.join(" ")
                     );
                     return Ok(1);
                 }
@@ -404,7 +432,7 @@ impl Running<'_> {
         let mut nuclei = steps::command("docker");
         nuclei
             .args(["run", "--rm", "--name", &self.boxes[1], "-v"])
-            .arg(format!("{}:/templates:ro", templates().display()))
+            .arg(format!("{}:/templates:ro", templates()?.display()))
             .arg("-v")
             .arg(format!("{}:/out", lane.display()))
             .args([NUCLEI_IMAGE, "-u", &target, "-t", "/templates"])
@@ -463,11 +491,17 @@ impl Running<'_> {
                 "ZAP failed (exit {code}): target/security/zap.txt, zap.log"
             )),
         }
-        if let (Some(page), Some(cookie)) = (scan.signed_in, &cookie)
-            && !signed_in(&own, page, cookie)
-        {
-            fail("the session ended during ZAP's scan, its pages scanned signed out from then on: a path security/zap.yaml should exclude (target/security/server.log)".to_owned());
-        }
+        // Where ZAP scans signed in, the line says whether its session held.
+        let session = match (scan.signed_in, &cookie) {
+            (Some(page), Some(cookie)) if signed_in(&own, page, cookie) => {
+                format!(", session held ({page} 200 after ZAP)")
+            }
+            (Some(_), Some(_)) => {
+                fail("the session ended during ZAP's scan, its pages scanned signed out from then on: a path security/zap.yaml should exclude (target/security/server.log)".to_owned());
+                ", session lost".to_owned()
+            }
+            _ => String::new(),
+        };
         let nuclei_out = text_of(&lane.join("nuclei.txt")).unwrap_or_default();
         match text_of(&lane.join("nuclei.jsonl")) {
             None => fail("Nuclei wrote no report: target/security/nuclei.txt".to_owned()),
@@ -580,7 +614,6 @@ impl Running<'_> {
         if steps::stopped() {
             return Ok(130);
         }
-        let verdict = if failed { "red" } else { "green" };
         self.said = true;
         log::line(
             self.settings,
@@ -588,9 +621,9 @@ impl Running<'_> {
             &self.branch,
             "scan",
             log::mac_of(),
-            verdict,
+            Verdict::of(!failed).as_str(),
             &format!(
-                "ZAP failing alerts {alarms}, Nuclei lost the site on {lost} requests, 5xx {broke}, forms with no post {unreached}, forged posts {}/{} as expected (target/security/)",
+                "ZAP failing alerts {alarms}{session}, Nuclei lost the site on {lost} requests, 5xx {broke}, forms with no post {unreached}, forged posts {}/{} as expected (target/security/)",
                 posted.as_expected, posted.sent
             ),
         )?;
@@ -615,7 +648,7 @@ impl Drop for Running<'_> {
                 &self.branch,
                 "scan",
                 log::mac_of(),
-                "red",
+                Verdict::Red.as_str(),
                 &format!("did not finish, exit {} (target/security/)", self.code),
             );
         }
@@ -632,13 +665,14 @@ enum SignIn {
     Stopped,
 }
 
-/// `security/sign-in.sh` run as a step, in its time, against the site; its
-/// output kept in the lane only while it is read.
-fn signed_in_by_script(root: &Path, lane: &Path, own: &str) -> Result<SignIn> {
+/// The project's sign-in command run as a step, in its time, against the
+/// site; its output kept in the lane only while it is read.
+fn signed_in_by(root: &Path, command: &[&str], lane: &Path, own: &str) -> Result<SignIn> {
     let out = lane.join("sign-in.txt");
     let file = File::create(&out).with_context(|| format!("{} not made", out.display()))?;
-    let mut script = steps::command(root.join("security/sign-in.sh"));
-    script.current_dir(root).env("SCAN_SITE", own).stdout(file);
+    let mut script = steps::project_command(root, command)
+        .context("no sign-in command in the project's settings (sign_in_command)")?;
+    script.env("SCAN_SITE", own).stdout(file);
     let outcome = steps::run(&mut script, Some(SIGN_IN_LIMIT))?;
     let printed = text_of(&out).unwrap_or_default().trim().to_owned();
     let _ = fs::remove_file(&out);
@@ -657,32 +691,18 @@ fn signed_in_by_script(root: &Path, lane: &Path, own: &str) -> Result<SignIn> {
 fn scanned(command: &mut Command, out: &Path, name: &str) -> Result<Option<u8>> {
     let file = File::create(out).with_context(|| format!("{} not made", out.display()))?;
     let errors = file.try_clone().context("the output not shared")?;
-    let mut client = command
-        .stdout(file)
-        .stderr(errors)
-        .stdin(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .context("docker did not start")?;
-    loop {
-        if let Some(status) = client.try_wait()? {
-            return Ok(Some(Outcome::Exited(status).code()));
-        }
-        if steps::stopped() {
-            let _ = steps::command("docker")
-                .args(["kill", "--signal", "INT", name])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-            let end = Instant::now() + Duration::from_secs(10);
-            while client.try_wait()?.is_none() && Instant::now() < end {
-                thread::sleep(Duration::from_millis(100));
-            }
-            steps::stop(&mut client)?;
-            return Ok(None);
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
+    let interrupt = || {
+        let _ = steps::command("docker")
+            .args(["kill", "--signal", "INT", name])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    };
+    let outcome = steps::run_with(command.stdout(file).stderr(errors), None, Some(&interrupt))?;
+    Ok(match outcome {
+        Outcome::Stopped => None,
+        outcome => Some(outcome.code()),
+    })
 }
 
 /// The containers gone, wherever they are.
@@ -697,7 +717,7 @@ fn removed(boxes: &[String]) {
 
 /// The site's answer to a request of `args` to `url`: its status, `000`
 /// where it gave none in 10 s.
-fn answer(args: &[&str], url: &str) -> String {
+pub fn answer(args: &[&str], url: &str) -> String {
     steps::command("curl")
         .args([
             "-s",
@@ -726,15 +746,6 @@ fn signed_in(own: &str, page: &str, cookie: &str) -> bool {
     ) == "200"
 }
 
-/// A JSON value as text: a string as it is, anything else as JSON.
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Null => String::new(),
-        other => other.to_string(),
-    }
-}
-
 /// The rules of ZAP's plan the verdict reads, its `outputSummary` job's.
 #[derive(Debug, PartialEq)]
 struct ZapRules {
@@ -756,14 +767,19 @@ fn zap_rules(plan: &str) -> Result<ZapRules, String> {
             .strip_prefix('-')
             .and_then(|rest| rest.trim_start().strip_prefix('{'))
             .and_then(|rest| rest.trim_start().strip_prefix("id:"));
-        let Some(rest) = rest else {
-            continue;
-        };
         let unread = || {
             format!(
                 "security/zap.yaml:{}: a rule not read as {{id: N, action: FAIL|IGNORE}}",
                 number + 1
             )
+        };
+        let Some(rest) = rest else {
+            // An action in another form (a block, the keys turned round).
+            let code = line.split('#').next().unwrap_or_default();
+            if code.contains("action:") && (code.contains("FAIL") || code.contains("IGNORE")) {
+                return Err(unread());
+            }
+            continue;
         };
         let (inside, after) = rest.split_once('}').ok_or_else(unread)?;
         let after = after.trim();
@@ -792,7 +808,8 @@ fn zap_rules(plan: &str) -> Result<ZapRules, String> {
 fn zap_alarms(report: &str, rules: &ZapRules) -> Option<usize> {
     let report = serde_json::from_str::<Value>(report).ok()?;
     let mut alarms = 0;
-    for site in report["site"].as_array().into_iter().flatten() {
+    // No site list, no report ZAP's traditional-json wrote: unread, not clean.
+    for site in report["site"].as_array()? {
         for alert in site["alerts"].as_array().into_iter().flatten() {
             let rule = text(&alert["pluginid"]);
             let risk = text(&alert["riskcode"]);
@@ -826,14 +843,35 @@ fn zap_alarms(report: &str, rules: &ZapRules) -> Option<usize> {
 /// other ports, where another project's site may answer): how many its
 /// report holds, ours or not; `None` where a line is no JSON.
 fn nuclei_findings(found: &str, port: u16) -> Option<usize> {
-    let port = port.to_string();
+    let (ours, elsewhere) = nuclei_split(found, port)?;
+    println!(
+        "Nuclei's findings on the site (target/security/nuclei.jsonl): {} ({elsewhere} on other ports, not ours)",
+        ours.len()
+    );
+    for line in &ours {
+        println!("{line}");
+    }
+    Some(ours.len() + elsewhere)
+}
+
+/// Whether a place names the port: `:<port>` with no digit after it, so
+/// 3128 is never read in 31280.
+fn names_port(place: &str, port: u16) -> bool {
     let colon = format!(":{port}");
+    place
+        .match_indices(&colon)
+        .any(|(at, _)| !place[at + colon.len()..].starts_with(|next: char| next.is_ascii_digit()))
+}
+
+/// Nuclei's findings split by port: the site's own, each as printed, and
+/// how many were on other ports; `None` where a line is no JSON.
+fn nuclei_split(found: &str, port: u16) -> Option<(Vec<String>, usize)> {
     let mut ours = Vec::new();
     let mut elsewhere = 0;
     for line in found.lines().filter(|line| !line.trim().is_empty()) {
         let finding = serde_json::from_str::<Value>(line).ok()?;
         let at = text(&finding["matched-at"]);
-        if at.contains(&colon) || text(&finding["port"]) == port {
+        if names_port(&at, port) || text(&finding["port"]) == port.to_string() {
             ours.push(format!(
                 "   {}: {} {at}",
                 text(&finding["info"]["severity"]),
@@ -843,14 +881,7 @@ fn nuclei_findings(found: &str, port: u16) -> Option<usize> {
             elsewhere += 1;
         }
     }
-    println!(
-        "Nuclei's findings on the site (target/security/nuclei.jsonl): {} ({elsewhere} on other ports, not ours)",
-        ours.len()
-    );
-    for line in &ours {
-        println!("{line}");
-    }
-    Some(ours.len() + elsewhere)
+    Some((ours, elsewhere))
 }
 
 /// The matches Nuclei's own summary counts (`… 6 matches found.`); `None`
@@ -863,16 +894,19 @@ fn matches_found(out: &str) -> Option<usize> {
 }
 
 /// The requests Nuclei lost to the network on our site's port, the
-/// templates that time out by design left out, each template printed;
+/// templates that time out by design and the TLS checks against the plain
+/// http port left out, each template printed;
 /// `None` where a line is no JSON.
 fn lost_requests(errors: &str, port: u16) -> Option<usize> {
-    let colon = format!(":{port}");
     let mut lost = Vec::new();
     for line in errors.lines().filter(|line| !line.trim().is_empty()) {
         let error = serde_json::from_str::<Value>(line).ok()?;
         let template = text(&error["template"]);
         let place = format!("{} {}", text(&error["address"]), text(&error["input"]));
-        if !place.contains(&colon) || BY_DESIGN.iter().any(|name| template.ends_with(name)) {
+        if !names_port(&place, port)
+            || error["type"] == "ssl"
+            || BY_DESIGN.iter().any(|name| template.ends_with(name))
+        {
             continue;
         }
         let said = text(&error["error"]);
@@ -1015,19 +1049,35 @@ struct Posted {
     wrong: usize,
 }
 
+/// What a forged post should meet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Want {
+    Refused,
+    Passed,
+}
+
+impl fmt::Display for Want {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Refused => "refused",
+            Self::Passed => "passed",
+        })
+    }
+}
+
 /// Our own forged posts to each target, which neither scanner sends: three
 /// from another site refused (403), two from our own page let through to
 /// the target's own answer; each held to 10 s, each said as it is answered.
 fn forged_posts(own: &str, targets: &[Forged]) -> Posted {
     let origin = format!("Origin: {own}");
-    let posts: [(&str, &str, &[&str]); 5] = [
+    let posts: [(Want, &str, &[&str]); 5] = [
         (
-            "refused",
+            Want::Refused,
             "an old browser's from another site, by its Origin",
             &["-H", "Origin: https://another.example"],
         ),
         (
-            "refused",
+            Want::Refused,
             "a browser's from another site",
             &[
                 "-H",
@@ -1037,17 +1087,17 @@ fn forged_posts(own: &str, targets: &[Forged]) -> Posted {
             ],
         ),
         (
-            "refused",
+            Want::Refused,
             "a browser's from a sibling subdomain",
             &["-H", "Sec-Fetch-Site: same-site"],
         ),
         (
-            "passed",
+            Want::Passed,
             "an old browser's from our own page, by its Origin",
             &["-H", &origin],
         ),
         (
-            "passed",
+            Want::Passed,
             "a browser's from our own page",
             &["-H", "Sec-Fetch-Site: same-origin", "-H", &origin],
         ),
@@ -1061,8 +1111,8 @@ fn forged_posts(own: &str, targets: &[Forged]) -> Posted {
     let mut last_refused: Option<Instant> = None;
     for target in targets {
         println!("Our forged posts to {}:", target.path);
-        for (want, what, headers) in &posts {
-            if *want == "refused" {
+        for &(want, what, headers) in &posts {
+            if want == Want::Refused {
                 if let Some(wait) =
                     last_refused.and_then(|at| REFUSAL_GAP.checked_sub(at.elapsed()))
                 {
@@ -1074,7 +1124,7 @@ fn forged_posts(own: &str, targets: &[Forged]) -> Posted {
             args.extend_from_slice(headers);
             let got = answer(&args, &format!("{own}{}", target.path));
             posted.sent += 1;
-            let expected = if *want == "refused" {
+            let expected = if want == Want::Refused {
                 posted.refusals += 1;
                 "403".to_owned()
             } else {
@@ -1104,7 +1154,7 @@ mod tests {
 
     const SCAN: Scan = Scan {
         port: 3128,
-        health: "/up",
+        mail: (1149, 8149),
         raised: &[],
         path_field: "http.uri",
         file_folders: &["pkg", "js"],
@@ -1131,6 +1181,8 @@ mod tests {
             "      - {id: 10020}",
             "      - {id: 10020, action: FAIL",
             "      - {id: 10020, action: FAIL} extra",
+            "      - {action: FAIL, id: 10020}",
+            "        action: IGNORE",
         ] {
             assert_eq!(
                 zap_rules(&format!("rules:\n{bad}\n")),
@@ -1142,6 +1194,11 @@ mod tests {
             );
         }
         assert!(zap_rules("jobs:\n  - type: spider\n").is_err());
+        // A policy's own rules in block style are no FAIL or IGNORE line.
+        assert!(
+            zap_rules("policyDefinition:\n  rules:\n    - id: 40026\n      strength: high\n      - {id: 10020, action: FAIL}\n")
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1158,6 +1215,9 @@ mod tests {
             {"pluginid":"10021","riskcode":"2","confidence":"2","name":"e","count":"1"}]}]}"#;
         assert_eq!(zap_alarms(report, &rules), Some(2));
         assert_eq!(zap_alarms("not json", &rules), None);
+        for unread in ["{}", "[]", "null", r#"{"site":{}}"#] {
+            assert_eq!(zap_alarms(unread, &rules), None, "{unread}");
+        }
     }
 
     #[test]
@@ -1166,12 +1226,18 @@ mod tests {
             r#"{"template":"http/a.yaml","address":"host.docker.internal:3128","input":"x","error":"i/o timeout"}"#,
             r#"{"template":"http/a.yaml","address":"host.docker.internal:3128","input":"x","error":"EOF"}"#,
             r#"{"template":"http/b.yaml","address":"host.docker.internal:8080","input":"x","error":"i/o timeout"}"#,
+            r#"{"template":"http/b.yaml","address":"host.docker.internal:31280","input":"x","error":"i/o timeout"}"#,
             r#"{"template":"http/cves/2019/CVE-2019-12987.yaml","address":"host.docker.internal:3128","input":"x","error":"i/o timeout"}"#,
             r#"{"template":"http/c.yaml","address":"host.docker.internal:3128","input":"x","error":"template syntax"}"#,
+            r#"{"template":"/templates/http/honeypot/dionaea-http-honeypot-detect.yaml","type":"http","address":"host.docker.internal:3128","input":"x","error":"cause=\"i/o timeout\""}"#,
+            r#"{"template":"/templates/http/vulnerabilities/other/processmaker-lfi.yaml","type":"http","address":"host.docker.internal:3128","input":"x","error":"cause=\"i/o timeout\""}"#,
+            r#"{"template":"cisco-ios-xe-panel","type":"ssl","address":"host.docker.internal:3128","input":"host.docker.internal:3128","error":"cause=\"could not connect to host\""}"#,
+            r#"{"template":"http/d.yaml","type":"http","address":"host.docker.internal:3128","input":"x","error":"port closed or filtered","kind":"network-permanent-error"}"#,
+            r#"{"template":"http/d.yaml","type":"http","address":"host.docker.internal:4040","input":"x","error":"port closed or filtered","kind":"network-permanent-error"}"#,
             "",
         ]
         .join("\n");
-        assert_eq!(lost_requests(&errors, 3128), Some(2));
+        assert_eq!(lost_requests(&errors, 3128), Some(3));
         assert_eq!(lost_requests("{\"template\":", 3128), None);
     }
 
@@ -1184,6 +1250,22 @@ mod tests {
         .join("\n");
         assert_eq!(nuclei_findings(&found, 3128), Some(2));
         assert_eq!(nuclei_findings("{cut", 3128), None);
+        // The site's own by its address or its port field; another port's not.
+        let by_port = [
+            r#"{"template-id":"c","matched-at":"host.docker.internal","port":"3128","info":{"severity":"medium"}}"#,
+            r#"{"template-id":"d","matched-at":"http://host.docker.internal:31280/","info":{"severity":"high"}}"#,
+        ]
+        .join("\n");
+        assert_eq!(
+            nuclei_split(&format!("{found}\n{by_port}"), 3128),
+            Some((
+                vec![
+                    "   low: a http://host.docker.internal:3128/x".to_owned(),
+                    "   medium: c host.docker.internal".to_owned(),
+                ],
+                2
+            ))
+        );
         assert_eq!(
             matches_found("[INF] Templates loaded\n[INF] Scan completed in 1m. 6 matches found.\n"),
             Some(6)

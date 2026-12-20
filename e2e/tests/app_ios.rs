@@ -1,4 +1,4 @@
-//! The iOS app's own tests, the iOS app lanes' alone (`e2e/run.sh app-ios-27`,
+//! The iOS app's own tests, the iOS app lanes' alone (`cargo xtask lane app-ios-27`,
 //! then `app-ipad-27`, the same app on an iPad): what the app does that no
 //! browser lane sees, its start page handing over to the site and its
 //! "Try again", another site's link and a new tab's leaving the app while
@@ -15,7 +15,7 @@ use app_e2e::{Browser, app_package, app_started, browse_app, browse_app_offline}
 use serde_json::Value;
 
 /// The app started over the last green build and fresh before the tests
-/// (`e2e/run.sh`): no crash on either path, an update or a first launch.
+/// (`e2e/apps.sh`): no crash on either path, an update or a first launch.
 #[test]
 fn the_app_starts_over_its_last_build_and_fresh() {
     if let Err(said) = app_started() {

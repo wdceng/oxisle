@@ -9,11 +9,13 @@ use anyhow::{Context, Result, bail};
 
 use crate::steps;
 
-/// git's output in `root`, trimmed; its own words where it failed.
+/// git's output in `root`, trimmed; its own words where it failed. Paths
+/// as they are, never quoted (a `ć` in a name matches its glob).
 pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     let out = steps::command("git")
         .arg("-C")
         .arg(root)
+        .args(["-c", "core.quotePath=false"])
         .args(args)
         .output()
         .context("git did not start")?;
@@ -32,6 +34,19 @@ pub fn root() -> Result<PathBuf> {
     git(Path::new("."), &["rev-parse", "--show-toplevel"])
         .map(PathBuf::from)
         .context("not in a git repo: run it from the project's repo")
+}
+
+/// The repo the word `word` runs in; else why not, said, and the exit 2.
+pub fn root_for(word: &str) -> Result<PathBuf, u8> {
+    root().map_err(|error| {
+        eprintln!("shared-ci {word}: {error:#}");
+        2
+    })
+}
+
+/// A revision's short hash, as every line and mark names it.
+pub fn short(root: &Path, rev: &str) -> Result<String> {
+    git(root, &["rev-parse", "--short=8", rev])
 }
 
 /// Whether a branch is one the runs and the merge take: a task's

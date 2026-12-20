@@ -107,8 +107,8 @@ jobs:
           test -n "$loader" && test -f "target/site-check/pkg/$loader"
 
   browser:
-    # The browser tests in Chrome (docs/testing.md): e2e/run.sh's Chrome
-    # lane, which builds the site with `--split` and runs the browser tests
+    # The browser tests in Chrome (docs/testing.md): shared CI's Chrome
+    # lane (`cargo xtask lane chrome`), which builds the site with `--split` and runs the browser tests
     # against it through cargo-nextest.
     # The runner image ships Chrome with a matching chromedriver
     # (CHROMEWEBDRIVER). What a failed test's page showed is kept as an
@@ -133,10 +133,10 @@ jobs:
         run: cargo install --locked cargo-leptos --version 0.3.13
       - uses: Swatinem/rust-cache@v2
       - uses: cargo-bins/cargo-binstall@v1.23.0
-      # The runner of the browser tests' lanes (e2e/run.sh).
+      # The runner of the browser tests' lanes.
       - run: cargo binstall -y cargo-nextest
       - name: Browser tests
-        run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" bash e2e/run.sh chrome
+        run: CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" cargo xtask lane chrome
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

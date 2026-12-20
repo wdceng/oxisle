@@ -4,7 +4,9 @@
 //! hop to `<revision>`, `origin/<main>`).
 //!
 //! Each pass starts one run, a step of its own, on the oldest tip of a
-//! task's branch or the instruction files' that has no verdict, one waiting
+//! task's branch or the instruction files' that has no verdict (carried
+//! from its nearest ancestor's own green run where it changes only the
+//! carry paths since, `carry::found`), one waiting
 //! for its lane note's filter, or one red for its lane not run alone whose
 //! lane note came after; one main does not hold, and this watcher never
 //! started (`target/ci/watch-tried.txt`, by hash, and by its lane note too
@@ -28,17 +30,19 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    Battery, Settings, advisories,
+    Battery, Settings, advisories, carry,
     git::{self, git},
     hop::{self, Hop},
-    lock::Lock,
-    log,
-    notes::{self, lane_filter},
+    lock::{self, Lock},
+    log, notes,
     steps::{self, Outcome},
 };
 
 const USAGE: &str =
     "usage: cargo xtask watch <the revision its settings come from>, from the run Mac's checkout";
+
+/// Why the watcher carries a run, in the run's line.
+const CARRIED_WHY: &str = "only the carry paths changed (the watcher)";
 
 /// The word `watch`: hopped to the revision's own xtask, then one pass.
 pub fn watch(settings: &Settings, args: &[OsString]) -> Result<u8> {
@@ -46,14 +50,11 @@ pub fn watch(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("{USAGE}");
         return Ok(2);
     }
-    let root = match git::root() {
+    let root = match git::root_for("watch") {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("shared-ci watch: {error:#}");
-            return Ok(2);
-        }
+        Err(code) => return Ok(code),
     };
-    match hop::to(&root, args, 1) {
+    match hop::to(&root, args) {
         Ok(Hop::Here) => pass(settings, &root),
         Ok(Hop::Stopped) => Ok(130),
         Err(error) => {
@@ -81,26 +82,17 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         );
         return Ok(0);
     }
-    let ci = root.join("target/ci");
+    let ci = lock::ci_dir(root);
     fs::create_dir_all(&ci).with_context(|| format!("{} not made", ci.display()))?;
     // A live run holds the lock: the next pass looks again.
-    if Lock::is_held(&ci.join("run.lock"))? {
+    if Lock::is_held(&lock::run_lock(root))? {
         return Ok(0);
     }
     if git(root, &["fetch", "-q", "--prune", "origin"]).is_err() {
         eprintln!("shared-ci watch: origin not fetched");
         return Ok(1);
     }
-    git(
-        root,
-        &[
-            "fetch",
-            "-q",
-            "origin",
-            "+refs/notes/ci-lane:refs/notes/ci-lane",
-        ],
-    )
-    .ok();
+    notes::lanes_fetched(root, "origin").ok();
     let main = format!("origin/{}", settings.main);
 
     let tried_at = ci.join("watch-tried.txt");
@@ -124,7 +116,7 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         if !git::is_task_branch(branch) {
             continue;
         }
-        let hash = git(root, &["rev-parse", "--short=8", full])?;
+        let hash = git::short(root, full)?;
         let verdict = notes::verdict_of(root, &hash);
         let key = if verdict.is_empty() {
             hash.clone()
@@ -133,7 +125,10 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         {
             // Keyed by its lane note too: a hand run of another filter can
             // leave waiting a hash this watcher already ran red.
-            format!("{hash} {}", lane_filter(root, &hash))
+            format!(
+                "{hash} {}",
+                notes::lane_filter(root, &hash).unwrap_or_default()
+            )
         } else {
             continue;
         };
@@ -160,22 +155,66 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
             );
             continue;
         }
-        return start(settings, root, &hash, branch);
+        // A tip never run that changes only the carry paths since a green
+        // run of its own ancestor carries that run.
+        let carried = if verdict.is_empty() {
+            carry::found(root, settings, full, &hash)
+        } else {
+            None
+        };
+        let mut status = start(settings, root, &hash, branch, carried.as_deref())?;
+        // A carry the hash's own settings refused leaves it unmarked: a full run.
+        if carried.is_some() && status == 1 && notes::verdict_of(root, &hash).is_empty() {
+            status = start(settings, root, &hash, branch, None)?;
+        }
+        // A stopped run was no try: the next pass starts it again.
+        if status == 130 {
+            forget(&tried_at, &key)?;
+        }
+        return Ok(if steps::stopped() { 130 } else { 0 });
     }
     daily(settings, root, &main)
 }
 
-/// The run at `hash`, by this binary, which hops to the hash's own: its
-/// output in `target/ci/watch-<hash>.txt`.
-fn start(settings: &Settings, root: &Path, hash: &str, branch: &str) -> Result<u8> {
-    println!("{} {hash} {branch}: run started", log::stamp()?);
+/// The key taken out of the tried list.
+fn forget(tried_at: &Path, key: &str) -> Result<()> {
+    let tried = fs::read_to_string(tried_at).unwrap_or_default();
+    let kept: String = tried
+        .lines()
+        .filter(|line| *line != key)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(tried_at, kept).with_context(|| format!("{} not written", tried_at.display()))
+}
+
+/// The run at `hash`, by this binary, which hops to the hash's own, carried
+/// from `carried` where it is set: its output in `target/ci/watch-<hash>.txt`,
+/// its exit code (130 stopped).
+fn start(
+    settings: &Settings,
+    root: &Path,
+    hash: &str,
+    branch: &str,
+    carried: Option<&str>,
+) -> Result<u8> {
+    match carried {
+        Some(from) => println!(
+            "{} {hash} {branch}: run started, carried from {from}",
+            log::stamp()?
+        ),
+        None => println!("{} {hash} {branch}: run started", log::stamp()?),
+    }
     let kept = format!("target/ci/watch-{hash}.txt");
     let out = File::create(root.join(&kept)).with_context(|| format!("{kept} not made"))?;
     let errors = out.try_clone().context("the output not shared")?;
     let binary = env::current_exe().context("this binary's path not read")?;
+    let mut args = vec!["run", hash, branch];
+    if let Some(from) = carried {
+        args.extend(["--carried-from", from, CARRIED_WHY]);
+    }
     let ran = steps::run(
         steps::command(binary)
-            .args(["run", hash, branch])
+            .args(args)
             .current_dir(root)
             .stdout(out)
             .stderr(errors),
@@ -194,7 +233,7 @@ fn start(settings: &Settings, root: &Path, hash: &str, branch: &str) -> Result<u
             branch,
             "run",
             log::mac_of(),
-            "red",
+            log::Verdict::Red.as_str(),
             &format!("did not run: its xtask refused it, exit {status} ({kept})"),
         )?;
     }
@@ -202,7 +241,7 @@ fn start(settings: &Settings, root: &Path, hash: &str, branch: &str) -> Result<u
         "{} {hash} {branch}: run ended, exit {status}",
         log::stamp()?
     );
-    Ok(0)
+    Ok(status)
 }
 
 /// No run this pass: main's advisories, the day's first such pass alone,
@@ -210,7 +249,7 @@ fn start(settings: &Settings, root: &Path, hash: &str, branch: &str) -> Result<u
 /// failing audit waits for the next day), main's tip in a worktree of its
 /// own, the checkout's tree untouched; a line in the log, no mark.
 fn daily(settings: &Settings, root: &Path, main: &str) -> Result<u8> {
-    let ci = root.join("target/ci");
+    let ci = lock::ci_dir(root);
     let day = log::today()?;
     let daily = ci.join("advisories-day.txt");
     if fs::read_to_string(&daily).unwrap_or_default().trim() == day {
@@ -219,7 +258,7 @@ fn daily(settings: &Settings, root: &Path, main: &str) -> Result<u8> {
     fs::write(&daily, format!("{day}\n"))
         .with_context(|| format!("{} not written", daily.display()))?;
     let full = git::full_hash(root, main)?;
-    let hash = git(root, &["rev-parse", "--short=8", &full])?;
+    let hash = git::short(root, &full)?;
     let tree = ci.join("advisories-main");
     if git::worktree(root, &tree, &full).is_err() {
         println!(
@@ -241,7 +280,7 @@ fn daily(settings: &Settings, root: &Path, main: &str) -> Result<u8> {
         settings.main,
         "advisories",
         log::mac_of(),
-        verdict,
+        verdict.as_str(),
         &words,
     )?;
     Ok(0)

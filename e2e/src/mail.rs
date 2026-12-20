@@ -1,5 +1,5 @@
 //! What the site mailed, read from the lane's Mailpit through its API
-//! (`E2E_MAILPIT`, e2e/run.sh): the welcome mail's link, the sign-in code.
+//! (`E2E_MAILPIT`, the lane's): the welcome mail's link, the sign-in code.
 //! As an islands app on this stack reads its own.
 
 use serde_json::Value;

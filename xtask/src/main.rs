@@ -2,8 +2,37 @@
 //! xtask/pin (`cargo xtask <word>`; shared CI's `Settings` says what each
 //! setting is).
 
-use shared_ci::{Battery, Forged, Prepare, Scan, Settings};
+use shared_ci::{Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Settings, Site};
 use std::process::ExitCode;
+
+// The families' lanes, the devices first, each family longest first: a
+// device boots slower beside lanes already running.
+const DESKTOP: &[&str] = &["firefox", "safari", "chrome", "edge"];
+const PHONES: &[&str] = &["android", "iphone"];
+const MAIN: &[&str] = &["android", "iphone", "firefox", "safari", "chrome", "edge"];
+const TABLETS: &[&str] = &["android-tablet", "ipad-air"];
+const LOW_MAIN: &[&str] = &["android-low", "iphone-low", "firefox-low", "chrome-low"];
+const LOW_TABLETS: &[&str] = &["android-tablet-low", "ipad-air-low"];
+const BETA: &[&str] = &["firefox-beta", "safari-beta", "chrome-beta", "edge-beta"];
+// Every top lane at once on a test machine with 48 GB or more.
+const ALL_AT_ONCE: &[&str] = &[
+    "android-tablet",
+    "android",
+    "iphone",
+    "ipad-air",
+    "firefox",
+    "safari",
+    "chrome",
+    "edge",
+];
+// The apps' lanes, each alone, run by e2e/apps.sh.
+const APPS: &[&str] = &["app-android-17", "app-ios-27", "app-ipad-27"];
+// A full run's halves (E2E_MAC): the test machine's (m1) side by side, no
+// emulator among them; the development Mac's (m5) emulators one at a time.
+const M1_HIGH: &[&str] = &["iphone", "ipad-air", "firefox", "safari", "chrome", "edge"];
+const M1_LOW: &[&str] = &["iphone-low", "ipad-air-low", "firefox-low", "chrome-low"];
+const M5_HIGH: &[&[&str]] = &[&["android"], &["android-tablet"]];
+const M5_LOW: &[&[&str]] = &[&["android-low"], &["android-tablet-low"]];
 
 fn main() -> ExitCode {
     shared_ci::main(Settings {
@@ -12,6 +41,7 @@ fn main() -> ExitCode {
         log: "Developer/oxisle-ci-results.log",
         run_mac: "M5",
         lane: Some("chrome"),
+        lane_command: &["cargo", "xtask", "lane"],
         app: Some("src-tauri"),
         app_sources: &[],
         run_repo: "Developer/oxisle-ci",
@@ -33,7 +63,7 @@ fn main() -> ExitCode {
             ".prettierrc",
             ".prettierignore",
         ],
-        shellcheck_skip: &["ci/lib.sh", "e2e/lib/site.sh"],
+        shellcheck_skip: &["ci/lib.sh"],
         browser_paths: &[
             "src/islands.rs",
             "src/islands/*",
@@ -56,11 +86,184 @@ fn main() -> ExitCode {
             database: "app_development.sqlite",
             migrations: "migration/src",
         }),
-        // The scan's site on 5181, between the lanes' ports (e2e/run.sh);
-        // its Mailpit's ports are security/site.sh's.
+        site: Some(Site {
+            binary: "app",
+            database: "app_e2e.sqlite",
+            health: "/_ping",
+            // `--split`: the real lazy path. The harness's own unit tests,
+            // which no lane's filter takes, stop a broken harness first.
+            build: &[
+                &["cargo", "leptos", "build", "--split"],
+                &["cargo", "test", "--manifest-path", "e2e/Cargo.toml", "--no-run"],
+                &["cargo", "test", "--manifest-path", "e2e/Cargo.toml", "--lib"],
+            ],
+            seed: &[],
+        }),
+        // A lane's ports, each kind's first plus its number: the site
+        // 5160+n, Mailpit 1100+n and 8100+n, the driver 9515+n, an iOS
+        // app's WebDriverAgent 8200+n (its default 8100 is chrome's
+        // Mailpit). 5 and 12 were the 13-inch iPad's; 21 is the scan's.
+        lanes: Some(Lanes {
+            table: &[
+                ("chrome", 0),
+                ("edge", 1),
+                ("firefox", 2),
+                ("safari", 3),
+                ("iphone", 4),
+                ("android", 6),
+                ("android-tablet", 7),
+                ("ipad-air", 8),
+                ("chrome-low", 9),
+                ("firefox-low", 10),
+                ("iphone-low", 11),
+                ("ipad-air-low", 13),
+                ("android-low", 14),
+                ("android-tablet-low", 15),
+                ("chrome-beta", 16),
+                ("edge-beta", 17),
+                ("firefox-beta", 18),
+                ("safari-beta", 19),
+                ("app-android-17", 20),
+                ("app-ios-27", 22),
+                ("app-ipad-27", 23),
+            ],
+            first_ports: LanePorts {
+                site: 5160,
+                smtp: 1100,
+                web: 8100,
+                driver: 9515,
+                wda: 8200,
+            },
+            devices: &[
+                (
+                    "iphone",
+                    Device::Simulator {
+                        name: "iPhone 18 Pro",
+                        variable: "E2E_IPHONE",
+                    },
+                ),
+                // Upright, as a Simulator boots: the middle layout.
+                (
+                    "ipad-air",
+                    Device::Simulator {
+                        name: "iPad Air 11-inch (M4)",
+                        variable: "E2E_IPAD_AIR",
+                    },
+                ),
+                (
+                    "android",
+                    Device::Emulator {
+                        avd: "android-phone",
+                        variable: "E2E_AVD_PHONE",
+                        port: 5560,
+                    },
+                ),
+                (
+                    "android-tablet",
+                    Device::Emulator {
+                        avd: "android-tablet",
+                        variable: "E2E_AVD_TABLET",
+                        port: 5562,
+                    },
+                ),
+                (
+                    "iphone-low",
+                    Device::Simulator {
+                        name: "iPhone 15",
+                        variable: "E2E_IPHONE_LOW",
+                    },
+                ),
+                (
+                    "ipad-air-low",
+                    Device::Simulator {
+                        name: "iPad Air 11-inch (M2)",
+                        variable: "E2E_IPAD_AIR_LOW",
+                    },
+                ),
+                (
+                    "android-low",
+                    Device::Emulator {
+                        avd: "android-phone-low",
+                        variable: "E2E_AVD_PHONE_LOW",
+                        port: 5564,
+                    },
+                ),
+                (
+                    "android-tablet-low",
+                    Device::Emulator {
+                        avd: "android-tablet-low",
+                        variable: "E2E_AVD_TABLET_LOW",
+                        port: 5566,
+                    },
+                ),
+                // The apps' own, booted by e2e/apps.sh: the Play image's
+                // emulator, a Simulator each beside the browsers' lanes'.
+                (
+                    "app-android-17",
+                    Device::Emulator {
+                        avd: "android-phone-full",
+                        variable: "E2E_AVD_APP",
+                        port: 5570,
+                    },
+                ),
+                (
+                    "app-ios-27",
+                    Device::Simulator {
+                        name: "iPhone 18 Pro Max",
+                        variable: "E2E_IPHONE_APP",
+                    },
+                ),
+                (
+                    "app-ipad-27",
+                    Device::Simulator {
+                        name: "iPad Pro 11-inch (M5)",
+                        variable: "E2E_IPAD_APP",
+                    },
+                ),
+            ],
+            alone: APPS,
+            floors: &[("chrome-low", 124), ("firefox-low", 128)],
+            ios: ("27.3", "17.5"),
+            android_low_chrome: 124,
+            manifest: "e2e/Cargo.toml",
+            boot_test: "test(=boot::the_lane_opens_its_home_page)",
+            tests_filter: "not test(/^boot::/) and not test(/^app::/) and not test(/^app_ios::/)",
+            // `all` is `high`'s old name, kept.
+            bars: &[
+                ("desktop", &[DESKTOP]),
+                ("phones", &[PHONES]),
+                ("main", &[MAIN]),
+                ("tablets", &[TABLETS]),
+                ("high", &[MAIN, TABLETS]),
+                ("all", &[MAIN, TABLETS]),
+                ("low", &[LOW_MAIN, LOW_TABLETS]),
+                ("beta", &[BETA]),
+                (
+                    "apps",
+                    &[&["app-android-17"], &["app-ios-27"], &["app-ipad-27"]],
+                ),
+            ],
+            big_mac: &[("high", ALL_AT_ONCE), ("all", ALL_AT_ONCE)],
+            halves: &[
+                ("high", "m1", &[M1_HIGH]),
+                ("all", "m1", &[M1_HIGH]),
+                ("low", "m1", &[M1_LOW]),
+                ("high", "m5", M5_HIGH),
+                ("all", "m5", M5_HIGH),
+                ("low", "m5", M5_LOW),
+            ],
+            full: &[
+                ("m1", &[("high", true), ("low", true), ("beta", false)]),
+                ("m5", &[("high", true), ("low", true), ("apps", false)]),
+            ],
+            own_lanes: APPS,
+            own_command: &["e2e/apps.sh"],
+        }),
+        // The scan's site on 5181, its Mailpit on 1121 and 8121, between
+        // the lanes' ports.
         scan: Some(Scan {
             port: 5181,
-            health: "/up",
+            mail: (1121, 8121),
             raised: &["E2E_RATE_BURST", "E2E_AUTH_BURST"],
             path_field: "http.path",
             file_folders: &["pkg", "js", "vendor", "favicon", "uploads"],
@@ -82,5 +285,7 @@ fn main() -> ExitCode {
             signed_in: Some("/account"),
             probes: false,
         }),
+        site_command: &["cargo", "xtask", "scan-site"],
+        sign_in_command: &["security/sign-in.sh"],
     })
 }

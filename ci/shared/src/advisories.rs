@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::{
     Settings,
     lock::Lock,
+    log,
     steps::{self, Outcome},
 };
 
@@ -37,7 +38,7 @@ fn audit_lock() -> Result<PathBuf> {
 
 /// The list whose "Accepted advisories" section holds the npm ids the
 /// project accepts under `### npm`, from the project's root.
-pub const DEPS: &str = ".claude/deps.md";
+const DEPS: &str = ".claude/deps.md";
 
 /// The warnings a run allows: a crate no one keeps up or a release pulled.
 /// Any other kind (unsound, notice) is red as a vulnerability is, unless
@@ -45,7 +46,7 @@ pub const DEPS: &str = ".claude/deps.md";
 const ALLOWED: [&str; 2] = ["unmaintained", "yanked"];
 
 /// Ids and their crate or package, in the order first found, each once.
-pub type Found = Vec<(String, String)>;
+type Found = Vec<(String, String)>;
 
 /// `id` set to `name`, in its first place where it is there already.
 fn set(found: &mut Found, id: String, name: String) {
@@ -56,7 +57,7 @@ fn set(found: &mut Found, id: String, name: String) {
 }
 
 /// A JSON value's text, empty where it is none.
-fn text(value: &Value) -> String {
+pub(crate) fn text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Null => String::new(),
@@ -67,7 +68,7 @@ fn text(value: &Value) -> String {
 /// The vulnerabilities `cargo audit --json` reports, its RustSec id to its
 /// crate, with the warnings of a kind not allowed among them, and the
 /// allowed warnings (unmaintained, yanked) as words.
-pub fn crates(json: &str) -> Result<(Found, Vec<String>)> {
+fn crates(json: &str) -> Result<(Found, Vec<String>)> {
     let report: Value = serde_json::from_str(json)?;
     let Some(list) = report["vulnerabilities"]["list"].as_array() else {
         bail!("no vulnerabilities in its answer");
@@ -102,7 +103,7 @@ pub fn crates(json: &str) -> Result<(Found, Vec<String>)> {
 
 /// Each advisory `npm audit --json` reports, its GHSA id (or, without one,
 /// its address or npm's number) to its package.
-pub fn reported(json: &str) -> Result<Found> {
+fn reported(json: &str) -> Result<Found> {
     let report: Value = serde_json::from_str(json)?;
     if !report["error"].is_null() || report["vulnerabilities"].is_null() {
         match report["error"]["summary"].as_str() {
@@ -151,7 +152,7 @@ fn ghsa_ids(text: &str) -> Vec<&str> {
 
 /// The GHSA ids under the list's "Accepted advisories", in its `### npm`
 /// part alone: another kind's (Cargo, Gradle) are never npm's to report.
-pub fn accepted(markdown: &str) -> Result<Vec<String>> {
+fn accepted(markdown: &str) -> Result<Vec<String>> {
     let section = heading_part(markdown, "## ", |title| {
         title.starts_with("Accepted advisories")
     })
@@ -196,13 +197,13 @@ fn heading_part(text: &str, mark: &str, wanted: impl Fn(&str) -> bool) -> Option
 /// The reported ones not accepted, the accepted ones still reported, and
 /// the accepted ones npm no longer reports.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Verdict {
-    pub fresh: Found,
-    pub kept: Found,
-    pub gone: Vec<String>,
+struct Verdict {
+    fresh: Found,
+    kept: Found,
+    gone: Vec<String>,
 }
 
-pub fn verdict(found: &Found, known: &[String]) -> Verdict {
+fn verdict(found: &Found, known: &[String]) -> Verdict {
     let (kept, fresh) = found
         .iter()
         .cloned()
@@ -219,7 +220,7 @@ pub fn verdict(found: &Found, known: &[String]) -> Verdict {
 }
 
 /// Each id with its crate or package, and the lock it was found in.
-pub fn named(pairs: &Found, lock: Option<&str>) -> Vec<String> {
+fn named(pairs: &Found, lock: Option<&str>) -> Vec<String> {
     pairs
         .iter()
         .map(|(id, name)| match lock {
@@ -231,7 +232,7 @@ pub fn named(pairs: &Found, lock: Option<&str>) -> Vec<String> {
 
 /// What a command that gave no report said: why, the first 300 bytes of
 /// its answer and its errors, each line kept in the output.
-pub fn unanswered(what: &str, why: &str, stdout: &[u8], stderr: &str) -> Vec<String> {
+fn unanswered(what: &str, why: &str, stdout: &[u8], stderr: &str) -> Vec<String> {
     let mut lines = vec![format!("{what}: no answer: {why}")];
     let began = String::from_utf8_lossy(&stdout[..stdout.len().min(300)]);
     if !began.trim().is_empty() {
@@ -248,14 +249,15 @@ pub fn unanswered(what: &str, why: &str, stdout: &[u8], stderr: &str) -> Vec<Str
 }
 
 /// The advisories' answer: green or red, and the words its line says.
-pub struct Answer {
-    pub green: bool,
-    pub words: String,
+#[derive(Debug)]
+struct Answer {
+    green: bool,
+    words: String,
 }
 
 /// The advisories of the tree in `root`, its lines kept in `out`; `None`
 /// where a TERM stopped it.
-pub fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answer>> {
+fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answer>> {
     let dir = out.parent().context("the output's folder")?;
     let mut said: Vec<String> = Vec::new();
     let mut red: Vec<String> = Vec::new();
@@ -356,7 +358,7 @@ pub fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answ
     };
     said.push(format!(
         "{}: {}",
-        if answer.green { "green" } else { "red" },
+        log::Verdict::of(answer.green),
         answer.words
     ));
     fs::write(out, said.join("\n") + "\n")
@@ -366,11 +368,14 @@ pub fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answ
 
 /// The advisories of the tree in `root` as their line says them: its
 /// verdict and words; `None` where a TERM stopped them.
-pub fn judged(root: &Path, settings: &Settings, out: &Path) -> Option<(&'static str, String)> {
+pub fn judged(root: &Path, settings: &Settings, out: &Path) -> Option<(log::Verdict, String)> {
     match audit(root, settings, out) {
-        Ok(Some(answer)) => Some((if answer.green { "green" } else { "red" }, answer.words)),
+        Ok(Some(answer)) => Some((log::Verdict::of(answer.green), answer.words)),
         Ok(None) => None,
-        Err(error) => Some(("red", format!("no answer: {error:#} ({})", out.display()))),
+        Err(error) => Some((
+            log::Verdict::Red,
+            format!("no answer: {error:#} ({})", out.display()),
+        )),
     }
 }
 

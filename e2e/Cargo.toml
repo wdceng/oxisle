@@ -1,6 +1,6 @@
 # The browser tests (docs/testing.md, "Browser tests"): Chrome, Edge,
-# Firefox and Safari, driven over WebDriver, against the site `e2e/run.sh`
-# builds and serves (config/e2e.yaml). A crate of its own, in its own
+# Firefox and Safari, driven over WebDriver, against the site `cargo xtask
+# lane` builds and serves (config/e2e.yaml). A crate of its own, in its own
 # workspace (the empty table below): thirtyfour and its tree stay out of the
 # site's lock and builds, and `cargo test` in the repo root runs none of
 # these. The harness is the library (src/lib.rs), the tests are under tests/.
@@ -37,7 +37,7 @@ path = "tests/main.rs"
 # `cdp-events` opens Chrome's and Edge's DevTools socket, so a test hears
 # the page's errors and can change an answer on its way in
 # (src/devtools.rs); `bidi`, WebDriver BiDi, is Firefox's way to hear them.
-# Without the defaults' driver download: run.sh starts each driver itself.
+# Without the defaults' driver download: the lane starts each driver itself.
 thirtyfour = { version = "0.38.3", default-features = false, features = [
   "reqwest",
   "rustls",

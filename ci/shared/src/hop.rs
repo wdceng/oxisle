@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::{
     git,
-    lock::Lock,
+    lock::{self, Lock},
     steps::{self, Outcome},
 };
 
@@ -33,16 +33,17 @@ pub enum Hop {
     Stopped,
 }
 
-/// This process made the xtask of the revision `args[at]` names: here
+/// This process made the xtask of the revision `args[1]` names: here
 /// where it already is, else exec'd with the same `args`, the revision
 /// given as its full hash (a ref moving meanwhile changes nothing), never
 /// to return but on an error or a stop.
-pub fn to(root: &Path, args: &[OsString], at: usize) -> Result<Hop> {
+pub fn to(root: &Path, args: &[OsString]) -> Result<Hop> {
+    const AT: usize = 1;
     let revision = args
-        .get(at)
+        .get(AT)
         .and_then(|arg| arg.to_str())
         .context("no revision to hop to")?;
-    stoppable(hop(root, args, Some(at), revision))
+    stoppable(hop(root, args, Some(AT), revision))
 }
 
 /// The same, to the xtask of `revision`, one `args` does not name; `args`
@@ -71,7 +72,7 @@ fn hop(root: &Path, args: &[OsString], at: Option<usize>, revision: &str) -> Res
             full
         );
     }
-    let ci = root.join("target/ci");
+    let ci = lock::ci_dir(root);
     fs::create_dir_all(&ci).with_context(|| format!("{} not made", ci.display()))?;
     let Some(lock) = Lock::wait(&ci.join("hop.lock"))? else {
         return Ok(Hop::Stopped);
@@ -101,12 +102,13 @@ fn hop(root: &Path, args: &[OsString], at: Option<usize>, revision: &str) -> Res
     Err(error).with_context(|| format!("{} did not start", binary.display()))
 }
 
-/// The xtask at `full`, built in a worktree of its own; `None` where the
-/// build was stopped.
+/// The xtask at `full`, built in a worktree and a target of its own (the
+/// watcher's plist builds main's in `target/ci/build`, which could relink
+/// the binary before it is kept); `None` where the build was stopped.
 fn build(root: &Path, ci: &Path, full: &str) -> Result<Option<PathBuf>> {
     let at = ci.join("at");
     git::worktree(root, &at, full)?;
-    let target = ci.join("build");
+    let target = ci.join("hop");
     let built = steps::run(
         steps::command(cargo())
             .args(["build", "--locked", "--quiet", "--manifest-path"])
@@ -121,7 +123,7 @@ fn build(root: &Path, ci: &Path, full: &str) -> Result<Option<PathBuf>> {
         Outcome::Stopped => Ok(None),
         outcome => bail!(
             "the xtask at {} did not build (exit {})",
-            &full[..8],
+            git::short(root, full).unwrap_or_else(|_| full.to_owned()),
             outcome.code()
         ),
     }

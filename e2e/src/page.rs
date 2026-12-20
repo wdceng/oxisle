@@ -606,7 +606,7 @@ impl Page {
 
     /// A test that does not apply to this browser, said and kept: the
     /// reason on the test's output, and the test's name with it in the
-    /// lane's `skipped.txt`, which `run.sh` counts apart from the passed, a
+    /// lane's `skipped.txt`, which the summary counts apart from the passed, a
     /// test returning early being "ok" to the runner. The test then
     /// returns.
     pub fn skip(&self, reason: &str) {

@@ -3,17 +3,23 @@
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
-    path::Path,
+    path::{Path, PathBuf},
     thread,
-    time::Duration,
 };
 
 use anyhow::{Context, Result};
 
-use crate::steps;
+use crate::steps::{self, TICK};
 
-/// How often a wait tries the lock again.
-const TICK: Duration = Duration::from_millis(100);
+/// The CI's own folder in a checkout: its locks, outputs and builds.
+pub fn ci_dir(root: &Path) -> PathBuf {
+    root.join("target/ci")
+}
+
+/// The lock a run holds, which the watcher reads.
+pub fn run_lock(root: &Path) -> PathBuf {
+    ci_dir(root).join("run.lock")
+}
 
 /// A lock held until dropped.
 #[derive(Debug)]
@@ -39,7 +45,7 @@ impl Lock {
         }
     }
 
-    /// The lock at `path`, waited for; `None` where a TERM or an INT came
+    /// The lock at `path`, waited for; `None` where a TERM, an INT or a HUP came
     /// first.
     pub fn wait(path: &Path) -> Result<Option<Self>> {
         steps::watch_signals()?;

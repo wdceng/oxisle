@@ -1,4 +1,4 @@
-# How e2e/run.sh runs the browser tests (cargo-nextest, docs/prerequisites.md).
+# How the lanes (`cargo xtask lane`, e2e/apps.sh) run the browser tests (cargo-nextest, docs/prerequisites.md).
 
 [profile.default]
 # A lane runs the browser tests alone (tests/main.rs): the harness's own
@@ -52,7 +52,7 @@ inherits = "default"
 inherits = "default"
 [profile.ipad-air]
 inherits = "default"
-# The low bar's (e2e/run.sh).
+# The low bar's.
 [profile.chrome-low]
 inherits = "default"
 [profile.firefox-low]
@@ -65,7 +65,7 @@ inherits = "default"
 inherits = "default"
 [profile.android-tablet-low]
 inherits = "default"
-# The beta bar's (e2e/run.sh).
+# The beta bar's.
 [profile.chrome-beta]
 inherits = "default"
 [profile.edge-beta]
@@ -74,7 +74,7 @@ inherits = "default"
 inherits = "default"
 [profile.safari-beta]
 inherits = "default"
-# The apps' lanes, named by their system (e2e/run.sh, `app_systems`).
+# The apps' lanes, named by their system (e2e/apps.sh, `app_systems`).
 [profile.app-android-17]
 inherits = "default"
 [profile.app-ios-27]

@@ -5,7 +5,7 @@ Read by `/tools`. Every tool and its install line: `docs/prerequisites.md`; the 
 ## Machines
 
 - **The development Mac:** the watch loop (`cargo leptos watch --split`), fmt and both clippys, the desktop browser lanes when the test machine is busy, the app builds (`src-tauri/app-for.sh`).
-- **The test machine:** the suite (`cargo nextest run`) and the browser lanes and bars (`e2e/run.sh`), by commit hash, in a repo of its own with no GitHub on it.
+- **The test machine:** the suite (`cargo nextest run`) and the browser lanes and bars (`cargo xtask lane`), by commit hash, in a repo of its own with no GitHub on it.
 - **The servers:** dev-server, staging, production (`docs/{dev-server,staging,production}.md`): the binary, Caddy, the units, Mailpit nowhere.
 
 ## Where things live

@@ -145,7 +145,8 @@ ci/check.sh
   Changed since the branch left main, committed or not.
 - **Its builds go to `target/claude`,** whatever `CARGO_TARGET_DIR`
   says, apart from the watch loop's `target/`. The runs and the lanes
-  (`cargo xtask run`, its watcher, `e2e/run.sh`, `e2e/full.sh`) drop a
+  (`cargo xtask run`, its watcher, `cargo xtask lane`, `cargo xtask
+  full`, `e2e/apps.sh`) drop a
   `CARGO_TARGET_DIR` they are given and build in the checkout's own
   `target/`.
 - **The values,** in `xtask/src/main.rs`: the folder
@@ -195,7 +196,7 @@ sourced, checked through the scripts that source them by `-x`); prints
 nothing when clean:
 
 ```bash
-git ls-files --cached --others --exclude-standard '*.sh' | grep -vxF -e ci/lib.sh -e e2e/lib/site.sh | xargs shellcheck -x -S warning -P ci
+git ls-files --cached --others --exclude-standard '*.sh' | grep -vxF -e ci/lib.sh | xargs shellcheck -x -S warning -P ci
 ```
 
 The wasm32 clippy checks the browser half. It's the only one that sees
@@ -452,7 +453,7 @@ from environment variables.
 |---|---|---|---|---|
 | `development` | your machine (default) | `target/site` | rechecks every time | `http://localhost:5150` |
 | `test` | `cargo test` | none | none | `http://localhost:5150` |
-| `e2e` | the browser tests (`e2e/run.sh`) | `target/e2e/site` | rechecks every time | `http://localhost:5160`, a lane each from there |
+| `e2e` | the browser tests (`cargo xtask lane`) | `target/e2e/site` | rechecks every time | `http://localhost:5160`, a lane each from there |
 | `dev-server` | development copy online, debug logs, mail placeholders | `site/` | 60 s | `server.host` in the config |
 | `staging` | test copy online, production's shape | `site/` | 60 s | `server.host` in the config |
 | `production` | live site | `site/` | one year | `server.host` in the config |

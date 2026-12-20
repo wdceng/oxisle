@@ -1,4 +1,4 @@
-# The browser tests' environment, `LOCO_ENV=e2e` (e2e/run.sh,
+# The browser tests' environment, `LOCO_ENV=e2e` (`cargo xtask lane`,
 # docs/testing.md, "Browser tests"): the site as development runs it, built
 # into its own folder and served on its own port with its own database, so a
 # run never touches the watch loop, its database or its port. Each browser's
@@ -11,7 +11,7 @@
 logger:
   enable: true
   pretty_backtrace: true
-  # Into the lane's server.log (e2e/run.sh).
+  # Into the lane's server.log (shared CI's `site-serve`).
   level: <%= get_env(name="LOG_LEVEL", default="info") %>
   format: compact
 
@@ -47,7 +47,7 @@ server:
         Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
     fallback:
       enable: false
-    # The site e2e/run.sh builds (LEPTOS_SITE_ROOT): a run without it would
+    # The site the lanes build (LEPTOS_SITE_ROOT): a run without it would
     # test nothing, so the start refuses.
     static:
       enable: true
@@ -108,7 +108,7 @@ settings:
 workers:
   mode: BackgroundAsync
 
-# The lane's own Mailpit (e2e/run.sh, E2E_SMTP_PORT), whose API the tests
+# The lane's own Mailpit (the lane's, E2E_SMTP_PORT), whose API the tests
 # read the welcome mail's link and the sign-in code from: no mail leaves a
 # run. As an islands app on this stack reads its own.
 mailer:
@@ -118,7 +118,7 @@ mailer:
     port: <%= get_env(name="E2E_SMTP_PORT", default="1100") %>
     secure: false
 
-# A fresh file every run, in the lane's folder (e2e/run.sh). Never
+# A fresh file every run, in the lane's folder (shared CI's `site-seed`). Never
 # DATABASE_URL, which may point at a database worth keeping.
 database:
   uri: sqlite://<%= get_env(name="E2E_LANE_DIR", default="target/e2e/chrome") %>/app_e2e.sqlite?mode=rwc

@@ -15,8 +15,11 @@ pub struct Settings {
     pub log: &'static str,
     /// The Mac the runs run on, by its chip; any other refused.
     pub run_mac: &'static str,
-    /// The browser lane `--lane` runs (`e2e/run.sh`'s).
+    /// The browser lane `--lane` runs (the lane command's).
     pub lane: Option<&'static str>,
+    /// The lane's command from the project's root (`&["e2e/run.sh"]`), the
+    /// lane and a filter appended; `&[]` with no lane.
+    pub lane_command: &'static [&'static str],
     /// The app's folder: its Rust tests run, its fmt and clippy checked,
     /// where it changed.
     pub app: Option<&'static str>,
@@ -57,18 +60,143 @@ pub struct Settings {
     /// What `prepare` rewrites `.sqlx/` from; `None` where the project has
     /// no queries' cache.
     pub prepare: Option<Prepare>,
+    /// The throwaway site the lanes and the scan start (`site-*`,
+    /// `scan-site`); `None` where the project starts its own.
+    pub site: Option<Site>,
+    /// The browser lanes: their table, ports and devices (`lane-*`);
+    /// `None` where the project has none.
+    pub lanes: Option<Lanes>,
     /// What `scan` scans and checks; `None` where the project has no scan.
     pub scan: Option<Scan>,
+    /// The command from the project's root that starts the scan's site and
+    /// runs it until a TERM (`&["security/site.sh"]`); `&[]` with no scan.
+    pub site_command: &'static [&'static str],
+    /// The command from the project's root that signs ZAP in and prints its
+    /// cookie (`&["security/sign-in.sh"]`); `&[]` where the scan is signed
+    /// out alone.
+    pub sign_in_command: &'static [&'static str],
 }
 
-/// The site `scan` starts by the project's `security/site.sh` and scans,
+/// The throwaway site: built into `target/e2e` (`LOCO_ENV=e2e`), a fresh
+/// database and Mailpit a run, served until a TERM.
+#[derive(Debug, Clone, Copy)]
+pub struct Site {
+    /// The server's binary in `target/e2e/debug/` (`demo`).
+    pub binary: &'static str,
+    /// The database file a run starts without, in its folder, its `-wal`,
+    /// `-shm` and `-journal` too (`demo_e2e.sqlite`).
+    pub database: &'static str,
+    /// The page that answers once the site is up (`/up`).
+    pub health: &'static str,
+    /// The build's commands, in order, from the project's root.
+    pub build: &'static [&'static [&'static str]],
+    /// The server binary's commands that fill the fresh database, in order
+    /// (`&["db", "migrate"]`); `&[]` for none.
+    pub seed: &'static [&'static [&'static str]],
+}
+
+/// The browser lanes, each by its name and number: its ports the first of
+/// each kind plus its number, its device, and whether shared CI runs it or
+/// the project's own command does.
+#[derive(Debug, Clone, Copy)]
+pub struct Lanes {
+    /// Each lane and its number (`("firefox", 2)`); a `-low` or `-beta`
+    /// lane is its top-bar twin's kind.
+    pub table: &'static [(&'static str, u16)],
+    /// The first port of each kind.
+    pub first_ports: LanePorts,
+    /// The device each device lane starts.
+    pub devices: &'static [(&'static str, Device)],
+    /// The lanes that run alone: none beside them, and they beside none.
+    pub alone: &'static [&'static str],
+    /// The low bar's desktop browsers at their floors, each binary's major
+    /// version (`("firefox-low", 128)`); its folder in E2E_LOW named for it.
+    pub floors: &'static [(&'static str, u32)],
+    /// The Simulators' iOS, the top bar's and the low bar's (`("27.3",
+    /// "17.5")`); E2E_IOS and E2E_IOS_LOW name others.
+    pub ios: (&'static str, &'static str),
+    /// The low bar's Android Chrome, its image's own major (`124`), refused
+    /// where the emulator's is another; E2E_ANDROID_LOW_CHROME names another.
+    pub android_low_chrome: u32,
+    /// The browser tests' manifest, from the root (`e2e/Cargo.toml`); each
+    /// lane runs nextest's profile of its name.
+    pub manifest: &'static str,
+    /// The boot's one test, run alone first
+    /// (`test(=boot::the_lane_opens_its_home_page)`).
+    pub boot_test: &'static str,
+    /// The lane's tests where it is given no arguments
+    /// (`not test(/^boot::/)`).
+    pub tests_filter: &'static str,
+    /// The bars, each its families one after another, a family's lanes
+    /// side by side, the devices first, longest first (`("high", &[MAIN,
+    /// TABLETS])`).
+    pub bars: &'static [(&'static str, &'static [&'static [&'static str]])],
+    /// A bar's lanes all at once on the big M1 (48 GB or more), in place of
+    /// its families (`("high", ALL_AT_ONCE)`).
+    pub big_mac: &'static [(&'static str, &'static [&'static str])],
+    /// Each Mac's half of a bar in a full run, by `E2E_MAC`: the bar, the
+    /// Mac (`m1`, `m5`) and its families (`("low", "m5", &[&["android-low"],
+    /// &["android-tablet-low"]])`).
+    pub halves: &'static [(
+        &'static str,
+        &'static str,
+        &'static [&'static [&'static str]],
+    )],
+    /// The full run's rounds on each Mac: the Mac, then each round's bar and
+    /// whether it takes the Mac's half (`("m5", &[("high", true)])`).
+    pub full: &'static [(&'static str, &'static [(&'static str, bool)])],
+    /// The lanes the project's own command runs (`own_command`), an app's
+    /// or a device only it drives; `&[]` for none.
+    pub own_lanes: &'static [&'static str],
+    /// The project's command for its own lanes, from its root, the lane and
+    /// nextest's arguments appended; `&[]` with no own lanes.
+    pub own_command: &'static [&'static str],
+}
+
+/// A lane's ports, or the first of each kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LanePorts {
+    /// The site.
+    pub site: u16,
+    /// Mailpit's SMTP.
+    pub smtp: u16,
+    /// Mailpit's web page.
+    pub web: u16,
+    /// The browser's driver.
+    pub driver: u16,
+    /// An Appium lane's WebDriverAgent.
+    pub wda: u16,
+}
+
+/// The device a lane starts, by its name, or the one its variable names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    /// An iOS Simulator by its device's name (`iPhone 18 Pro`).
+    Simulator {
+        /// The device's name.
+        name: &'static str,
+        /// The variable that names another (`E2E_IPHONE`).
+        variable: &'static str,
+    },
+    /// An Android emulator by its AVD and its console port.
+    Emulator {
+        /// The AVD's name (`android-phone`).
+        avd: &'static str,
+        /// The variable that names another (`E2E_AVD_PHONE`).
+        variable: &'static str,
+        /// Its console port (`5560`).
+        port: u16,
+    },
+}
+
+/// The site `scan` starts by the project's site command and scans,
 /// and what it checks there besides the scanners' reports.
 #[derive(Debug, Clone, Copy)]
 pub struct Scan {
-    /// The site's port, bound on 127.0.0.1.
+    /// The site's port, bound on 127.0.0.1; its health page the site's.
     pub port: u16,
-    /// The page that answers 200 once the site is up (`/up`).
-    pub health: &'static str,
+    /// Mailpit's SMTP and web ports for `scan-site`.
+    pub mail: (u16, u16),
     /// The rate limits' variables the site is started with, raised past
     /// what the attacks send (`E2E_RATE_BURST`).
     pub raised: &'static [&'static str],
@@ -85,7 +213,7 @@ pub struct Scan {
     /// Our own forged posts: three from another site refused (403), two
     /// from our own page let through to each target's own answer.
     pub forged: &'static [Forged],
-    /// The page that answers 200 signed in, where `security/sign-in.sh`
+    /// The page that answers 200 signed in, where the sign-in command
     /// signs ZAP in; `None` where ZAP scans signed out alone.
     pub signed_in: Option<&'static str>,
     /// Whether `security/probes.sh` adds checks of the project's own.

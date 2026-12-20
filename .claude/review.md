@@ -8,7 +8,7 @@
 
 ## 3 Bugs
 
-`hx-sync="this:drop"`, `open = true`; `sqlx::query!` on `sql::pool`, `sql::write`; English; `paths::assets`; `src/islands.rs`, `--split`; `e2e/run.sh`, `ci/*.sh`, `src-tauri/*.sh`.
+`hx-sync="this:drop"`, `open = true`; `sqlx::query!` on `sql::pool`, `sql::write`; English; `paths::assets`; `src/islands.rs`, `--split`; `e2e/apps.sh`, `ci/*.sh`, `src-tauri/*.sh`.
 
 ## 4 Security
 
@@ -16,7 +16,7 @@
 
 ## 5 Leaks
 
-`Job`, `HELPERS` (`src/islands.rs`); `$$dispose` (`public/js/htmx-islands.js`); `run.sh`, `screens.sh`, `links.sh`, `full.sh`, `site.sh`, `sign-in.sh`.
+`Job`, `HELPERS` (`src/islands.rs`); `$$dispose` (`public/js/htmx-islands.js`); `apps.sh`, `screens.sh`, `links.sh`, `sign-in.sh`.
 
 ## 6 Hypermedia (HDA), htmx and Alpine under the CSP
 
