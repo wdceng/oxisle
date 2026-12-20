@@ -648,11 +648,15 @@ fn the_scans_ports_are_none_of_the_lanes() {
     };
     let (smtp, web) = settings
         .lines()
-        .find_map(|line| line.trim().strip_prefix("mail: ("))
-        .and_then(|rest| rest.strip_suffix("),"))
+        .find_map(|line| line.trim().strip_prefix("pub const SCAN_MAIL: (u16, u16) = ("))
+        .and_then(|rest| rest.strip_suffix(");"))
         .and_then(|pair| pair.split_once(", "))
         .and_then(|(smtp, web)| Some((smtp.parse().ok()?, web.parse().ok()?)))
-        .expect("xtask/src/main.rs: the scan's `mail`");
+        .expect("xtask/src/main.rs: the scan's mail, `SCAN_MAIL`");
+    assert!(
+        settings.contains("mail: SCAN_MAIL,"),
+        "xtask/src/main.rs: the scan's `mail` is `SCAN_MAIL`, which sign-in reads"
+    );
     for port in [number("port: "), smtp, web] {
         assert!(!lanes.contains(&port), "the scan's port {port} is a lane's");
     }

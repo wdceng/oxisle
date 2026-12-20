@@ -4,7 +4,7 @@
 # signed-out forms, posted by a second name for the site, which the
 # admin's cookie never reaches, and attacked on their own; then the
 # throwaway site signed in as its seeded admin by a session cookie
-# (security/sign-in.sh's), put on every request to its own name by the
+# (`cargo xtask sign-in`'s), put on every request to its own name by the
 # replacer rule below: the classic spider, then a browser's signed out
 # (htmx's and Alpine's links), the
 # passive rules, then the active scan's attacks, then a summary and two
