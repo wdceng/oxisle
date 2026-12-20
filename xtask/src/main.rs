@@ -105,8 +105,20 @@ fn main() -> ExitCode {
             // which no lane's filter takes, stop a broken harness first.
             build: &[
                 &["cargo", "leptos", "build", "--split"],
-                &["cargo", "test", "--manifest-path", "e2e/Cargo.toml", "--no-run"],
-                &["cargo", "test", "--manifest-path", "e2e/Cargo.toml", "--lib"],
+                &[
+                    "cargo",
+                    "test",
+                    "--manifest-path",
+                    "e2e/Cargo.toml",
+                    "--no-run",
+                ],
+                &[
+                    "cargo",
+                    "test",
+                    "--manifest-path",
+                    "e2e/Cargo.toml",
+                    "--lib",
+                ],
             ],
             seed: &[],
         }),
