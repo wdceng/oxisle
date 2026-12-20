@@ -326,7 +326,6 @@ from it needs no access.
 | `xtask/Cargo.toml`, `xtask/Cargo.lock` | shared CI by path to its copy, a workspace of its own |
 | `xtask/pin` | the full hash of shared CI, then its tag where it has one |
 | `ci/shared/` | shared CI's crate at that hash (`Cargo.toml`, `README.md`, `src/`), never edited here |
-| `ci/check.sh`, `ci/merge.sh` | `cargo xtask check` and `cargo xtask merge` |
 
 A new version of shared CI, from its repo on this Mac
 (`SHARED_CI_REPO`, else `~/Developer/shared-ci`); prints the hash it
@@ -460,7 +459,7 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   filter's line stays, so a later green run never hides a red one.
   `waiting` is a browser change whose lane note's filter has not run
   yet (a run by hand of another filter came first): the watcher runs it.
-  `ci/merge.sh` reads it, never the log, and merges `green` alone.
+  `cargo xtask merge` reads it, never the log, and merges `green` alone.
 - **A commit that needs no run** (docs alone, the settings'
   `carry_paths`; a changed test always runs again): `--carried-from <hash> <why>` writes its
   `suite … carried:` line from the earlier hash and marks the commit
@@ -519,7 +518,7 @@ launchctl bootout gui/$(id -u)/local.oxisle.ci-watch
 
 ### Merging
 
-`ci/merge.sh` (`cargo xtask merge`, main's own xtask) is the one way
+`cargo xtask merge` (main's own xtask) is the one way
 `main` moves: a task's branch
 (`e<N>t<M>…`), or the instruction files' (`claude-<words>`, the agent's
 rules written on a branch of their own), into `main`. An epic has no
@@ -527,7 +526,7 @@ branch: it is its tasks' ids in `docs/epics.md`. From the project's
 repo, it prints the merge and its new tip:
 
 ```bash
-ci/merge.sh <hash> <source-branch> main
+cargo xtask merge <hash> <source-branch> main
 ```
 
 - **Refused, nothing merged** (exit 1, one line why): the hash not the
@@ -570,7 +569,7 @@ answer and its errors in the output. The locks are the settings'
 `locks`, npm on by its `npm` (shared CI's `ci/shared/src/advisories.rs`).
 
 - **It blocks the merge until it is fixed** (the maintainer's call,
-  2026-12-10): a red line marks the hash red, and `ci/merge.sh` merges
+  2026-12-10): a red line marks the hash red, and `cargo xtask merge` merges
   no red hash. The fix, or the advisory accepted with its reason (below),
   turns it green.
 - **Main is audited daily too,** by the watcher (The watcher, above): a
@@ -642,7 +641,7 @@ in `.cargo/audit.toml`, each with its reason.
 
 ### Browser half lint
 
-The library for wasm32 with the `hydrate` feature alone, in `ci/check.sh`;
+The library for wasm32 with the `hydrate` feature alone, in `cargo xtask check`;
 its command, and why it is the only pass that sees the islands:
 `development.md`, "Lint and Format".
 
