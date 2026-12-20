@@ -111,17 +111,17 @@ Act as an experienced senior Rust developer delivering production code:
 
 ## Before you hand over
 
-The checks are `ci/check.sh`: fmt's check and clippy on both halves, the
+The checks are `cargo xtask check`: fmt's check and clippy on both halves, the
 browser tests' and the app's fmt and clippy and `npm run lint` where
 their files changed, its output in `target/claude/check/`. Then the tests:
 
 ```bash
-ci/check.sh
+cargo xtask check
 cargo test
 ```
 
-**A browser change's own tests run on Chrome, the one lane** (`ci_lane`,
-`ci/lib.sh`): name them on the commit before its run,
+**A browser change's own tests run on Chrome, the one lane** (`lane`,
+`xtask/src/main.rs`): name them on the commit before its run,
 `git notes --ref=ci-lane add -m '<part of a test's name>' <hash>`, one word,
 never an `-E` expression; without the note a browser change's run is red.
 
