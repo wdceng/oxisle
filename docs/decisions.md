@@ -134,9 +134,11 @@ moves to `tried-and-dropped.md`.
   runner had drifted in three. This project keeps its settings
   (`xtask/src/main.rs`) and its app lanes' own command, `e2e/apps.sh`, on
   shared CI's words; `e2e/run.sh`, `e2e/full.sh`, `e2e/lib/site.sh` and
-  `security/site.sh` are gone. The apps' bar runs one lane at a time:
-  the iOS lanes' second checkout (`E2E_IOS_CHECKOUT`) waits for the
-  maintainer's call.
+  `security/site.sh` are gone.
+- 2026-12-20: **The app lanes side by side in one checkout** (shared CI
+  v1.14.0, `beside`, `lane-turn`), the maintainer's call (option B):
+  Android's beside the iPhone's, then the iPad's, one app build at a
+  time; the iOS lanes' second checkout (`E2E_IOS_CHECKOUT`) is gone.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

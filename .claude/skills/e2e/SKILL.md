@@ -20,7 +20,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 - A smaller Mac: `main`, then `tablets`; never the nine at once (a 24 GB Mac ran out of memory, 2026-10-12).
 - Never beside another project's run: the apps on this stack share the Simulators and the emulators. `cargo xtask lanes-running` first.
 - A Safari lane refuses while Safari or Safari Technology Preview is open.
-- The app lanes (`apps`: `app-android-17`, then `app-ios-27`, then `app-ipad-27`, each named by its system, `app_systems` in e2e/apps.sh) run alone, one at a time (the settings' `alone`).
+- The app lanes (`apps`: `app-android-17`, then `app-ios-27`, then `app-ipad-27`, each named by its system, `app_systems` in e2e/apps.sh) run alone (the settings' `alone`) but for Android's beside one iOS app lane (`beside`): `apps` runs Android's beside the iPhone's, then the iPad's, one app build at a time.
 - A test machine of the maintainer's own, and how a commit reaches it, is in `CLAUDE.local.md` where there is one.
 
 ## Running a change's own tests, by hash

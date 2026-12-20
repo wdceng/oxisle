@@ -109,6 +109,10 @@ pub struct Lanes {
     pub devices: &'static [(&'static str, Device)],
     /// The lanes that run alone: none beside them, and they beside none.
     pub alone: &'static [&'static str],
+    /// Groups of lanes that run alone yet may run beside each other
+    /// (`&[&["app-android-17", "app-ios-27"]]`), each its app built in turn
+    /// (`lane-turn`); `&[]` for none.
+    pub beside: &'static [&'static [&'static str]],
     /// The low bar's desktop browsers at their floors, each binary's major
     /// version (`("firefox-low", 128)`); its folder in E2E_LOW named for it.
     pub floors: &'static [(&'static str, u32)],

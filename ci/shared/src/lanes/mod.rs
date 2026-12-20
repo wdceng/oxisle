@@ -14,7 +14,10 @@
 //!   lane-boot <lane>     its device booted, `<id>\t<driver>` said, held until
 //!                        a TERM, then shut down (130)
 //!   lane-stop <lane> <id>   a device a lane left, shut down
-//!   lane-summary <lane>  its summary from its folder's files, as a bar says it
+//!   emulator-crashes <folder> <pid>   macOS's crash reports of the emulator
+//!                        `pid` since the lane's seed, one line each
+//!   lane-summary <lane> [<folder>]   its summary from its folder's files
+//!                        (its own, or one named under target/e2e), as a bar says it
 //!   fetch-chromedriver <major> <folder>   chromedriver for Chrome's major
 
 mod bars;
@@ -113,6 +116,24 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             Path::new(into),
         )));
     }
+    if name == "emulator-crashes" {
+        let [folder, pid] = rest else {
+            eprintln!("usage: cargo xtask emulator-crashes <lane's folder> <pid>");
+            return Some(2);
+        };
+        let Ok(pid) = pid.parse::<u32>() else {
+            eprintln!("shared-ci {name}: {pid} is no process id");
+            return Some(2);
+        };
+        let root = match git::root_for(name) {
+            Ok(root) => root,
+            Err(code) => return Some(code),
+        };
+        for line in devices::emulator_crashes(&root.join(folder), pid) {
+            println!("{line}");
+        }
+        return Some(0);
+    }
     if name == "full" {
         let [mac @ ("m1" | "m5")] = rest else {
             eprintln!("usage: cargo xtask full m1|m5");
@@ -200,9 +221,26 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             Err(devices::STOPPED.to_owned())
         }));
     }
-    let [lane] = rest else {
-        eprintln!("usage: cargo xtask {name} <lane>");
-        return Some(2);
+    // `lane-summary` alone may name the lane's folder under target/e2e
+    // (`app-ios-27-release`), a plain name.
+    let (lane, folder) = match rest {
+        [lane] => (*lane, *lane),
+        [lane, folder]
+            if name == "lane-summary"
+                && !folder.is_empty()
+                && !folder.contains('/')
+                && !folder.starts_with('.') =>
+        {
+            (*lane, *folder)
+        }
+        _ if name == "lane-summary" => {
+            eprintln!("usage: cargo xtask lane-summary <lane> [<folder under target/e2e>]");
+            return Some(2);
+        }
+        _ => {
+            eprintln!("usage: cargo xtask {name} <lane>");
+            return Some(2);
+        }
     };
     let Some(lanes) = settings.lanes else {
         eprintln!("shared-ci {name}: no lanes in this project's settings (lanes)");
@@ -223,7 +261,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             };
             print!(
                 "{}",
-                bars::lane_summary(&root.join(crate::site::TARGET).join(lane), lane)
+                bars::lane_summary(&root.join(crate::site::TARGET).join(folder), folder)
             );
             0
         }
@@ -243,7 +281,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             }
             0
         }
-        "lane-own" => u8::from(!lanes.own_lanes.contains(lane)),
+        "lane-own" => u8::from(!lanes.own_lanes.contains(&lane)),
         "lane-driver" => {
             let port = table::ports(&lanes, &named).driver;
             match drivers::driven(&lanes, &named, port) {

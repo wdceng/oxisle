@@ -267,7 +267,8 @@ comes with an epic's first task.
 
 | Task | Stage | What | Merged |
 |---|---|---|---|
-| E3t1 | Testing | The browser lanes, the bars, the full run and the site on shared CI v1.12.0 (`cargo xtask lane`, `full`, `scan-site`); the app lanes `e2e/apps.sh` on its words | |
+| E3t1 | Merged | The browser lanes, the bars, the full run and the site on shared CI v1.12.0 (`cargo xtask lane`, `full`, `scan-site`); the app lanes `e2e/apps.sh` on its words | d034a046 |
+| E3t1s2 | Testing | Shared CI v1.14.0: the app lanes side by side in one checkout (`beside`, `lane-turn`), its emulator-crash reader; `E2E_IOS_CHECKOUT` gone | |
 
 ## E4: security and the scan
 

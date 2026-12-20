@@ -87,14 +87,27 @@ pub fn beside(lanes: &Lanes, lane: &str, running: &[String]) -> Result<(), Strin
         names.dedup();
         names.join(" ")
     };
+    // The lanes and the scan running, a lane of `lane`'s own `beside`
+    // group left out; a lock of a project's own (`app-ios`) is no lane.
+    let together = |other: &str| {
+        lanes
+            .beside
+            .iter()
+            .any(|group| group.contains(&lane) && group.contains(&other))
+    };
+    let running: Vec<&String> = running
+        .iter()
+        .filter(|name| name.as_str() == "scan" || lanes.table.iter().any(|(each, _)| each == name))
+        .filter(|name| !together(name))
+        .collect();
     if lanes.alone.contains(&lane) && !running.is_empty() {
         return Err(format!(
             "{lane} runs alone: {} running in this repo",
-            listed(running.iter().collect())
+            listed(running.clone())
         ));
     }
     let alone: Vec<&String> = running
-        .iter()
+        .into_iter()
         .filter(|name| lanes.alone.contains(&name.as_str()))
         .collect();
     if !alone.is_empty() {
@@ -114,6 +127,7 @@ mod tests {
             ("android", 6),
             ("firefox-low", 10),
             ("app-ios-27", 21),
+            ("app-android-17", 20),
         ],
         first_ports: LanePorts {
             site: 3104,
@@ -139,7 +153,8 @@ mod tests {
                 },
             ),
         ],
-        alone: &["app-ios-27"],
+        alone: &["app-ios-27", "app-android-17"],
+        beside: &[&["app-android-17", "app-ios-27"]],
         floors: &[],
         ios: ("27.3", "17.5"),
         android_low_chrome: 124,
@@ -167,7 +182,7 @@ mod tests {
         assert_eq!(
             named(&LANES, "ipad"),
             Err(
-                "unknown lane: ipad (the lanes: chrome, firefox, android, firefox-low, app-ios-27)"
+                "unknown lane: ipad (the lanes: chrome, firefox, android, firefox-low, app-ios-27, app-android-17)"
                     .to_owned()
             )
         );
@@ -229,5 +244,27 @@ mod tests {
             Ok(())
         );
         assert_eq!(beside(&LANES, "app-ios-27", &[]), Ok(()));
+        // Two app lanes of one group beside each other, a project's own
+        // lock no lane; a browser lane still refused beside either.
+        assert_eq!(
+            beside(
+                &LANES,
+                "app-ios-27",
+                &running(&["app-android-17", "app-android"])
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            beside(&LANES, "app-android-17", &running(&["app-ios-27"])),
+            Ok(())
+        );
+        assert_eq!(
+            beside(
+                &LANES,
+                "app-ios-27",
+                &running(&["app-android-17", "firefox"])
+            ),
+            Err("app-ios-27 runs alone: firefox running in this repo".to_owned())
+        );
     }
 }

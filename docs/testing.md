@@ -850,15 +850,15 @@ cargo xtask lane app-ipad-27
   another system is refused with the apps' lanes, and a new major renames
   its lane.
 
-The three app lanes, one after another:
+The three app lanes: Android's beside the iPhone's, then the iPad's, in
+this one checkout:
 
 ```bash
 cargo xtask lane apps
 ```
 
-- **The iOS lanes in a second checkout (`E2E_IOS_CHECKOUT`) are not on
-  shared CI's bar:** waiting for the maintainer's call (2026-12-20); `apps`
-  runs its three one at a time.
+- **One app build at a time** (shared CI's `lane-turn app-build`): the
+  lanes beside each other wait their turn to build.
 
 An app's lane on a release build, the tests R8 or a store's build could
 break, in `target/e2e/app-android-17-release/`:
@@ -962,9 +962,10 @@ link going to Safari, the app woken on the same document. First run
 green, 3 of 3 on each (2026-12-02). As an islands app on this stack
 tests its own.
 
-- **An app's lane runs alone** (the settings' `alone`): an app lane is
-  refused while other lanes of this repo run, and any lane beside an app
-  lane; a stopped lane stops its app's build too.
+- **An app's lane runs alone** (the settings' `alone`) but for Android's
+  beside one iOS app lane (`beside`): an app lane is refused while other
+  lanes of this repo run, the iPhone's and the iPad's never together; a
+  stopped lane stops its app's build too.
 
 - **The site is paused, not cut** (`kill -STOP` on the lane's
   `server.pid`, resumed whatever happens): a Simulator shares the Mac's

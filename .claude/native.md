@@ -19,7 +19,7 @@ None: no capabilities file, so the site calls no Tauri command. The app asks the
 
 - `cargo xtask lane app-android-17` (Android): `e2e/tests/app.rs`, the start page, offline and back.
 - `cargo xtask lane app-ios-27` and `app-ipad-27` (the iPhone app, and the same app on an iPad, through Appium): `e2e/tests/app_ios.rs`, the start page handing over, the site paused and back, another site's link going to Safari; first run green, 3 of 3 on each (2026-12-02).
-- `cargo xtask lane apps` runs the three one at a time (e2e/apps.sh), in a full run's third round on the development Mac (`cargo xtask full m5`); only on the maintainer's word. What a lane cannot drive: `docs/testing.md`, the checks by hand.
+- `cargo xtask lane apps` runs Android's beside the iPhone's, then the iPad's (e2e/apps.sh), in a full run's third round on the development Mac (`cargo xtask full m5`); only on the maintainer's word. What a lane cannot drive: `docs/testing.md`, the checks by hand.
 
 ## Calls
 

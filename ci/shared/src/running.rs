@@ -145,12 +145,14 @@ pub fn running_word(args: &[std::ffi::OsString]) -> u8 {
     0
 }
 
-/// The word `lane-hold <name> <pid>`: the lock taken, `held` said, kept
-/// until the process `pid` is gone; refused, exit 1, where another holds
-/// it. Both said on standard output, the one line its caller reads.
+/// The words `lane-hold <name> <pid>` and `lane-turn <name> <pid>`: the
+/// lock taken, `held` said, kept until the process `pid` is gone. Where
+/// another holds it, `lane-hold` refuses, exit 1, its refusal on standard
+/// output, the one line its caller reads; `lane-turn` waits its turn (one
+/// app build at a time), 130 where stopped first, 1 where `pid` is gone.
 pub fn hold_word(args: &[std::ffi::OsString]) -> u8 {
-    let Some(&[_, name, raw]) = words::texts(args).as_deref() else {
-        eprintln!("usage: cargo xtask lane-hold <name> <pid>");
+    let Some(&[word, name, raw]) = words::texts(args).as_deref() else {
+        eprintln!("usage: cargo xtask lane-hold|lane-turn <name> <pid>");
         return 2;
     };
     let Some((pid, number)) = raw
@@ -158,18 +160,26 @@ pub fn hold_word(args: &[std::ffi::OsString]) -> u8 {
         .ok()
         .and_then(|number| Some((pid_of(i32::try_from(number).ok()?)?, number)))
     else {
-        eprintln!("shared-ci lane-hold: {raw} is no process id");
+        eprintln!("shared-ci {word}: {raw} is no process id");
         return 2;
     };
-    let root = match git::root_for("lane-hold") {
+    let root = match git::root_for(word) {
         Ok(root) => root,
         Err(code) => return code,
     };
-    let _lock = match take(&root, name, number) {
-        Ok(lock) => lock,
-        Err(said) => {
-            println!("{said}");
-            return 1;
+    if steps::watch_signals().is_err() {
+        return 1;
+    }
+    let _lock = loop {
+        match take(&root, name, number) {
+            Ok(lock) => break lock,
+            Err(said) if word == "lane-hold" => {
+                println!("{said}");
+                return 1;
+            }
+            Err(_) if steps::stopped() => return 130,
+            Err(_) if test_kill_process(pid).is_err() => return 1,
+            Err(_) => thread::sleep(POLL),
         }
     };
     let mut out = std::io::stdout();
