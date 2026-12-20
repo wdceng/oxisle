@@ -145,6 +145,9 @@ moves to `tried-and-dropped.md`.
   3,200 lines of shell in two projects, once in Rust. This project keeps
   its settings (`apps`, `tauri`); `e2e/apps.sh`, `src-tauri/app-for.sh`,
   `devices.sh`, `screens.sh` and `ci/lib.sh` are gone.
+- 2026-12-20: **No shell left: `cargo xtask check` and `cargo xtask
+  merge` alone,** the maintainer's call. `ci/check.sh` and `ci/merge.sh`
+  only called them, a second way in for one job.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

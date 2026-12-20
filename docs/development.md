@@ -135,7 +135,7 @@ change reaches; prints `green:` and what ran, or the first that failed
 and its output's file:
 
 ```bash
-ci/check.sh
+cargo xtask check
 ```
 
 - **What it runs:** fmt's check and both halves' clippy always; the
@@ -167,7 +167,7 @@ cargo fmt
   goes in a commit of its own.
 
 Clippy on the server half, every crate of the workspace (`migration`
-too), as `ci/check.sh` runs it:
+too), as `cargo xtask check` runs it:
 
 ```bash
 cargo clippy --workspace --all-targets -- -D warnings
@@ -190,7 +190,7 @@ npm run lint
 ```
 
 The hand-written scripts by shellcheck (`docs/prerequisites.md`), as
-`ci/check.sh` runs it where a script changed: every script, tracked or
+`cargo xtask check` runs it where a script changed: every script, tracked or
 new (`xtask/src/main.rs`'s `shellcheck_skip` names none); prints
 nothing when clean:
 

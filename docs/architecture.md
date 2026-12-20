@@ -457,7 +457,7 @@ autumn takes the later.
 
 ## The Checks
 
-A task's checks are `ci/check.sh` (`development.md`, "Lint and Format"),
+A task's checks are `cargo xtask check` (`development.md`, "Lint and Format"),
 its runs `cargo xtask run` (`testing.md`, "The runs at a hash"). The workflow
 kept for a project that turns Actions on is listed once, in `testing.md`,
 "CI".
@@ -474,7 +474,7 @@ the CLI for `loco new`, which is done.
   Everything else stays a server-rendered `#[component]`.
 - Islands go in `src/islands.rs`, the only module in `lib.rs` without an
   `ssr` gate, since both halves compile it. Everything under `views/` is
-  server only. Check both halves: `ci/check.sh`.
+  server only. Check both halves: `cargo xtask check`.
 - Keep an island a thin wrapper and pass content in as `children`, which
   render on the server only and stay out of the wasm. `style/tailwind.css`
   sets Leptos's `<leptos-island>` / `<leptos-children>` wrappers to
