@@ -1149,7 +1149,7 @@ mod tests {
 
     /// Every iPhone icon is a PNG without an alpha channel: App Store
     /// Connect refuses an App Store icon that has one, and Tauri's icon tool
-    /// writes them with one (`opaque.swift`, docs/development.md, Icons).
+    /// writes them with one (`cargo xtask opaque`, docs/development.md, Icons).
     #[test]
     fn the_iphones_icons_have_no_alpha_channel() {
         let icons = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1333,7 +1333,7 @@ mod tests {
             root.join("gen/apple/Sources"),
             root.join("app-mark/ios/Sources"),
         ];
-        let mut files = vec![root.join("opaque.swift")];
+        let mut files = Vec::new();
         while let Some(folder) = folders.pop() {
             for entry in std::fs::read_dir(&folder)
                 .expect("a native folder")
@@ -1522,13 +1522,10 @@ mod tests {
     #[test]
     fn no_swift_call_answers_from_the_main_queue() {
         let mut found = Vec::new();
-        for (file, source) in [
-            (
-                "AppMarkPlugin.swift",
-                include_str!("../app-mark/ios/Sources/AppMarkPlugin.swift"),
-            ),
-            ("opaque.swift", include_str!("../opaque.swift")),
-        ] {
+        for (file, source) in [(
+            "AppMarkPlugin.swift",
+            include_str!("../app-mark/ios/Sources/AppMarkPlugin.swift"),
+        )] {
             if source.contains("DispatchQueue.main.sync") {
                 found.push(format!("{file}: DispatchQueue.main.sync"));
             }

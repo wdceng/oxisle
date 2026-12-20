@@ -1,6 +1,7 @@
 //! The project's CI files' own rules: the app's sources, the watcher's job,
 //! the shared copy held to its pin, and the scan's own parts (its ports,
-//! buckets and pins, held to shared CI's). The lanes, the apps' lanes, the
+//! buckets and pins, held to shared CI's), xtask's own `opaque` given an
+//! icon. The lanes, the apps' lanes, the
 //! site and the full run are shared CI's, tested there. Nothing here starts
 //! a site, a browser or a device. As an islands app on this stack tests its
 //! own.
@@ -375,4 +376,37 @@ fn the_docs_name_the_scanners_shared_ci_pins() {
         read("security/README.md").contains(&said),
         "security/README.md: {said}"
     );
+}
+
+/// `cargo xtask opaque` takes an icon's alpha channel out (IHDR's colour
+/// type 6 to 2) and names a file it cannot read, exit 1, leaving it as it
+/// was: the word the iPhone's icons go through (docs/development.md,
+/// Icons), run here at every hash since xtask's own tests are not.
+#[test]
+fn the_opaque_word_takes_an_icons_alpha_out() {
+    let folder = std::env::temp_dir().join(format!("scripts-opaque-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a scratch folder");
+    let icon = folder.join("icon.png");
+    fs::copy("public/favicon/favicon-32x32.png", &icon).expect("an icon with alpha");
+    assert_eq!(fs::read(&icon).expect("the icon").get(25), Some(&6));
+    let done = Command::new(ci_bin())
+        .arg("opaque")
+        .arg(&icon)
+        .output()
+        .expect("the word runs");
+    assert!(done.status.success(), "{}", stderr(&done));
+    assert_eq!(fs::read(&icon).expect("the icon").get(25), Some(&2));
+    let broken = folder.join("broken.png");
+    fs::write(&broken, "not a png").expect("a broken file");
+    let refused = Command::new(ci_bin())
+        .arg("opaque")
+        .arg(&broken)
+        .output()
+        .expect("the word runs");
+    let said = stderr(&refused);
+    let kept = fs::read_to_string(&broken).expect("kept");
+    fs::remove_dir_all(&folder).expect("cleaned");
+    assert_eq!(refused.status.code(), Some(1), "{said}");
+    assert!(said.contains("broken.png: not read"), "{said}");
+    assert_eq!(kept, "not a png");
 }
