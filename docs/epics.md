@@ -276,7 +276,7 @@ comes with an epic's first task.
 | E3t2s5 | Merged | Shared CI re-pinned to `v1.22.0` (by ci, the maintainer's go, 2026-12-20): the scan's sign-in is shared CI's (`Scan.sign_in`), `xtask/src/sign_in.rs` and `http.rs` deleted; `own_lanes` and `own_command` gone | cc3c3171 |
 | E3t2s6 | Merged | `serde_json` dropped from the xtask: nothing uses it since the sign-in moved to shared CI | 718d7bcc |
 | E3t2s7 | Merged | Shared CI re-pinned to `v1.24.1` (by ci, the maintainer's go, 2026-12-20): `cargo xtask check` runs the xtask's fmt where `xtask/` changed | 3d24e458 |
-| E3t2s8 | Testing | Shared CI re-pinned to `v1.36.0` (the maintainer's "go all", relayed by ci, 2026-12-20): the docs' pasted recipes swapped for its words (`green`, `dist`, `release-try`, `wasm-size`, `watcher`), `ci/watch.plist` deleted; the icons stay a line, no drawings as files | |
+| E3t2s8 | Merged | Shared CI re-pinned to `v1.36.0` (the maintainer's "go all", relayed by ci, 2026-12-20): the docs' pasted recipes swapped for its words (`green`, `dist`, `release-try`, `wasm-size`, `watcher`), `ci/watch.plist` deleted; the icons stay a line, no drawings as files | ab1a6095 |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
@@ -284,6 +284,7 @@ comes with an epic's first task.
 | E3t3s5 | Merged | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | 5ca5b4c5 |
 | E3t3s6 | Merged | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | d5a86122 |
 | E3t3s7 | Merged | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
+| E3t3s8 | Testing | The chromedriver fetched by hand with shared CI's `cargo xtask fetch-chromedriver`, in place of curl and unzip (`docs/prerequisites.md`) | |
 
 ## E4: security and the scan
 
