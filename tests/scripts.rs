@@ -1,6 +1,6 @@
 //! The hand-written scripts' own rules, run: `e2e/apps.sh`'s refusal of an
-//! app lane on another system, its failed build, its emulator's crash and
-//! its stops, the scripts' target folder, the watcher's job, the shared
+//! app lane on another system, its failed build, its build's turn and its
+//! stops, the scripts' target folder, the watcher's job, the shared
 //! copy held to its pin, and the scan's own parts (its ports, buckets and
 //! pins, held to shared CI's), read by running the scripts' own lines in
 //! bash. The browser lanes, the site and the full run are shared CI's,
@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::OnceLock,
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 /// A bash 4.4 or newer, as the scripts need (Homebrew's on the Macs): the
@@ -257,21 +257,35 @@ fn an_old_bash_is_refused_with_its_reason_before_anything_starts() {
     );
 }
 
+/// `built` from apps.sh run in `scratch`, a git repo of its own (shared
+/// CI's turn is taken under its root), its app-for.sh the stand-in given:
+/// what it said.
+fn built_in(scratch: &Scratch, app_for: &str) -> Output {
+    scratch.executable("src-tauri/app-for.sh", app_for);
+    git(scratch.path(), &["init", "-q"]);
+    let built = function("e2e/apps.sh", "built");
+    let mut command = Command::new(bash());
+    command
+        .arg("-c")
+        .arg(format!(
+            "set -euo pipefail\nci_bin='{}' root=$1 lane=$1 site=5180\n{built}\nif path=$(built ios); then echo \"built $path\"; else echo \"failed $?\"; fi",
+            ci_bin()
+        ))
+        .arg("bash")
+        .arg(scratch.str())
+        .current_dir(scratch.path())
+        .env("CI_BIN", ci_bin())
+        .stdin(Stdio::null());
+    command.output().expect("bash runs")
+}
+
 /// A lane's app build that fails is a failure to its caller, the build's
 /// own status, inside the `$(…) ||` apps.sh calls it in (the review of
 /// 2026-12-02: errexit is off there, and a failed build read as built).
 #[test]
 fn a_failed_app_build_is_said_failed() {
     let scratch = Scratch::new("built");
-    scratch.executable("src-tauri/app-for.sh", "#!/bin/sh\necho partial\nexit 3\n");
-    let built = function("e2e/apps.sh", "built");
-    let said = run(
-        &format!(
-            "root=$1 lane=$1 site=5180\n{built}\nif path=$(built ios); then echo \"built $path\"; else echo \"failed $?\"; fi"
-        ),
-        &[scratch.str()],
-        &[],
-    );
+    let said = built_in(&scratch, "#!/bin/sh\necho partial\nexit 3\n");
     assert!(said.status.success(), "{}", stderr(&said));
     assert_eq!(stdout(&said).trim(), "failed 3");
     assert!(
@@ -280,71 +294,39 @@ fn a_failed_app_build_is_said_failed() {
     );
 }
 
-/// A macOS crash report of an emulator's process `pid`, its parent
-/// `parent`, the crashed thread's top frame `top`.
-fn crash_report(pid: u32, parent: u32, top: &str) -> String {
-    format!(
-        "{{\"app_name\":\"qemu-system-aarch64\"}}\n{{\"pid\":{pid},\"parentPid\":{parent},\"threads\":[{{\"frames\":[{{\"symbol\":\"idle\"}}]}},{{\"triggered\":true,\"frames\":[{{\"symbol\":\"{top}\"}},{{\"symbol\":\"main\"}}]}}]}}\n"
-    )
-}
-
-/// The lane's own emulator's crash is said with its top frame and its
-/// report, by its process or its parent; another emulator's, and a report
-/// older than the lane's start, are not; with no emulator, nothing.
+/// An app's build holds the one turn while it runs (shared CI's
+/// `lane-turn app-build`), so lanes beside each other build one at a time,
+/// and lets it go with the build.
 #[test]
-fn the_lanes_emulators_crash_is_said_with_its_top_frame() {
-    let scratch = Scratch::new("emulator-crash");
-    let reports = "home/Library/Logs/DiagnosticReports";
-    let started = scratch.write("lane/started", "");
-    let now = SystemTime::now();
-    let set_age = |path: &Path, seconds: u64| {
-        fs::File::options()
-            .write(true)
-            .open(path)
-            .and_then(|file| file.set_modified(now - Duration::from_secs(seconds)))
-            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    };
-    set_age(&started, 60);
-    let ours = scratch.write(
-        &format!("{reports}/qemu-system-aarch64-2026-11-19-120000.ips"),
-        &crash_report(4242, 1, "vkQueueSubmit"),
+fn an_app_build_holds_the_turn_while_it_runs() {
+    let scratch = Scratch::new("turn");
+    let said = built_in(
+        &scratch,
+        "#!/bin/sh\ncd \"$(dirname \"$0\")/..\"\nlanes=$(\"$CI_BIN\" lanes-running)\necho \"$lanes\"\n",
     );
-    let child = scratch.write(
-        &format!("{reports}/qemu-system-aarch64-2026-11-19-120001.ips"),
-        &crash_report(4300, 4242, "gfxstream_decode"),
-    );
-    scratch.write(
-        &format!("{reports}/qemu-system-aarch64-2026-11-19-120002.ips"),
-        &crash_report(999, 1, "the_other_lanes"),
-    );
-    let old = scratch.write(
-        &format!("{reports}/qemu-system-aarch64-2026-11-19-110000.ips"),
-        &crash_report(4242, 1, "an_earlier_run"),
-    );
-    set_age(&old, 120);
-    let emulator_crash = function("e2e/apps.sh", "emulator_crash");
-    let crashed = |pid: &str| {
-        let said = run(
-            &format!("emulator_pid=$1 lane=$2\n{emulator_crash}\nemulator_crash"),
-            &[pid, scratch.path().join("lane").to_str().expect("UTF-8")],
-            &[("HOME", scratch.path().join("home").to_str().expect("UTF-8"))],
+    assert!(said.status.success(), "{}", stderr(&said));
+    assert_eq!(stdout(&said).trim(), "built app-build");
+    let after = Command::new(ci_bin())
+        .arg("lanes-running")
+        .current_dir(scratch.path())
+        .output()
+        .expect("shared CI's binary runs");
+    // The hold polls its build's process: gone within a few of its ticks.
+    let mut held = stdout(&after);
+    for _ in 0..20 {
+        if held.trim().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        held = stdout(
+            &Command::new(ci_bin())
+                .arg("lanes-running")
+                .current_dir(scratch.path())
+                .output()
+                .expect("shared CI's binary runs"),
         );
-        assert!(said.status.success(), "{}", stderr(&said));
-        let mut lines: Vec<String> = stdout(&said).lines().map(str::to_string).collect();
-        lines.sort();
-        lines
-    };
-    assert_eq!(
-        crashed("4242"),
-        [
-            format!(
-                "the emulator crashed: gfxstream_decode ({})",
-                child.display()
-            ),
-            format!("the emulator crashed: vkQueueSubmit ({})", ours.display()),
-        ]
-    );
-    assert!(crashed("").is_empty());
+    }
+    assert_eq!(held.trim(), "", "the turn still held after the build");
 }
 
 /// git run in `folder`: what it printed.

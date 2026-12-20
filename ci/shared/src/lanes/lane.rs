@@ -426,9 +426,16 @@ impl Lane<'_> {
             given.to_vec()
         };
         let passed = self.tee(&args)?;
-        // An emulator's crash buffer, kept where it holds anything.
+        // An emulator's crash buffer and macOS's reports of its process,
+        // kept where they hold anything.
         if let (Some(Given::Emulator { .. }), Some(booted)) = (&self.device, &self.booted) {
-            let crashed = devices::crash_log(&booted.id);
+            let mut crashed = devices::crash_log(&booted.id);
+            if let Some(pid) = booted.emulator_pid() {
+                for line in devices::emulator_crashes(&self.dir, pid) {
+                    crashed.push_str(&line);
+                    crashed.push('\n');
+                }
+            }
             if !crashed.trim().is_empty() {
                 let _ = fs::write(self.path("crash.txt"), crashed);
             }

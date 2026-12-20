@@ -26,6 +26,7 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   site-up <lane> <site> [<driver>]   the site and the driver up within a minute
   ports-free <port>…                 each port free, or exit 1
   lane-hold <name> <pid>             a lane's name held while its process lives
+  lane-turn <name> <pid>             the same, its turn waited for (one app build at a time)
   lanes-running                      the lanes and the scan running here
   lane-ports <lane>                  its ports: site smtp web driver wda
   lane-device <lane>                 its device: simulator <name>, emulator <avd> <port>, or none
@@ -37,7 +38,8 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   full m1|m5                         the Mac's rounds of the full run, to the results log
   lane-boot <lane>                   its device booted, its id and driver said, held until a TERM
   lane-stop <lane> <id>              a device a lane left, shut down
-  lane-summary <lane>                its summary from its folder's files, as a bar says it
+  emulator-crashes <folder> <pid>    macOS's crash reports of that emulator since the lane's seed
+  lane-summary <lane> [<folder>]     its summary from its folder's files, as a bar says it
   fetch-chromedriver <major> <dir>   chromedriver for Chrome's major, into the folder
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
@@ -58,7 +60,7 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         return Ok(code);
     }
     match word.to_str().unwrap_or_default() {
-        "lane-hold" => Ok(running::hold_word(args)),
+        "lane-hold" | "lane-turn" => Ok(running::hold_word(args)),
         "lanes-running" => Ok(running::running_word(args)),
         "run" => run::run(settings, args),
         "watch" => watch::watch(settings, args),

@@ -38,6 +38,13 @@ pub struct Booted {
     emulator: Option<Child>,
 }
 
+impl Booted {
+    /// The emulator's process id; none for a Simulator.
+    pub fn emulator_pid(&self) -> Option<u32> {
+        self.emulator.as_ref().map(Child::id)
+    }
+}
+
 impl Drop for Booted {
     fn drop(&mut self) {
         if self.id.is_empty() {
@@ -354,6 +361,49 @@ pub fn why(dir: &Path, name: &str, id: &str) -> String {
     )
 }
 
+/// The emulator `pid`'s crashes in macOS's reports since the lane's seed
+/// (`dir`'s seed.log), by its process or its parent, so the other Android
+/// lane's crash beside it is not taken for this one's: each its top frame
+/// and its report.
+pub fn emulator_crashes(dir: &Path, pid: u32) -> Vec<String> {
+    let since = fs::metadata(dir.join("seed.log"))
+        .and_then(|meta| meta.modified())
+        .ok();
+    let reports = log::home()
+        .unwrap_or_default()
+        .join("Library/Logs/DiagnosticReports");
+    crashes(&reports, since, pid)
+}
+
+/// `emulator_crashes` from the reports in `reports`.
+fn crashes(reports: &Path, since: Option<std::time::SystemTime>, pid: u32) -> Vec<String> {
+    reports_since(reports, since, |name| {
+        name.starts_with("qemu-system-") && name.ends_with(".ips")
+    })
+    .iter()
+    .filter_map(|path| {
+        let text = fs::read_to_string(path).ok()?;
+        let body = text.split_once('\n')?.1;
+        let report: serde_json::Value = serde_json::from_str(body).ok()?;
+        let named = |key: &str| report.get(key).and_then(serde_json::Value::as_u64);
+        if named("pid") != Some(u64::from(pid)) && named("parentPid") != Some(u64::from(pid)) {
+            return None;
+        }
+        let top = report
+            .get("threads")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|threads| {
+                threads.iter().find(|thread| {
+                    thread.get("triggered").and_then(serde_json::Value::as_bool) == Some(true)
+                })
+            })
+            .and_then(|thread| thread.get("frames")?.get(0)?.get("symbol")?.as_str())
+            .unwrap_or("?");
+        Some(format!("the emulator crashed: {top} ({})", path.display()))
+    })
+    .collect()
+}
+
 /// The emulator `id`'s crash buffer, as adb's logcat keeps it.
 pub fn crash_log(id: &str) -> String {
     let adb = format!("{}/platform-tools/adb", android_sdk());
@@ -617,6 +667,53 @@ mod tests {
             "124"
         );
         assert_eq!(version_name("nothing"), "");
+    }
+
+    /// A macOS crash report: its header's line, then its body.
+    fn report(pid: u32, parent: u32, top: &str) -> String {
+        format!(
+            "{{\"app_name\":\"qemu-system-aarch64\"}}\n{{\"pid\":{pid},\"parentPid\":{parent},\"threads\":[{{\"frames\":[{{\"symbol\":\"idle\"}}]}},{{\"triggered\":true,\"frames\":[{{\"symbol\":\"{top}\"}},{{\"symbol\":\"main\"}}]}}]}}\n"
+        )
+    }
+
+    /// The lane's own emulator's crash is said with its top frame, by its
+    /// process or its parent; another emulator's, and an older report, not.
+    #[test]
+    fn the_lanes_emulators_crash_is_said_with_its_top_frame() {
+        let reports = std::env::temp_dir().join(format!("emulator-crash-{}", std::process::id()));
+        fs::create_dir_all(&reports).expect("a folder");
+        let now = std::time::SystemTime::now();
+        let write = |name: &str, text: String, age: u64| {
+            let path = reports.join(name);
+            fs::write(&path, text).expect("a report");
+            File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(now - Duration::from_secs(age)))
+                .expect("its age");
+            path
+        };
+        let ours = write(
+            "qemu-system-aarch64-1.ips",
+            report(4242, 1, "vkQueueSubmit"),
+            0,
+        );
+        let child = write(
+            "qemu-system-aarch64-2.ips",
+            report(4300, 4242, "gfxstream"),
+            0,
+        );
+        write("qemu-system-aarch64-3.ips", report(999, 1, "the_other"), 0);
+        write("qemu-system-aarch64-0.ips", report(4242, 1, "earlier"), 120);
+        let said = crashes(&reports, Some(now - Duration::from_secs(60)), 4242);
+        let _ = fs::remove_dir_all(&reports);
+        assert_eq!(
+            said,
+            [
+                format!("the emulator crashed: vkQueueSubmit ({})", ours.display()),
+                format!("the emulator crashed: gfxstream ({})", child.display()),
+            ]
+        );
     }
 
     #[test]

@@ -26,7 +26,9 @@
 # shared CI's words (`cargo xtask`, ci/shared/src/site.rs, lanes/); the
 # app's build, its device, its starts and its driver are this script's.
 # An app's lane runs alone (`alone`): its emulator or Simulator beside other
-# devices stopped answering its driver.
+# devices stopped answering its driver. Android's beside one iOS lane at a
+# time (`beside`), the iPhone's and the iPad's never together, each app
+# built in its turn.
 
 if ((BASH_VERSINFO[0] < 4)); then
   echo "e2e/apps.sh needs bash 4 or newer (Homebrew's), not $BASH_VERSION: run it from a login shell (zsh -l) or put /opt/homebrew/bin first in PATH" >&2
@@ -148,11 +150,25 @@ fi
 app_id=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["identifier"])' "$root/src-tauri/tauri.conf.json")
 
 # The app built for the lane's site on `platform` (src-tauri/app-for.sh),
-# its path printed. The build runs as a process of the lane's own, its id in
-# the lane's `app-build.pid`, so a lane stopped mid-build stops it too
-# (`stop`), never leaving it to write into the next lane's build.
+# its path printed. One app build at a time (shared CI's `lane-turn`), the
+# lanes beside each other waiting their turn: the build's own process holds
+# it, so it goes with the build. The build runs as a process of the lane's
+# own, its id in the lane's `app-build.pid`, so a lane stopped mid-build
+# stops it too (`stop`), never leaving it to write into the next lane's
+# build.
 built() {
-  "$root/src-tauri/app-for.sh" "$1" "http://localhost:$site" >"$lane/app-path.txt" &
+  (
+    # This subshell's own id, the build's once it execs: read here, since
+    # inside `<(…)` it would be that substitution's.
+    build_pid=$BASHPID
+    exec {turn}< <("$ci_bin" lane-turn app-build "$build_pid")
+    read -r said <&"$turn" || said=
+    if [[ $said != held ]]; then
+      echo "the app build's turn was not taken: ${said:-stopped}" >&2
+      exit 1
+    fi
+    exec "$root/src-tauri/app-for.sh" "$1" "http://localhost:$site"
+  ) >"$lane/app-path.txt" &
   echo "$!" >"$lane/app-build.pid"
   # Its status returned by hand: inside the caller's `$(…) ||`, errexit is
   # off, and a failed build would read as built.
@@ -492,24 +508,11 @@ print(found[0] if found else "")' "$runtime" "$device_name")
 }
 
 # The lane's emulator crashed during the run: said with the crash's top
-# frame and its report. macOS's report names the process and its parent, so
-# another lane's crash is not taken for this one's.
+# frame and its report, by its process or its parent, since the lane's seed
+# (shared CI's `emulator-crashes`, as its own lanes' crash.txt).
 emulator_crash() {
   [[ -n $emulator_pid ]] || return 0
-  find "$HOME/Library/Logs/DiagnosticReports" -name 'qemu-system-*.ips' -newer "$lane/started" 2>/dev/null |
-    python3 -I -c '
-import json, sys
-pid = int(sys.argv[1])
-for path in sys.stdin.read().split():
-    try:
-        report = json.loads(open(path).read().split("\n", 1)[1])
-    except (OSError, ValueError, IndexError):
-        continue
-    if pid not in (report.get("pid"), report.get("parentPid")):
-        continue
-    frames = [t for t in report.get("threads", []) if t.get("triggered")]
-    top = frames[0]["frames"][0].get("symbol", "?") if frames and frames[0].get("frames") else "?"
-    print(f"the emulator crashed: {top} ({path})")' "$emulator_pid"
+  "$ci_bin" emulator-crashes "${lane#"$root"/}" "$emulator_pid"
 }
 
 # Shut the lane's device down.
@@ -551,12 +554,10 @@ fi
 
 # A fresh lane: the pages a failed test left, the skipped tests, the
 # broken lane's mark, its counts, the tests it never ran, the engine and
-# the starts (e2e/src/session.rs), one run's never naming the next's. The
-# start mark: the reports newer than it are this lane's.
+# the starts (e2e/src/session.rs), one run's never naming the next's.
 rm -f "$lane/skipped.txt" "$lane/no-session" "$lane/no-session.txt" "$lane/session-failures" \
   "$lane/hung-sessions" "$lane/not-run.txt" "$lane/engine.txt" "$lane/started.txt" "$lane"/why-*.txt
 rm -rf "$lane/failures"
-touch "$lane/started"
 
 # The lane's tests each a `run_step`, so a lane stopped by TERM ends them
 # too; a foreground child gets no signal and would run on.

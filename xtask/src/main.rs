@@ -25,7 +25,7 @@ const ALL_AT_ONCE: &[&str] = &[
     "chrome",
     "edge",
 ];
-// The apps' lanes, each alone, run by e2e/apps.sh.
+// The apps' lanes, run by e2e/apps.sh, alone but for `beside`.
 const APPS: &[&str] = &["app-android-17", "app-ios-27", "app-ipad-27"];
 // A full run's halves (E2E_MAC): the test machine's (m1) side by side, no
 // emulator among them; the development Mac's (m5) emulators one at a time.
@@ -222,6 +222,12 @@ fn main() -> ExitCode {
                 ),
             ],
             alone: APPS,
+            // Android's app lane beside one iOS app lane at a time, each
+            // app built in its turn; the iPhone's and the iPad's apart.
+            beside: &[
+                &["app-android-17", "app-ios-27"],
+                &["app-android-17", "app-ipad-27"],
+            ],
             floors: &[("chrome-low", 124), ("firefox-low", 128)],
             ios: ("27.3", "17.5"),
             android_low_chrome: 124,
@@ -240,7 +246,7 @@ fn main() -> ExitCode {
                 ("beta", &[BETA]),
                 (
                     "apps",
-                    &[&["app-android-17"], &["app-ios-27"], &["app-ipad-27"]],
+                    &[&["app-android-17", "app-ios-27"], &["app-ipad-27"]],
                 ),
             ],
             big_mac: &[("high", ALL_AT_ONCE), ("all", ALL_AT_ONCE)],
