@@ -407,7 +407,7 @@ fn the_apps_sources_are_what_its_tests_read() {
 /// (the runs' own is shared CI's).
 #[test]
 fn the_runs_and_lanes_drop_a_callers_target_folder() {
-    for script in ["e2e/apps.sh", "src-tauri/screens.sh", "src-tauri/links.sh"] {
+    for script in ["e2e/apps.sh", "src-tauri/screens.sh"] {
         let text = read(script);
         let unset = text.find("\nunset CARGO_TARGET_DIR\n");
         let first_source = text.find("\nsource ");

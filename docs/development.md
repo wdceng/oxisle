@@ -569,13 +569,6 @@ where not up, photographed; `--https://<site>` for another (`testing.md`,
 src-tauri/screens.sh
 ```
 
-The links that leave the app tapped on the Android phone's emulator, each
-to its own app, the app staying (`testing.md`, "The app on the phones"):
-
-```bash
-src-tauri/links.sh
-```
-
 The build for TestFlight and the App Store, `version` raised first
 (below), signed for App Store Connect, the first one making the Apple
 Distribution certificate and its profile; it ends with the `.ipa`'s path,
@@ -760,8 +753,7 @@ The phones:
   home screen.
 - **Android builds with Java 21,** the one tested here: Gradle before 9.8
   failed on Java 27 ("Unsupported class file major version 71").
-  `screens.sh`,
-  `links.sh` and the app's browser-test lane set it (`app-for.sh`); without the profile line
+  `screens.sh` and the app's browser-test lane set it (`app-for.sh`); without the profile line
   (`prerequisites.md`), put
   `JAVA_HOME=$(/usr/libexec/java_home -v 21)` on `cargo tauri android`.
 - **Play signs what it hands out with its own key** (Play App Signing):

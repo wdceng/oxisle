@@ -25,7 +25,7 @@ The low bar (`docs/testing.md`, "The Low Bar"): Chrome 124, Firefox 128, Safari 
 - The stylesheet: `style/tailwind.css`.
 - The hand-written JS: `public/js/`, its unit tests in `tests/js/` (`npm test`); the app's start page `src-tauri/offline/index.html`.
 - The scripts' own tests: `tests/scripts.rs`, in the suite.
-- The scripts: `e2e/apps.sh` (the app lanes), `xtask/src/{sign_in,pin,linux}.rs` (the scan's sign-in, shared CI's copy, the Linux app's Docker build; their unit tests in the xtask crate), `src-tauri/{app-for,devices,links,screens}.sh`, `src-tauri/opaque.swift` (a build script).
+- The scripts: `e2e/apps.sh` (the app lanes), `xtask/src/{sign_in,pin,linux}.rs` (the scan's sign-in, shared CI's copy, the Linux app's Docker build; their unit tests in the xtask crate), `src-tauri/{app-for,devices,screens}.sh`, `src-tauri/opaque.swift` (a build script).
 - The native files: `MainActivity.kt` and `RenderGuard.kt` in `src-tauri/gen/android`, the rest of `gen/` Tauri's; the iPhone's plugin `src-tauri/app-mark/` (`AppMarkPlugin.swift`, its crate).
 - The config: `config/*.yaml`, `src-tauri/tauri.conf.json`, the Android manifest; no `capabilities/`.
 

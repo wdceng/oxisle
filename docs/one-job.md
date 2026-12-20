@@ -149,7 +149,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The app: a window on the live site, on desktops and phones | `src-tauri/`, `run` in `src/lib.rs`, its start page `offline/index.html` and its script `offline/start.js`, the app's one script; the phones' projects in `gen/` | `src-tauri/` |
 | A link that leaves the site in the app (a call, a mail, a text, another app, another site), handed to the system; any other scheme nowhere | `destination` in `src/lib.rs`, the system's schemes `SYSTEM_SCHEMES`, the site from `site_of` | `src-tauri/` |
 | Pictures of the app on each device `testing.md` lists, one at a time, booted where it is off | `screens.sh` | `src-tauri/` |
-| The app's links that leave it, tapped on the Android emulator | `links.sh` | `src-tauri/` |
+| The app's links that leave it (a call, a mail, a text, another site, a new tab), tapped on the Android app's lane | `opens_its_app` and its neighbours in `e2e/tests/app.rs`, `app_brought_back_from` | `e2e/` |
 | Android's webview client: wry's own, wrapped, a dead renderer's answer added (the app started again, once a minute at most); never a client of the app's own beside wry's | `RenderGuard`, `guarded` and `survived` in `MainActivity.kt` | `src-tauri/gen/android/` |
 | A script the app runs in the page | a function in a file of `in-page/`, run by `inPage` (`MainActivity.kt`) | `src-tauri/` |
 | What the device scripts share: the site, the builds with it, an emulator up with the app open, the devices shut down | `devices.sh` (sourced) | `src-tauri/` |

@@ -4,8 +4,7 @@ It's all Rust to build and run, no Node.js. Tailwind, wasm-bindgen and
 wasm-opt are standalone binaries that cargo-leptos downloads on first use.
 Node 24+ runs the checks: the suite itself, whose Alpine test parses every
 expression with Alpine's own CSP build (`tests/js/alpine.mjs`), the lint of
-the stylesheet and of `public/js/` (`npm run lint`), and
-`src-tauri/links.sh`, which reads the app's page with Node's WebSocket.
+the stylesheet and of `public/js/` (`npm run lint`).
 `npm ci` once, before `cargo test`; npm 11.20+, which holds `.npmrc`'s
 two weeks.
 
