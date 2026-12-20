@@ -63,6 +63,10 @@ const M1_HIGH: &[&str] = &["iphone", "ipad-air", "firefox", "safari", "chrome", 
 const M1_LOW: &[&str] = &["iphone-low", "ipad-air-low", "firefox-low", "chrome-low"];
 const M5_HIGH: &[&[&str]] = &[&["android"], &["android-tablet"]];
 const M5_LOW: &[&[&str]] = &[&["android-low"], &["android-tablet-low"]];
+/// The scan's Mailpit, SMTP and web, between the lanes' ports; `sign-in`
+/// reads its mails there.
+pub const SCAN_MAIL: (u16, u16) = (1121, 8121);
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
@@ -358,7 +362,7 @@ fn main() -> ExitCode {
         // the lanes' ports.
         scan: Some(Scan {
             port: 5181,
-            mail: (1121, 8121),
+            mail: SCAN_MAIL,
             raised: &["E2E_RATE_BURST", "E2E_AUTH_BURST"],
             path_field: "http.path",
             file_folders: &["pkg", "js", "vendor", "favicon", "uploads"],
