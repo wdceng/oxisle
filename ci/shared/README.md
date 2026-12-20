@@ -5,7 +5,7 @@ The CI every project runs its commits with: one Rust library here, run by a smal
 | File | Job |
 |---|---|
 | `Cargo.toml`, `src/` | the library each project's xtask pins; each word's rules in its file's header |
-| `templates/xtask/` | the project's files: `Cargo.toml`, `src/main.rs`, `config.toml`, `lib.sh`, `watch.plist` |
+| `templates/xtask/` | the project's files: `Cargo.toml`, `src/main.rs`, `config.toml`, `watch.plist` |
 | `xtask/` | this repo's own CI, pinned to its last tag |
 | `tests/` | the tests, run here alone; a project runs none of them |
 
@@ -17,7 +17,6 @@ The CI every project runs its commits with: one Rust library here, run by a smal
 | `xtask/Cargo.lock` | the pin, locked; listed in the settings' `locks` |
 | `xtask/src/main.rs` | `templates/xtask/src/main.rs`: the project's `Settings`, every field set (`src/settings.rs` says what each is) |
 | `.cargo/config.toml` | `templates/xtask/config.toml`'s two tables: the `xtask` alias, git by its command line |
-| `ci/lib.sh` | `templates/xtask/lib.sh` as it is, where the project's scripts call the words; else none |
 | `ci/watch.plist` | `templates/xtask/watch.plist`, its NAME, RUN_REPO and MAIN filled in |
 
 - **A hash, never a tag:** a tag can move, a hash cannot; the tag goes in a comment beside it.
@@ -121,17 +120,17 @@ cargo xtask scan-site
 
 ### The lanes
 
-The browser lanes' table (the settings' `lanes`): each lane by name and number, its ports each kind's first plus its number, its device, the lanes that run alone, and the lanes the project's own command runs (`own_lanes`, `own_command`: a device only the project drives; never an `apps` lane, from `v1.19.0`). A runner, shell or Rust, asks; prints the five ports:
+The browser lanes' table (the settings' `lanes`): each lane by name and number, its ports each kind's first plus its number, its device, and the lanes that run alone; shared CI runs every lane (`own_lanes` and `own_command` gone from `v1.21.0`: a project drops both lines at its re-pin). A runner, shell or Rust, asks; prints the five ports:
 
 ```bash
 cargo xtask lane-ports firefox
 ```
 
-- **The other words:** `lane-device <lane>` (`simulator <name>`, `emulator <avd> <port>` or `none`; the device's variable names another), `lane-own <lane>` (0 where the project runs it), `lane-beside <lane>` (0 where it may start beside the lanes held here).
+- **The other words:** `lane-device <lane>` (`simulator <name>`, `emulator <avd> <port>` or `none`; the device's variable names another), `lane-beside <lane>` (0 where it may start beside the lanes held here).
 - **A `-low` or `-beta` lane** is its top-bar twin's kind; each has its own row and number.
 - **`lane-driver <lane>`:** the driver's words (tab-separated), then the browser's binary (`E2E_BINARY`); chromedriver and msedgedriver fetched by `curl` where the browser moved on, the low bar's binaries in `E2E_LOW` at their `floors`, the beta bar's in `E2E_BETA` and `/Applications`; a device lane's Simulator takes safaridriver, an emulator brings its own.
-- **`lane-boot <lane>`:** boots the lane's device, prints `<id>\t<driver>`, holds it until a TERM, then shuts it down (130). A Simulator by its name on the settings' `ios` runtime (top, low; `E2E_IOS`, `E2E_IOS_LOW`); an emulator cold, the site's port reversed, its Chrome held (the low bar's refused unless `android_low_chrome`) and its chromedriver fetched. `lane-stop <lane> <id>` shuts a left device down. `lane-summary <lane> [<folder>]` prints a lane's summary from its folder's files, as a bar does; for a project's own lanes (from `v1.12.0`; a folder of its own under `target/e2e`, `app-ios-27-release`, from `v1.13.0`).
-- **`lane <lane> [nextest's arguments]`:** one lane, start to end, in `target/e2e/<lane>/`: its name held, the site built (unless `E2E_BUILT=1`), seeded and served, its device and driver up, the boot test (`boot_test`) alone, then the tests on the lane's nextest profile (`manifest`; `tests_filter` where given no arguments), the summary's `== <lane>:` line; everything it started stopped however it ends. A Simulator lane whose first session fails boots again once, what it saw in `boot-why.txt`. An emulator's crash buffer goes to `crash.txt`; a lane whose tests wrote `no-session.txt` gets one BROKEN line (from `v1.11.0`). The open-files limit is raised to 65536, or macOS's most. A lane in `own_lanes` goes to `own_command`, unless it is in `apps` (from `v1.19.0`).
+- **`lane-boot <lane>`:** boots the lane's device, prints `<id>\t<driver>`, holds it until a TERM, then shuts it down (130). A Simulator by its name on the settings' `ios` runtime (top, low; `E2E_IOS`, `E2E_IOS_LOW`); an emulator cold, the site's port reversed, its Chrome held (the low bar's refused unless `android_low_chrome`) and its chromedriver fetched. `lane-stop <lane> <id>` shuts a left device down. `lane-summary <lane> [<folder>]` prints a lane's summary from its folder's files, as a bar does; for any lane (from `v1.12.0`; a folder of its own under `target/e2e`, `app-ios-27-release`, from `v1.13.0`).
+- **`lane <lane> [nextest's arguments]`:** one lane, start to end, in `target/e2e/<lane>/`: its name held, the site built (unless `E2E_BUILT=1`), seeded and served, its device and driver up, the boot test (`boot_test`) alone, then the tests on the lane's nextest profile (`manifest`; `tests_filter` where given no arguments), the summary's `== <lane>:` line; everything it started stopped however it ends. A Simulator lane whose first session fails boots again once, what it saw in `boot-why.txt`. An emulator's crash buffer goes to `crash.txt`; a lane whose tests wrote `no-session.txt` gets one BROKEN line (from `v1.11.0`). The open-files limit is raised to 65536, or macOS's most.
 - **`lane <bar>`:** a bar from the settings' `bars`, built once, its families one after another, a family's lanes side by side (each its `run.txt`), started apart (`E2E_DEVICE_GAPS` after each device's lane, `E2E_STAGGER` after a browser's), each boot said as it comes, then each lane's summary. `E2E_LANES` names the lanes instead; `E2E_MAC=m1|m5` takes the Mac's half (`halves`); the big M1 runs a `big_mac` bar's own families in their place.
 - **A lane's own values** (from `v1.15.0`): a seed command that writes `$E2E_LANE_DIR/lane.env` (`KEY=VALUE` a line) has them given to the server and the tests, the scan's server too (from `v1.18.0`), an old run's file cleared before the seed; `leftovers` names the project's files in a lane's folder cleared before each run; the tests run with the site's variables, `CARGO_TARGET_DIR=target/e2e` (where `site-build` built them), `LOCO_ENV=e2e` and `LEPTOS_SITE_ROOT` (from `v1.18.0`), so a test that runs the site's binary runs it as the lane's server.
 - **Appium** (from `v1.16.0`): a Simulator lane in `appium` runs `appium server --port <driver port>` in place of safaridriver (the XCUITest driver installed once: `appium driver install xcuitest`); its `wda` port is checked free and given as `E2E_WDA_PORT` (empty on other lanes); its WebDriverAgent is stopped with the driver, before a restart and at the end.
@@ -141,7 +140,7 @@ cargo xtask lane-ports firefox
 - **One claim a device on this Mac** (from `v1.20.2`): a lane's boot (`lane`, `lane-boot`) claims its Simulator by name or its AVD in `~/Library/Caches/shared-ci/devices/<kind>-<name>.lock` (`SHARED_CI_DEVICES_DIR` in the tests), across every repo, until the device is shut down; a second run waits (`waiting for <device>, held by <repo> <lane> (pid <pid>)`, once; a TERM ends it, 130), `screens` skips it; an emulator of the AVD or a Simulator running that no run claimed is refused (`the AVD <avd> runs already as <serial>, claimed by no shared CI run on this Mac (...): close it`, `the Simulator <name> runs already, no shared CI run claims it: close it`), a Simulator shutting down waited for.
 - **`lane-boot <lane> <built>`** on an app lane starts the built app over before it says `<id>\t<driver>` (from `v1.19.0`): over the build kept in `target/e2e/kept/<lane without its number>/` where one is (none kept yet: a line says so), then fresh (the Simulator's keychain reset; on Android the settings a cut-short run left put back, `tauri.grants` granted, `tauri.activity` started), each start watched 10 s, a line in the lane's `started.txt`; on Android the update's start, and any start that crashed or did not stay up, keeps what Android said in `why-<start>/`, its stacks symbolised by the NDK's `ndk-stack` (`NDK_HOME`, else the SDK's newest). `E2E_DEVICE_WAITS=0` (the tests') skips the device's pauses.
 - **Appium listens on 127.0.0.1 alone** (`--address 127.0.0.1`, from `v1.19.0`), and its WebDriverAgent's xcodebuild is stopped by Appium's own marker and waited for, up to 10 s.
-- **`lane <app lane>`** runs in shared CI (from `v1.19.0`), every `apps` lane, `own_lanes` or not:
+- **`lane <app lane>`** runs in shared CI (from `v1.19.0`), every `apps` lane:
   - The app is built for the lane's site by `app-for` in its turn (the `app-build` lock, `lane-turn app-build`'s), before the device boots, and copied into the lane's `built/` before the turn is let go; a TERM stops the build. A failed build stops the lane red with `app-for`'s last line: `did not boot <lane>: the app's build failed: <its line>` (the iPhone's: `the iPhone app's build failed: …`).
   - Once the device is up, the app starts over on it, as `lane-boot <lane> <built>` does; then its driver, the boot test, the tests.
   - The tests get `E2E_APP`, the app's id (`tauri.conf.json`'s `identifier`; empty on a browser lane).
@@ -176,10 +175,10 @@ The site scanned by ZAP and Nuclei in Docker, on the maintainer's word alone (th
 cargo xtask scan
 ```
 
-- **The project's commands, each an argv from its root** (from `v1.8.0`, every project sets them): `lane_command` (`&["e2e/run.sh"]`, the lane and a filter appended), `site_command` (`&["security/site.sh"]`), `sign_in_command` (`&["security/sign-in.sh"]`); `&[]` where the project has none. A program with a `/` is the project's, else the PATH's.
+- **The project's commands, each an argv from its root** (from `v1.8.0`, every project sets them): `lane_command` (`&["e2e/run.sh"]`, the lane and a filter appended), `site_command` (`&["security/site.sh"]`); `&[]` where the project has none. A program with a `/` is the project's, else the PATH's.
 - **The scan needs the `site` settings** (from `v1.9.0`): its health page is the site's, and `Scan.mail` holds `scan-site`'s Mailpit ports.
 - **The site command (`cargo xtask scan-site`, or the project's own):** checks its mail's ports free (the scan refuses a taken `port` itself), builds (unless `E2E_BUILT=1`) and starts the throwaway site with a fresh database, bound where `E2E_BINDING` says, the raised rate variables and `RUST_LOG` as given; runs until a TERM. Its log, `target/security/server.log`, has a `finished processing request` line a request with `status=`, `http.method=` and the settings' `path_field=`, and a `cross-site post refused` line for each refusal.
-- **The sign-in command** (where `signed_in` is set) signs in against `SCAN_SITE` and prints the cookie as `name=value`; **`security/probes.sh`** (where `probes` is set) checks `SCAN_SITE`, exit 0 green. Nuclei's config is the crate's.
+- **The scan's admin is shared CI's `sign-in`** (from `v1.22.0`, in place of `sign_in_command` and `signed_in`): `Scan.sign_in` says the admin (seeded, its one-time link in `lane.env`, or signed up by the form and made an admin by SQL), the password's letters, the login's two forms, the code mail and the cookie; the code read from Mailpit, every post's `Origin` its own host, every value on curl's input, never its command line. `cargo xtask sign-in` prints the cookie against a running `scan-site` bound as the scan binds it (`E2E_BINDING=127.0.0.1 cargo xtask scan-site`), once a fresh site (the link and the sign-up are each good once). **`security/probes.sh`** (where `probes` is set) checks `SCAN_SITE`, exit 0 green. Nuclei's config is the crate's.
 - **`security/zap.yaml`, the project's plan, holds the verdict's rules** (from `v1.3.0`): its `outputSummary` rules, each one line `- {id: N, action: FAIL|IGNORE}`; a line in that start it cannot read, or no rule at all, refuses the scan before the site starts.
 - **A signed-in plan puts the cookie on by its own replacer rule** (from `v1.4.0`): the scan writes the cookie in place of `${SCAN_COOKIE}` in the copy ZAP runs, and refuses a signed-in plan without it. The rule's `url` keeps the cookie off every path that would end the session; ZAP's browsers submit forms the context's `excludePaths` leave out (2026-12-18: `/logout`, then `/account/delete`).
 - **The line says whether the session held** (from `v1.6.0`): `session held (<page> 200 after ZAP)`, or `session lost` and red; nothing where the scan is signed out.
@@ -205,7 +204,7 @@ cargo xtask scan
 
 ## The scripts' words
 
-A project's shell scripts source `ci/lib.sh` (with `root` set) and call the binary as `"$ci_bin"`:
+A project's shell script calls the binary by `CI_BIN` in a run, else the path `cargo xtask bin` prints:
 
 | Word | Job |
 |---|---|
@@ -218,7 +217,7 @@ A project's shell scripts source `ci/lib.sh` (with `root` set) and call the bina
 | `branch-of`, `mac-of` | no arguments: the branch a line from here names (`CI_BRANCH`, else the checkout's), and this Mac's chip |
 | `bin` | the binary's path |
 
-- **A step waits in the background:** `"$ci_bin" step -- … & wait $!`, the script's trap sending it a TERM, so a TERM to the script stops the step at once.
+- **A step waits in the background:** `"$CI_BIN" step -- … & wait $!`, the script's trap sending it a TERM, so a TERM to the script stops the step at once.
 - **A step runs a program, never a shell function:** a function becomes `bash -c '…'`.
 - **A change to a word is a new tag:** the projects pin it, so it never changes under them.
 

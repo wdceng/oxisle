@@ -193,11 +193,24 @@ pub(crate) fn turn_in(
     holder: &str,
     waiting: impl FnOnce(&str),
 ) -> Result<File, String> {
+    wait_for(name, pid, || take_in(root, at, name, pid, holder), waiting)
+}
+
+/// `take` tried until it takes, for the run `pid` holding `name`: the one
+/// wait for a lock; `waiting` told once what the holder's file says,
+/// `STOPPED` where a stop comes first, a refusal where `pid` is gone, a
+/// failure refused at once.
+pub(crate) fn wait_for<T>(
+    name: &str,
+    pid: u32,
+    mut take: impl FnMut() -> Result<T, Refused>,
+    waiting: impl FnOnce(&str),
+) -> Result<T, String> {
     let gone = || format!("no process {pid} to hold {name} for");
     let process = i32::try_from(pid).ok().and_then(pid_of).ok_or_else(gone)?;
     let mut waiting = Some(waiting);
     loop {
-        match take_in(root, at, name, pid, holder) {
+        match take() {
             Ok(lock) => return Ok(lock),
             Err(Refused::Failed(error)) => return Err(error),
             Err(Refused::Held(_)) if steps::stopped() => return Err(STOPPED.to_owned()),

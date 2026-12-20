@@ -5,8 +5,8 @@
 //! database fresh, bound on 127.0.0.1, where Docker reaches it at
 //! host.docker.internal; it runs until a TERM), its files and its log in
 //! `target/security/`, its port refused where something already listens on
-//! it. Signed in by its `sign_in_command` where the settings say so, its
-//! cookie put in place of `${SCAN_COOKIE}` in the copy of ZAP's plan ZAP
+//! it. Signed in as the scan's admin (`sign-in`) where the settings say so,
+//! its cookie put in place of `${SCAN_COOKIE}` in the copy of ZAP's plan ZAP
 //! runs (the plan's replacer rule; a signed-in plan without it refused);
 //! then ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
 //! here, one after the other, each by its image's digest. The scan fails
@@ -38,11 +38,12 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::{
-    Forged, Scan, Settings,
+    Forged, Scan, Settings, Site,
     advisories::text,
     git::{self, git},
     log::{self, Verdict},
     nextest::text_of,
+    sign_in::{self, Signed},
     site,
     steps::{self, Outcome},
 };
@@ -124,8 +125,6 @@ const RAISED: &str = "100000000";
 const REFUSED_LINE: &str = "cross-site post refused";
 /// How long the site script may take to build and start the site.
 const START_LIMIT: Duration = Duration::from_secs(30 * 60);
-/// How long the sign-in script may take.
-const SIGN_IN_LIMIT: Duration = Duration::from_secs(120);
 
 /// What a scan would leave running if it ended by a panic: its site's
 /// process and its containers, seen to by `left_behind`.
@@ -153,12 +152,6 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci scan: no site command in this project's settings (site_command)");
         return Ok(1);
     }
-    if scan.signed_in.is_some() && settings.sign_in_command.is_empty() {
-        eprintln!(
-            "shared-ci scan: signed in, but no sign-in command in this project's settings (sign_in_command)"
-        );
-        return Ok(1);
-    }
     if let Err(why) = ready(scan.port) {
         eprintln!("shared-ci scan: {why}");
         return Ok(1);
@@ -176,7 +169,7 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         }
     };
     let plan = plan.unwrap_or_default();
-    if scan.signed_in.is_some() && !plan.contains(COOKIE) {
+    if scan.sign_in.is_some() && !plan.contains(COOKIE) {
         eprintln!(
             "shared-ci scan: security/zap.yaml has no replacer rule with {COOKIE}, which a signed-in scan needs (README, The scan)"
         );
@@ -197,13 +190,7 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         said: false,
         code: 2,
     };
-    let ended = run.go(
-        &root,
-        &lane,
-        &scan,
-        site.health,
-        &Plan { text: plan, rules },
-    );
+    let ended = run.go(&root, &lane, &scan, &site, &Plan { text: plan, rules });
     run.code = *ended.as_ref().unwrap_or(&2);
     ended
 }
@@ -288,9 +275,10 @@ impl Running<'_> {
         root: &Path,
         lane: &Path,
         scan: &Scan,
-        health: &str,
+        served: &Site,
         plan: &Plan,
     ) -> Result<u8> {
+        let health = served.health;
         let own = format!("http://127.0.0.1:{}", scan.port);
         let target = format!("http://host.docker.internal:{}", scan.port);
 
@@ -356,20 +344,24 @@ impl Running<'_> {
         }
         println!("the site up on {target}");
 
-        // The session ZAP puts on every request, from the project's script.
-        let cookie = match scan.signed_in {
+        // The session ZAP puts on every request, the admin's.
+        let cookie = match scan.sign_in {
             None => None,
-            Some(page) => match signed_in_by(root, self.settings.sign_in_command, lane, &own)? {
-                SignIn::Stopped => return Ok(130),
-                SignIn::Cookie(cookie) if signed_in(&own, page, &cookie) => {
+            Some(sign_in) => match sign_in::signed(root, scan, served, &sign_in) {
+                Ok(Signed::Stopped) => return Ok(130),
+                Ok(Signed::Cookie(cookie)) if signed_in(&own, sign_in.page, &cookie) => {
                     println!("signed in");
                     Some(cookie)
                 }
-                _ => {
+                Ok(Signed::Cookie(_)) => {
                     eprintln!(
-                        "shared-ci scan: {} signed no one in (target/security/server.log)",
-                        self.settings.sign_in_command.join(" ")
+                        "shared-ci scan: the admin's cookie does not open {} (target/security/server.log)",
+                        sign_in.page
                     );
+                    return Ok(1);
+                }
+                Err(why) => {
+                    eprintln!("shared-ci scan: {why}");
                     return Ok(1);
                 }
             },
@@ -492,7 +484,7 @@ impl Running<'_> {
             )),
         }
         // Where ZAP scans signed in, the line says whether its session held.
-        let session = match (scan.signed_in, &cookie) {
+        let session = match (scan.sign_in.map(|sign_in| sign_in.page), &cookie) {
             (Some(page), Some(cookie)) if signed_in(&own, page, cookie) => {
                 format!(", session held ({page} 200 after ZAP)")
             }
@@ -655,36 +647,6 @@ impl Drop for Running<'_> {
     }
 }
 
-/// What the sign-in script gave.
-enum SignIn {
-    /// The cookie it printed, `name=value`.
-    Cookie(String),
-    /// Nothing usable: it failed, printed nothing or ran out of time.
-    Failed,
-    /// The scan was stopped while it ran.
-    Stopped,
-}
-
-/// The project's sign-in command run as a step, in its time, against the
-/// site; its output kept in the lane only while it is read.
-fn signed_in_by(root: &Path, command: &[&str], lane: &Path, own: &str) -> Result<SignIn> {
-    let out = lane.join("sign-in.txt");
-    let file = File::create(&out).with_context(|| format!("{} not made", out.display()))?;
-    let mut script = steps::project_command(root, command)
-        .context("no sign-in command in the project's settings (sign_in_command)")?;
-    script.env("SCAN_SITE", own).stdout(file);
-    let outcome = steps::run(&mut script, Some(SIGN_IN_LIMIT))?;
-    let printed = text_of(&out).unwrap_or_default().trim().to_owned();
-    let _ = fs::remove_file(&out);
-    Ok(match outcome {
-        Outcome::Stopped => SignIn::Stopped,
-        Outcome::Exited(status) if status.success() && !printed.is_empty() => {
-            SignIn::Cookie(printed)
-        }
-        _ => SignIn::Failed,
-    })
-}
-
 /// A scanner run in its container, its output in `out`: its exit code;
 /// `None` where it was stopped, its container sent first the INT Nuclei
 /// stops cleanly on, then its client the step's TERM and KILL.
@@ -718,32 +680,32 @@ fn removed(boxes: &[String]) {
 /// The site's answer to a request of `args` to `url`: its status, `000`
 /// where it gave none in 10 s.
 pub fn answer(args: &[&str], url: &str) -> String {
-    steps::command("curl")
-        .args([
-            "-s",
-            "--max-time",
-            "10",
-            "-o",
-            "/dev/null",
-            "-w",
-            "%{http_code}",
-        ])
-        .args(args)
-        .arg(url)
-        .stdin(Stdio::null())
-        .output()
-        .ok()
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    let mut asked = vec!["-o", "/dev/null", "-w", "%{http_code}"];
+    asked.extend(args);
+    asked.push(url);
+    status_of(steps::curl(&asked, None))
+}
+
+/// The status curl printed, `000` where it printed none.
+fn status_of(said: std::io::Result<(bool, String)>) -> String {
+    said.ok()
+        .map(|(_, out)| out.trim().to_owned())
         .filter(|code| !code.is_empty())
         .unwrap_or_else(|| "000".to_owned())
 }
 
-/// Whether the session's cookie opens the signed-in page.
+/// Whether the session's cookie, kept off the process list, opens the
+/// signed-in page.
 fn signed_in(own: &str, page: &str, cookie: &str) -> bool {
-    answer(
-        &["-H", &format!("Cookie: {cookie}")],
-        &format!("{own}{page}"),
-    ) == "200"
+    let config = format!(
+        "header = {}\nurl = {}\n",
+        sign_in::quoted(&format!("Cookie: {cookie}")),
+        sign_in::quoted(&format!("{own}{page}"))
+    );
+    status_of(steps::curl(
+        &["-o", "/dev/null", "-w", "%{http_code}"],
+        Some(&config),
+    )) == "200"
 }
 
 /// The rules of ZAP's plan the verdict reads, its `outputSummary` job's.
@@ -1161,7 +1123,7 @@ mod tests {
         forms: &["/contact", "/login"],
         languages: &["hr", "en"],
         forged: &[],
-        signed_in: None,
+        sign_in: None,
         probes: false,
     };
 

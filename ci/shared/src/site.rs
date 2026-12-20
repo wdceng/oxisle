@@ -27,7 +27,7 @@ use crate::{Settings, Site, git, running, scan, steps, words};
 /// The build's folder, from the root.
 pub const TARGET: &str = "target/e2e";
 /// The scan's files and log, from the root.
-const SCAN_LANE: &str = "target/security";
+pub(crate) const SCAN_LANE: &str = "target/security";
 /// How long the site and the driver may take to answer.
 const UP_WITHIN: Duration = Duration::from_secs(60);
 

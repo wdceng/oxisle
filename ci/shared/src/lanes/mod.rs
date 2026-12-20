@@ -3,7 +3,6 @@
 //!
 //!   lane-ports <lane>    its ports: site smtp web driver wda, one line
 //!   lane-device <lane>   `simulator <name>`, `emulator <avd> <port>`, or `none`
-//!   lane-own <lane>      exit 0 where the project's own command runs it, else 1
 //!   lane-beside <lane>   exit 0 where it may start beside the lanes running here
 //!   lane-driver <lane>   its driver's words, tab-separated, then its binary,
 //!                        two lines; refused (1) where a binary or driver is missing
@@ -207,13 +206,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
     }
     if !matches!(
         name,
-        "lane-ports"
-            | "lane-device"
-            | "lane-own"
-            | "lane-beside"
-            | "lane-driver"
-            | "lane-boot"
-            | "lane-summary"
+        "lane-ports" | "lane-device" | "lane-beside" | "lane-driver" | "lane-boot" | "lane-summary"
     ) {
         return None;
     }
@@ -315,7 +308,6 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             }
             0
         }
-        "lane-own" => u8::from(!table::own(&lanes, lane)),
         "lane-driver" => {
             let port = table::ports(&lanes, &named).driver;
             match drivers::driven(&lanes, &named, port) {

@@ -1,17 +1,14 @@
 //! This project's CI: its settings, then shared CI's copy at the hash in
 //! xtask/pin (`cargo xtask <word>`; shared CI's `Settings` says what each
-//! setting is). Its own words, before shared CI's: the scan's admin signed
-//! in (`sign-in`), shared CI's copy brought at a hash (`pin`), the Linux
-//! app built in Docker (`linux`).
+//! setting is). Its own words, before shared CI's: shared CI's copy
+//! brought at a hash (`pin`), the Linux app built in Docker (`linux`).
 
-mod http;
 mod linux;
 mod pin;
-mod sign_in;
 
 use shared_ci::{
-    AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings, Site,
-    Tauri,
+    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings,
+    SignIn, Site, Tauri,
 };
 use std::process::ExitCode;
 
@@ -73,7 +70,6 @@ pub const SCAN_MAIL: (u16, u16) = (1121, 8121);
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
-        Some(("sign-in", rest)) => return sign_in::run(rest),
         Some(("pin", rest)) => return pin::run(rest),
         Some(("linux", rest)) => return linux::run(rest),
         _ => {}
@@ -341,8 +337,6 @@ fn main() -> ExitCode {
                     release: IOS_RELEASE,
                 },
             ],
-            own_lanes: &[],
-            own_command: &[],
         }),
         // No site capability; the store pictures' emulators beside the
         // lanes' console ports.
@@ -387,10 +381,30 @@ fn main() -> ExitCode {
                 path: "/forgot",
                 passed: 200,
             }],
-            signed_in: Some("/account"),
+            // The scan's admin signed up afresh in each scan's database,
+            // made an admin as the browser tests make theirs
+            // (e2e/src/accounts.rs, `make_admin`); a password URL-safe,
+            // within the site's 8 to 128 (src/models/users.rs).
+            sign_in: Some(SignIn {
+                page: "/account",
+                email: "scan-admin@example.com",
+                admin: Admin::SignedUp {
+                    form: "/register",
+                    name: "Scan Admin",
+                    sql: "UPDATE users SET role = 'admin' WHERE email = '{email}'",
+                    welcome: "Welcome to",
+                    verify: "/verify",
+                },
+                password: (
+                    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+                    32,
+                ),
+                login: ("/login", "/login/code"),
+                code_mail: "sign-in code",
+                cookie: "session",
+            }),
             probes: false,
         }),
         site_command: &["cargo", "xtask", "scan-site"],
-        sign_in_command: &["cargo", "xtask", "sign-in"],
     })
 }
