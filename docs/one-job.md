@@ -153,7 +153,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | Android's webview client: wry's own, wrapped, a dead renderer's answer added (the app started again, once a minute at most); never a client of the app's own beside wry's | `RenderGuard`, `guarded` and `survived` in `MainActivity.kt` | `src-tauri/gen/android/` |
 | A script the app runs in the page | a function in a file of `in-page/`, run by `inPage` (`MainActivity.kt`) | `src-tauri/` |
 | What the device scripts share: the site, the builds with it, an emulator up with the app open, the devices shut down | `devices.sh` (sourced) | `src-tauri/` |
-| The Linux app, an AppImage built in a Docker box of Ubuntu 22.04 | `linux.sh`, `linux/Dockerfile` | `src-tauri/` |
+| The Linux app, an AppImage built in a Docker box of Ubuntu 22.04 | `cargo xtask linux` (`xtask/src/linux.rs`), `linux/Dockerfile` | `src-tauri/`, `xtask/` |
 | The site on a phone without a store | the home-screen app (the web manifest), beside the store app by choice (`decisions.md`) | `src/controllers/manifest.rs` |
 | "Is the site up?" for another origin (the app's start page) | `/up`, `up::PATH`; Loco's `/_ping` for everything else, since it allows no other origin | `src/controllers/up.rs` |
 | A library in the page | a vendored file in `public/vendor/`, its version in its name, loaded by `Scripts` | `src/views/layout.rs` |

@@ -546,7 +546,7 @@ box of Ubuntu 22.04 (Docker running; about 15 min the first time, 3 after);
 `LINUX_ARCH=aarch64` for arm64:
 
 ```bash
-src-tauri/linux.sh
+cargo xtask linux
 ```
 
 An iPhone or iPad Simulator, picked from the list:
@@ -685,7 +685,7 @@ The desktops and the phones run the same app: `run` in `src-tauri/src/lib.rs`.
 - **Linker warnings `LNK4099` on the Windows build are harmless.**
 - **Linux builds only on Linux:** Tauri's `.deb`, `.rpm` and AppImage
   bundlers exist in a CLI running there, and the app links against
-  Linux's WebKitGTK and GTK. So `linux.sh` builds inside Docker
+  Linux's WebKitGTK and GTK. So `cargo xtask linux` builds inside Docker
   (`src-tauri/linux/Dockerfile`), on Ubuntu 22.04, the oldest base
   Tauri's docs name: the AppImage runs there, on Debian 12 and on anything
   newer (the binary asks for glibc 2.34 or newer). x86_64 is emulated on
