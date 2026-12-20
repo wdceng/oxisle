@@ -273,14 +273,15 @@ comes with an epic's first task.
 | E3t2s2 | Merged | The app's call, mail and text links tested on the Android app lane (`e2e/tests/app.rs`), `src-tauri/links.sh` deleted | 71d81d36 |
 | E3t2s3 | Merged | Shared CI v1.20.0's app lanes, `app-for` and `screens`: `e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `screens.sh` and `ci/lib.sh` deleted | a45cc6f0 |
 | E3t2s4 | Merged | Shared CI re-pinned to `v1.20.2` (by ci, 2026-12-20): one claim a device across repos on a Mac, `categories` refuses a library with none | ee53adc3 |
-| E3t2s5 | Testing | Shared CI re-pinned to `v1.22.0` (by ci, the maintainer's go, 2026-12-20): the scan's sign-in is shared CI's (`Scan.sign_in`), `xtask/src/sign_in.rs` and `http.rs` deleted; `own_lanes` and `own_command` gone | — |
+| E3t2s5 | Merged | Shared CI re-pinned to `v1.22.0` (by ci, the maintainer's go, 2026-12-20): the scan's sign-in is shared CI's (`Scan.sign_in`), `xtask/src/sign_in.rs` and `http.rs` deleted; `own_lanes` and `own_command` gone | cc3c3171 |
+| E3t2s6 | Testing | `serde_json` dropped from the xtask: nothing uses it since the sign-in moved to shared CI | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
 | E3t3s4 | Merged | `ci/check.sh` and `ci/merge.sh` deleted: `cargo xtask check` and `cargo xtask merge` alone, the project's last shell gone | 1de513da |
-| E3t3s5 | Testing | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | |
-| E3t3s6 | Testing | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | |
-| E3t3s7 | Testing | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | |
+| E3t3s5 | Merged | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | 5ca5b4c5 |
+| E3t3s6 | Merged | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | d5a86122 |
+| E3t3s7 | Merged | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
 
 ## E4: security and the scan
 
