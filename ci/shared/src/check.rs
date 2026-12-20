@@ -4,7 +4,8 @@
 //! cargo fmt's check, clippy on the workspace and on the browser half
 //! (wasm32, the settings' wasm features, where the project has one), the
 //! browser tests' crate's fmt and clippy where its folder changed, the
-//! app's where its folder changed, the JS and CSS lint where a lint path
+//! app's where its folder changed, the xtask's fmt where `xtask/` changed
+//! (a workspace of its own), the JS and CSS lint where a lint path
 //! changed, and the scripts' shellcheck where one changed: changed since
 //! the branch left main, committed or not, new files too (every file where
 //! there is no main to compare with). Its builds in the settings' check
@@ -135,6 +136,15 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
                 "-D",
                 "warnings",
             ]),
+        ));
+    }
+    // The xtask is a workspace of its own, which the root's fmt never
+    // reaches; its package alone, since `--all` takes a path dependency too.
+    if touched(&["xtask/*"]) {
+        checks.push(at(
+            "xtask-fmt",
+            &root.join("xtask"),
+            words(&["cargo", "fmt", "--", "--check"]),
         ));
     }
     if !settings.lint_paths.is_empty() && touched(settings.lint_paths) {
