@@ -1,4 +1,4 @@
-# The Linux app's build box, used by src-tauri/linux.sh: Tauri's Linux
+# The Linux app's build box, used by `cargo xtask linux`: Tauri's Linux
 # bundlers run only on Linux, and the app links against Linux's WebKitGTK
 # and GTK, so a Mac cannot build it as it builds the Windows .exe. Ubuntu
 # 22.04 is the oldest base Tauri's docs name: an app built here runs on it,
@@ -24,7 +24,7 @@ RUN cargo install --locked tauri-cli --version 2.12.4
 # refused to run the plugin's own AppImage ("Exec format error", 2026-10-29)
 # while running linuxdeploy's, an identical runtime; unpacked, the plugin
 # runs. The same file Tauri's bundler fetches, at the same address;
-# linux.sh puts the wrapper where the bundler looks, so the bundler uses it
+# `cargo xtask linux` puts the wrapper where the bundler looks, so the bundler uses it
 # and fetches nothing. The offset is the squashfs payload's, after the
 # runtime's section headers.
 RUN apt-get update && apt-get install -y squashfs-tools && rm -rf /var/lib/apt/lists/* \

@@ -1,9 +1,11 @@
 //! This project's CI: its settings, then shared CI's copy at the hash in
 //! xtask/pin (`cargo xtask <word>`; shared CI's `Settings` says what each
 //! setting is). Its own words, before shared CI's: the scan's admin signed
-//! in (`sign-in`), shared CI's copy brought at a hash (`pin`).
+//! in (`sign-in`), shared CI's copy brought at a hash (`pin`), the Linux
+//! app built in Docker (`linux`).
 
 mod http;
+mod linux;
 mod pin;
 mod sign_in;
 
@@ -47,6 +49,7 @@ fn main() -> ExitCode {
     match args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
         Some(("sign-in", rest)) => return sign_in::run(rest),
         Some(("pin", rest)) => return pin::run(rest),
+        Some(("linux", rest)) => return linux::run(rest),
         _ => {}
     }
     shared_ci::main(Settings {

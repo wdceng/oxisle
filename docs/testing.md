@@ -1718,7 +1718,7 @@ The same wait with the site up: the webview's console (`development.md`,
 ### The app on Linux
 
 By hand, on a Linux desktop (Ubuntu 22.04 or newer, Debian 12 or newer):
-the AppImage from `src-tauri/linux.sh`, made executable and
+the AppImage from `cargo xtask linux`, made executable and
 double-clicked. Docker builds it but shows no window.
 
 1. **The start page:** "Connecting…", then the site.

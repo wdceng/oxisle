@@ -357,7 +357,7 @@ The Windows SDK, fetched on the first Windows build (about 1 GB):
 cargo install --locked cargo-xwin
 ```
 
-Linux, built inside Docker (`src-tauri/linux.sh`), from any Mac. Docker
+Linux, built inside Docker (`cargo xtask linux`), from any Mac. Docker
 Desktop; start it before the build:
 
 ```bash
