@@ -1,6 +1,7 @@
 //! The Android app's own tests, the app lane's alone (`cargo xtask lane app-android-17`):
 //! what the app does that no browser lane sees, its start page handing
-//! over to the site, another site's link leaving the app for the system
+//! over to the site, a call's, a mail's, a text's and another site's link
+//! each leaving the app for its own app on the phone
 //! while the app stays on its page (src-tauri/src/lib.rs, `destination`),
 //! the system's buttons through a day-night switch, one page left after a
 //! display-size change, the page kept through the text's size, Bold
@@ -75,7 +76,7 @@ async fn the_start_page_says_no_internet_and_goes_on_once_its_back() {
 /// Another site's link goes to the system, Android's browser on top, and
 /// the app stays on its page: Back brings the app back on the same
 /// document, marked before, never a new start, which would show "/" too
-/// (src/lib.rs, `destination`; `links.sh` taps the rest by hand).
+/// (src/lib.rs, `destination`).
 #[tokio::test]
 async fn another_sites_link_goes_to_the_system_and_the_app_stays() {
     browse_app(|page| async move {
@@ -106,6 +107,56 @@ async fn another_sites_link_goes_to_the_system_and_the_app_stays() {
         assert!(
             page.in_place().await?,
             "the app still on the document the link was on, not started again"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// A call's link opens the phone's dialer, the app kept on its page
+/// (src-tauri/src/lib.rs, `SYSTEM_SCHEMES`).
+#[tokio::test]
+async fn a_calls_link_opens_the_dialer_and_the_app_stays() {
+    opens_its_app("tel:+15550100", "com.google.android.dialer").await;
+}
+
+/// A mail's link opens the phone's mail app, the app kept on its page.
+#[tokio::test]
+async fn a_mails_link_opens_the_mail_app_and_the_app_stays() {
+    opens_its_app("mailto:hello@example.com", "com.google.android.gm").await;
+}
+
+/// A text's link opens the phone's messages, the app kept on its page.
+#[tokio::test]
+async fn a_texts_link_opens_messages_and_the_app_stays() {
+    opens_its_app("sms:+15550100", "com.google.android.apps.messaging").await;
+}
+
+/// A link to `href` on the home page, tapped: `package`, the Play image's
+/// own app for it, on top within 45 s (Chrome's or the dialer's first
+/// start on a fresh, software-drawn emulator took over 20); then that app
+/// stopped and the app brought back, on the same document.
+async fn opens_its_app(href: &'static str, package: &'static str) {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.add_link(href).await?;
+        page.mark().await?;
+        page.press("#e2e-link").await?;
+        let app = app_package();
+        let top = page
+            .until_on_top(package, |top| top == package, Duration::from_secs(45))
+            .await?;
+        page.app_brought_back_from(&top).await?;
+        page.until_on_top("the app", |top| top == app, Duration::from_secs(20))
+            .await?;
+        assert_eq!(
+            page.path().await?,
+            "/",
+            "the app still on the page the {href} link was on"
+        );
+        assert!(
+            page.in_place().await?,
+            "the app still on the document the {href} link was on, not started again"
         );
         Ok(())
     })

@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# What the scripts that run the app on this Mac's devices share (screens.sh,
-# the pictures; links.sh, the links that leave the app): the site the app
+# What screens.sh, the app's pictures on this Mac's devices, builds on: the site the app
 # opens, the app built for it, an emulator started with the app opened on
 # the site, and the devices this run started shut down again. Sourced,
 # never run: the script sets `site` (empty for the dev loop's) and `usage`

@@ -945,10 +945,12 @@ As an islands app on this stack tests its own.
   on the Mac's GPU with no window the app's webview found no OpenGL ES
   context and the app died at its first page ("Chrome runs only on top of
   OpenGL ES"), where the browser lanes' Chrome draws on it.
-- **Its AVD is `links.sh`'s and `screens.sh`'s, and an islands app's on
-  this stack's own app lane:** never two of them at once.
-- **What it doesn't test:** the links to other apps (`tel:`, `mailto:`),
-  which `links.sh` taps by hand.
+- **Its AVD is `screens.sh`'s too, and an islands app's on this stack's
+  own app lane:** never two of them at once.
+- **The links to other apps are its own tests:** a call, a mail and a
+  text each open the Play image's app for it (the dialer, Gmail,
+  Messages), another site and a new tab the browser, the app back on the
+  same document.
 - **A filter given to it runs the app's tests alone** (`apps.sh` adds
   `and test(/^app::/)` to each `-E`, and `-E 'test(/^app::/)'` beside a
   name alone): the browsers' tests ran inside the app, where no second tab
@@ -1608,14 +1610,6 @@ Enter):
 src-tauri/screens.sh --turn
 ```
 
-The links that leave the app, tapped on `android-phone-full`: a call, a
-mail, a text, another site and one in a new tab, put into the home page,
-each to its own app, the app still on its page; exits 1 on a miss:
-
-```bash
-src-tauri/links.sh
-```
-
 By hand, a Simulator up, the same for each iPad:
 
 ```bash
@@ -1628,15 +1622,11 @@ By hand, an emulator up, the same for `android-tablet-full`:
 A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd android-phone-full -gpu swiftshader_indirect >/dev/null 2>&1 &)
 ```
 
-- **`links.sh` after a change of how the app opens links**
-  (`src-tauri/src/lib.rs`, the opener plugin): the opener's own script
-  once left every link to a new tab dead (an islands app on this stack,
-  2026-10-29). Android alone: an iPhone needs a real tap, which no
-  Simulator takes from the terminal, so check 5 below by hand. The
-  starter's pages have no link that leaves the site, so it puts five into
-  the home page first. It reads the page through the webview's debugging
-  socket with Node, the lint's.
-- **`devices.sh` is what both scripts share:** the site and its `/up`, the
+- **The links that leave the app are the Android app lane's tests**
+  (`e2e/tests/app.rs`): a call, a mail, a text, another site and a new
+  tab, each to its own app. The iPhone's call, mail and text links are
+  check 5 below, by hand: their apps aren't in a Simulator.
+- **`devices.sh` is what `screens.sh` builds on:** the site and its `/up`, the
   builds with the run's site, an emulator started and the app opened on
   it, the devices shut down again. Sourced, never run. The builds are
   `src-tauri/app-for.sh`'s, which the browser tests' app lane builds with
