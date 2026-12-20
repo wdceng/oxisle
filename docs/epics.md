@@ -281,7 +281,7 @@ comes with an epic's first task.
 | E3t3s4 | Merged | `ci/check.sh` and `ci/merge.sh` deleted: `cargo xtask check` and `cargo xtask merge` alone, the project's last shell gone | 1de513da |
 | E3t3s5 | Merged | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | 5ca5b4c5 |
 | E3t3s6 | Merged | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | d5a86122 |
-| E3t3s7 | Testing | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
+| E3t3s7 | Merged | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
 
 ## E4: security and the scan
 
