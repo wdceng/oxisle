@@ -1,9 +1,10 @@
 //! This project's CI: its settings, then shared CI's copy at the hash in
 //! xtask/pin (`cargo xtask <word>`; shared CI's `Settings` says what each
-//! setting is). Its own word, before shared CI's: the scan's admin signed
-//! in (`sign-in`).
+//! setting is). Its own words, before shared CI's: the scan's admin signed
+//! in (`sign-in`), shared CI's copy brought at a hash (`pin`).
 
 mod http;
+mod pin;
 mod sign_in;
 
 use shared_ci::{Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Settings, Site};
@@ -43,8 +44,10 @@ pub const SCAN_MAIL: (u16, u16) = (1121, 8121);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(("sign-in", rest)) = args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
-        return sign_in::run(rest);
+    match args.split_first().map(|(word, rest)| (word.as_str(), rest)) {
+        Some(("sign-in", rest)) => return sign_in::run(rest),
+        Some(("pin", rest)) => return pin::run(rest),
+        _ => {}
     }
     shared_ci::main(Settings {
         name: "oxisle",

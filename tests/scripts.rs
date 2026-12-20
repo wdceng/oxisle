@@ -543,7 +543,7 @@ fn the_watchers_job_runs_mains_copy_in_the_run_checkout() {
 }
 
 /// ci/shared/ is shared CI's crate at the hash xtask/pin names, file for
-/// file: its Cargo.toml, README.md and src/ (ci/pin.sh brings it), and a
+/// file: its Cargo.toml, README.md and src/ (`cargo xtask pin` brings it), and a
 /// tag the pin names is that hash: read from shared CI's repo where this
 /// Mac has one (SHARED_CI_REPO, else ~/Developer/shared-ci). A project
 /// made from the template has none: said, and passed.
@@ -602,7 +602,7 @@ fn the_shared_copy_is_the_pinned_tree() {
         assert_eq!(
             read(&format!("ci/shared/{file}")),
             git(repo, &["show", &format!("{hash}:{file}")]),
-            "ci/shared/{file} differs from the pin: bring it with ci/pin.sh"
+            "ci/shared/{file} differs from the pin: bring it with cargo xtask pin"
         );
     }
 }

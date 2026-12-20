@@ -334,7 +334,7 @@ A new version of shared CI, from its repo on this Mac
 brought:
 
 ```bash
-ci/pin.sh <hash> [<tag>]
+cargo xtask pin <hash> [<tag>]
 ```
 
 Then the lock, its pin moved:
@@ -348,6 +348,13 @@ cargo update --manifest-path xtask/Cargo.toml -p shared-ci
   file, where this Mac has its repo; a project with none skips it, said.
 - **A run stays exact:** a hash's run is that hash's own xtask, its
   settings and its copy.
+- **`pin` runs from the copy it replaces:** where that copy no longer
+  builds, bring the same files by hand, then write the hash and tag in
+  `xtask/pin`:
+
+```bash
+rm -rf ci/shared && mkdir ci/shared && git -C ~/Developer/shared-ci archive <hash> -- Cargo.toml README.md src | tar -x -C ci/shared
+```
 
 ### The runs at a hash
 
