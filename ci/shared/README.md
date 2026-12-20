@@ -5,7 +5,7 @@ The CI every project runs its commits with: one Rust library here, run by a smal
 | File | Job |
 |---|---|
 | `Cargo.toml`, `src/` | the library each project's xtask pins; each word's rules in its file's header |
-| `templates/xtask/` | the project's files: `Cargo.toml`, `src/main.rs`, `config.toml`, `watch.plist` |
+| `templates/xtask/` | the project's files: `Cargo.toml`, `src/main.rs`, `config.toml` |
 | `xtask/` | this repo's own CI, pinned to its last tag |
 | `tests/` | the tests, run here alone; a project runs none of them |
 
@@ -17,7 +17,6 @@ The CI every project runs its commits with: one Rust library here, run by a smal
 | `xtask/Cargo.lock` | the pin, locked; listed in the settings' `locks` |
 | `xtask/src/main.rs` | `templates/xtask/src/main.rs`: the project's `Settings`, every field set (`src/settings.rs` says what each is) |
 | `.cargo/config.toml` | `templates/xtask/config.toml`'s two tables: the `xtask` alias, git by its command line |
-| `ci/watch.plist` | `templates/xtask/watch.plist`, its NAME, RUN_REPO and MAIN filled in |
 
 - **A hash, never a tag:** a tag can move, a hash cannot; the tag goes in a comment beside it.
 - **The pin is the lock's:** every build is `--locked`, so a new `rev` needs its lock moved too.
@@ -49,23 +48,31 @@ cargo xtask check
 
 ### The runs at a hash
 
-In the run Mac's checkout: the suite, the lint, the app's tests, the advisories and the lane, each a line in the results log, the verdict a git note on the hash (`refs/notes/ci`). Exits 1 where red; the flags (`--app`, `--lane`, `--carried-from`) in `src/run.rs`'s header:
+In the run Mac's checkout: the suite, the browser half's tests, the lint, the app's tests, the advisories and the lane, each a line in the results log, the verdict a git note on the hash (`refs/notes/ci`). Exits 1 where red; the flags (`--app`, `--lane`, `--carried-from`) in `src/run.rs`'s header:
 
 ```bash
 cargo xtask run <hash> <branch>
 ```
 
+- **The browser half's tests** (from `v1.25.0`, `Settings.wasm_tests`): the named crates' `wasm_bindgen_test`s, built for wasm32 with `wasm_features`, run in headless Chrome, their `wasm` line. The runner is `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER` where set, else cargo-leptos's download at the lock's wasm-bindgen, else fetched once into `~/Library/Caches/shared-ci/`; chromedriver as the Chrome lane's (`CHROMEDRIVER`, else fetched for the installed Chrome). `wasm_tests: &[]` for none.
+- **The phones' unit tests** (from `v1.36.0`, `Tauri.units`): with the app's tests, Swift's by `xcodebuild test` on the named Simulator (`ios-unit`) and Kotlin's by the Gradle task in `gen/android` on the app's Java and SDK (`android-unit`), each counted from Xcode's summary or Gradle's JUnit results, an earlier build's results removed first. `Units { ios: None, android: None }` for none.
 - **A run hands its steps `CI_HASH`, `CI_BRANCH`, `CI_WHERE` and `CI_BIN`:** a project's own tests of a script that calls `line` clear `CI_HASH`, `CI_BRANCH` and `CI_WHERE`, else they log the run's; they call the binary by `CI_BIN` where it is set.
 - **`cargo xtask bin` from many processes at once, `target/xtask` missing:** on macOS one can be killed (exit 137, nothing printed; 1 in 24 here, 2026-12-17); a test suite calls it once before its tests, or takes `CI_BIN`.
 
 ### The watcher
 
-launchd runs `ci/watch.plist` every 2 minutes on the run Mac: it fetches main, checks it out in `target/ci/main`, builds its xtask in `target/ci/build` and runs its `watch origin/main`, so a red branch left checked out never stops it. Each pass starts one run on the oldest task branch's tip with no verdict (carried, no test run, where it changes only the carry paths since its nearest ancestor's own green run, from `v1.6.0`), one waiting for its lane note, or one red whose lane note came after. A run stopped (a restart) is started again on the next pass, and a carry the hash's own settings refuse runs in full (from `v1.7.0`); a pass that starts none audits main's advisories once a day. It never merges. Its log is `/tmp/<name>-ci-watch.log`.
+launchd runs the watcher's job every 2 minutes on the run Mac: it fetches main, checks it out in `target/ci/main`, builds its xtask in `target/ci/build` and runs its `watch origin/main`, so a red branch left checked out never stops it. Each pass starts one run on the oldest task branch's tip with no verdict (carried, no test run, where it changes only the carry paths since its nearest ancestor's own green run, from `v1.6.0`), one waiting for its lane note, or one red whose lane note came after. A run stopped (a restart) is started again on the next pass, and a carry the hash's own settings refuse runs in full (from `v1.7.0`); a pass that starts none audits main's advisories once a day. It never merges. Its log is `/tmp/<name>-ci-watch.log`.
 
-The plist swapped (on the maintainer's word); prints nothing:
+The job installed or swapped, from the run checkout, on the maintainer's word (from `v1.32.0`). It writes shared CI's `src/watch.plist` with the settings' name, run_repo and main to `~/Library/LaunchAgents/local.<name>.ci-watch.plist` and loads it in place of the one loaded. Prints its label and log:
 
 ```bash
-launchctl bootout gui/$(id -u)/local.<name>.ci-watch; cp ci/watch.plist ~/Library/LaunchAgents/local.<name>.ci-watch.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.<name>.ci-watch.plist
+cargo xtask watcher install
+```
+
+The job unloaded and its file deleted:
+
+```bash
+cargo xtask watcher remove
 ```
 
 ### Pushing with the lane note
@@ -83,6 +90,41 @@ From the project's repo (from `v1.6.0`): the hash's mark fetched from the run Ma
 ```bash
 cargo xtask wait <hash>
 ```
+
+### The release front end's size
+
+The front end built as a deploy builds it (`Settings.release`: its own folder, hashed, split where set), then each `pkg/` wasm, js and css file's size, raw and `gzip -9` (from `v1.27.0`). Never while a watch loop runs:
+
+```bash
+cargo xtask wasm-size
+```
+
+### The release try
+
+The whole release built as a deploy builds it, then served beside the watch loop until Ctrl-C (from `v1.29.0`): `Release.try_port`, the release site folder, and `target/release-try.sqlite`, a fresh copy of the development database (with its `-wal`) where `Release.try_copies`, else kept from try to try. Prints its address:
+
+```bash
+cargo xtask release-try
+```
+
+### Before a deploy
+
+From the project's repo (from `v1.26.0`): the commit to deploy, HEAD by default, read from the run Mac's marks; a merge's own commit with no mark reads the tip it merged, only where their trees are the same. Prints the verdict, exits as `wait` (0 green); with no verdict, the checks run instead (`check`):
+
+```bash
+cargo xtask green
+```
+
+### A deploy's build
+
+The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); on `production` the advisories green and no `Release.placeholders` match left; the release front end; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` afresh with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
+
+```bash
+cargo xtask dist production
+```
+
+- **A placeholder path that is missing is skipped:** grep fails on it whatever it finds.
+- **A project's own gates** (a clean tree, a secrets file's keys) stay lines before the word.
 
 ### Merging
 
@@ -126,6 +168,13 @@ The browser lanes' table (the settings' `lanes`): each lane by name and number, 
 cargo xtask lane-ports firefox
 ```
 
+This Mac readied for the lanes (from `v1.34.0`). It fetches the low bar's Chrome for Testing (with its chromedriver) and Firefox at their floors where missing, into `E2E_LOW` (else `~/Library/Caches/e2e-floor`), and the newest good Chrome Beta into `E2E_BETA` (else `e2e-beta`). It checks the beta apps, each AVD and each Simulator the lanes name, and names what is missing with how it is made. Prints a line each, `ok` or `missing`; 1 where anything is missing:
+
+```bash
+cargo xtask setup
+```
+
+- **The AVDs and Simulators are checked, not made:** their system images and device types are the project's, in its prerequisites.
 - **The other words:** `lane-device <lane>` (`simulator <name>`, `emulator <avd> <port>` or `none`; the device's variable names another), `lane-beside <lane>` (0 where it may start beside the lanes held here).
 - **A `-low` or `-beta` lane** is its top-bar twin's kind; each has its own row and number.
 - **`lane-driver <lane>`:** the driver's words (tab-separated), then the browser's binary (`E2E_BINARY`); chromedriver and msedgedriver fetched by `curl` where the browser moved on, the low bar's binaries in `E2E_LOW` at their `floors`, the beta bar's in `E2E_BETA` and `/Applications`; a device lane's Simulator takes safaridriver, an emulator brings its own.
@@ -149,15 +198,17 @@ cargo xtask lane-ports firefox
   - **Release:** `E2E_APP_RELEASE=1` builds the release and runs in `target/e2e/<lane>-release/` (`E2E_LANE_DIR`, its summary's `== <lane>-release:` line); with no filter it runs `AppLane.release`'s tests (`test(/^<module>::(a|b)$/)`), or the lane's own where the list is empty.
   - **The STARTS line:** the summary (a bar's and `lane-summary`'s too) judges `started.txt`. Where the new build's start over the kept one or fresh crashed or did not stay up, or no `fresh install: started` line is there, `   STARTS: the app crashed or went away (<started.txt>):` under the `==` line and each start's line; the lane is red, and so is its line in the hash's verdict (`lane-lines`, a bar's full run), a filtered run's too. A kept build that no longer starts itself is said (`the kept build no longer starts; dropped: <folder>`) and dropped, the lane not held red for it.
   - **The kept build:** a green run given nothing (no filter, name or flag), not a release and with no `AppLane.tests` keeps its build in `target/e2e/kept/<lane without its number>/`, the next run's start over it.
-- **`full m1|m5`:** the Mac's rounds of the full run (`full`), each a bar shown as it runs, each lane's line and each round's to the results log.
+- **`full m1|m5`:** the Mac's rounds of the full run (`full`), each a bar shown as it runs, each lane's line and each round's to the results log. With `--at <hash>` (from `v1.33.0`), the half is started on the run origin's Mac (`run_origin`, `host:path`), in its checkout at the hash, apart from the terminal and kept awake (`caffeinate`), its output in `/tmp/<name>-full-<mac>.txt` there.
 
 ### The app's pictures
 
 The app's store pictures on this Mac's devices, on the maintainer's word (from `v1.20.0`, `Tauri.screens`):
 
 ```
-cargo xtask screens [--turn] [--http(s)://<address>]
+cargo xtask screens [--turn] [--http(s)://<address>] [--on <host>]
 ```
+
+- **`--on <host>`** (from `v1.31.0`): the pictures taken on that Mac (`m1`) of this working tree. The tree is mirrored to `~/Developer/<repo's folder>` there, leaving out `.git`, the secrets and what git ignores. The site is this Mac's dev loop by its `.local` name, unless one is given. The pictures come back into the app's `target/screens/` every 5 s and at the end. Exits as the run there did; a stop here hangs its terminal up.
 
 - **The settings** (from `v1.20.0`): `Screens { simulators, emulators, mac }`: the Simulators by name, each on the newest runtime that has it; each emulator's AVD and the console port it boots on (`("android-phone-full", 5590)`); whether this Mac's own app is shot. `Tauri.screens` is required; `Screens { simulators: &[], emulators: &[], mac: false }` for none. A project without `app` or `tauri` exits 2.
 - **The site** (from `v1.20.0`): the given address, else `config/development.yaml`'s first `  host:`, a `<%= get_env(name="X", default="N") %>` in it rendered. It and the Android address (a `.local` name resolved to its IPv4 on this Mac) must answer the site's health page (`site.health`, else `/up`) with a success (2xx), as `site-up` asks it, before anything builds; else 1.
@@ -167,9 +218,28 @@ cargo xtask screens [--turn] [--http(s)://<address>]
 - **`--turn`** (from `v1.20.0`): each Simulator waits for a turn by hand (Enter) and is shot again; a turn not made keeps the first picture (`not turned: … taken already`). Refused (2) without a terminal.
 - **Over ssh** (`SSH_CONNECTION`, from `v1.20.0`), the Mac's own app is skipped: no Screen Recording permission can be asked for. A TERM stops it (130), what it booted shut down.
 
+### A picture's placeholder
+
+Each picture's low-quality placeholder (from `v1.35.0`): the WebP decoded (`dwebp`), 32px on its long side (`sips -Z 32`), encoded again at quality 40 (`cwebp -q 40 -m 6`), a few hundred bytes. Prints a line a picture with the fields a project's `Placeholder` takes, `<webp>: width: W, height: H, webp: "<base64>"`:
+
+```bash
+cargo xtask placeholder public/img/<page>/<name>-<width>.webp
+```
+
+- **`dwebp` and `cwebp`:** `brew install webp`; `sips` comes with macOS.
+
 ### The app's icons
 
-Each iOS icon drawn onto white without its alpha channel, which App Store Connect refuses (from `v1.23.0`), run by hand after Tauri's icon tool:
+Every set drawn again after the logo changes (from `v1.30.0`), each from its own drawing in `<app>/icons/source/` (`app.svg` the desktops', `macos.svg` the Mac's, `phones.svg` the iPhone's and iPad's, `android.svg` Android's), Tauri's icon tool run into `<app>/target/<kind>-icons` and only that kind's files copied out; the iPhone's then made opaque. Names the kinds to draw, or every drawing there:
+
+```bash
+cargo xtask icons
+```
+
+- **Never Tauri's icon tool in place:** it writes into `icons/` and `gen/` itself, many more files than the builds read.
+- **A phone's set needs its generated project** (`gen/apple`, `gen/android`): without it, 1.
+
+Each iOS icon drawn onto white without its alpha channel, which App Store Connect refuses (from `v1.23.0`), done by `icons`, or by hand:
 
 ```
 cargo xtask opaque src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/*.png

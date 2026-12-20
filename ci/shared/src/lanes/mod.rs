@@ -26,6 +26,7 @@ mod claim;
 mod devices;
 mod drivers;
 mod lane;
+mod setup;
 mod summary;
 mod table;
 
@@ -37,6 +38,7 @@ pub(crate) use devices::{
     newest_simulator, package_manager_up, pause, run, simulator_bootstatus, simulators,
 };
 pub use devices::{STOPPED, android_ndk, android_sdk, files_under};
+pub(crate) use drivers::{caches, chromedriver, executable, fetched};
 pub(crate) use table::Given;
 pub use table::set;
 
@@ -129,6 +131,17 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             Path::new(into),
         )));
     }
+    if name == "setup" {
+        if !rest.is_empty() {
+            eprintln!("usage: cargo xtask setup");
+            return Some(2);
+        }
+        let Some(lanes) = settings.lanes else {
+            eprintln!("shared-ci setup: no lanes in this project's settings (lanes)");
+            return Some(2);
+        };
+        return Some(setup::setup(&lanes));
+    }
     if name == "emulator-crashes" {
         let [folder, pid] = rest else {
             eprintln!("usage: cargo xtask emulator-crashes <lane's folder> <pid>");
@@ -148,10 +161,23 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
         return Some(0);
     }
     if name == "full" {
-        let [mac @ ("m1" | "m5")] = rest else {
-            eprintln!("usage: cargo xtask full m1|m5");
-            return Some(2);
+        let (mac, at) = match rest {
+            [mac @ ("m1" | "m5")] => (*mac, None),
+            [mac @ ("m1" | "m5"), "--at", hash] => (*mac, Some(*hash)),
+            _ => {
+                eprintln!("usage: cargo xtask full m1|m5 [--at <hash>]");
+                return Some(2);
+            }
         };
+        if let Some(hash) = at {
+            return Some(match bars::started(settings, mac, hash) {
+                Ok(()) => 0,
+                Err(said) => {
+                    eprintln!("shared-ci {name}: {said}");
+                    1
+                }
+            });
+        }
         let root = match git::root_for(name) {
             Ok(root) => root,
             Err(code) => return Some(code),

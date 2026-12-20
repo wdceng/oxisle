@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The watcher every 2 minutes on the run Mac, in its checkout: main fetched, checked out in target/ci/main, its own xtask built in target/ci/build, its `watch` run (shared CI's README.md, The watcher). Written by `cargo xtask watcher install`, from the project's settings. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.NAME.ci-watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd "$HOME/RUN_REPO" &amp;&amp; git fetch -q origin MAIN &amp;&amp; { { [ -f target/ci/main/.git ] &amp;&amp; git -C target/ci/main checkout -q --force --detach origin/MAIN; } || { rm -rf target/ci/main &amp;&amp; git worktree prune &amp;&amp; git worktree add -q --force --detach target/ci/main origin/MAIN; }; } &amp;&amp; CI_HOPPED=$(git rev-parse origin/MAIN) cargo run --quiet --locked --manifest-path target/ci/main/xtask/Cargo.toml --target-dir target/ci/build -- watch origin/MAIN</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>120</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/NAME-ci-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/NAME-ci-watch.log</string>
+</dict>
+</plist>

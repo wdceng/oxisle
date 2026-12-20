@@ -214,7 +214,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A hash's verdict: marked by its run, read by the merge | `git notes --ref=ci` | `ci/shared/src/notes.rs` |
 | A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `cargo xtask merge`, never by hand | `ci/shared/src/merge.rs` |
 | The checks a task passes before its commit | `cargo xtask check` | `ci/shared/src/check.rs` |
-| A pushed task tip's run, started | the watcher under launchd, never a second one | `ci/watch.plist`, `ci/shared/src/watch.rs` |
+| A pushed task tip's run, started | the watcher under launchd, never a second one | `cargo xtask watcher install`: `ci/shared/src/watch.plist`, `ci/shared/src/watch.rs` |
 | A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
 | The SQLx cache refreshed, from a copy of the development database | `cargo xtask prepare` | `ci/shared/src/prepare.rs` |
 | The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `cargo xtask scan-site`, the sign-in `cargo xtask sign-in` (`xtask/src/sign_in.rs`) |

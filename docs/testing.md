@@ -480,23 +480,25 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
 
 A push starts its run: `cargo xtask watch`, main's own xtask built in
 `target/ci/main`, every 2 minutes under launchd on the run Mac
-(`ci/watch.plist`). Each pass fetches origin in the checkout and starts
+(shared CI's plist, `ci/shared/src/watch.plist`, filled from the
+settings). Each pass fetches origin in the checkout and starts
 the hash's own run on
 the oldest task tip (`e<N>t<M>…`, `claude-<words>`) with no mark, one
 `waiting` for its lane note's filter, or one red for its lane not run
 alone whose lane note came after (once a note), that `main` doesn't hold,
 then ends. It never merges.
 
-Install it on the run Mac, from the project's repo:
+Install it on the run Mac, from the project's repo; prints its label and
+log:
 
 ```bash
-cp ci/watch.plist ~/Library/LaunchAgents/local.oxisle.ci-watch.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.oxisle.ci-watch.plist
+cargo xtask watcher install
 ```
 
-Stop it:
+Stop it and remove its job:
 
 ```bash
-launchctl bootout gui/$(id -u)/local.oxisle.ci-watch
+cargo xtask watcher remove
 ```
 
 - **Nothing starts** on another Mac, on battery (`Battery::Wait`),
@@ -1468,12 +1470,11 @@ or password is a `WARN` with the reason, and the site still answers.
 ### Hashed asset names
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+cargo xtask release-try
 ```
 
-Its own folder, port and database, the release try's, so the watch loop
-runs on beside it.
+Its own folder, port (5153) and database, so the watch loop runs on
+beside it.
 
 Then the page's `app.<hash>.css` and `app.<hash>.js`:
 
@@ -1490,8 +1491,10 @@ cat target/release/hash.txt
 Both files must be in `target/site-release/pkg`, and `target/site` keeps
 the watch loop's plain names. Then check the three refusals:
 
-1. Edit a hash in `target/release/hash.txt` and start the release binary
-   again. It must refuse with "the hash file is stale".
+1. Stop the try, edit a hash in `target/release/hash.txt` and start the
+   release binary alone (`release-try` would build again and undo the
+   edit). It must refuse with "the hash file is stale":
+   `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start`.
 2. Run `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 cargo loco start`. The debug
    binary has no hash file next to it but `target/site-release` is hashed,
    so it must refuse with "a hashed build must be deployed together with

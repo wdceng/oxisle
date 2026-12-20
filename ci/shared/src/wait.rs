@@ -71,7 +71,7 @@ pub fn wait(settings: &Settings, args: &[OsString]) -> Result<u8> {
 }
 
 /// A verdict's exit: 0 green, 3 waiting, 1 anything else.
-fn code_of(verdict: &str) -> u8 {
+pub(crate) fn code_of(verdict: &str) -> u8 {
     if verdict.starts_with("green:") {
         0
     } else if verdict.starts_with("waiting:") {

@@ -23,7 +23,7 @@ pub struct Driven {
 }
 
 /// The folder `variable` names, or `own` under the Mac's caches.
-fn cache(variable: &str, own: &str) -> PathBuf {
+pub(super) fn cache(variable: &str, own: &str) -> PathBuf {
     std::env::var_os(variable)
         .filter(|path| !path.is_empty())
         .map_or_else(|| caches(own), PathBuf::from)
@@ -100,6 +100,28 @@ pub fn parse_major(said: &str) -> Option<u32> {
     })
 }
 
+/// The installed Chrome's driver, `CHROMEDRIVER` where set; fetched anew
+/// where Chrome's update left the cached one behind.
+pub fn chromedriver() -> PathBuf {
+    let given = std::env::var("CHROMEDRIVER")
+        .ok()
+        .filter(|path| !path.is_empty());
+    let chromedriver = given.clone().map_or_else(
+        || caches("chromedriver/chromedriver-mac-arm64/chromedriver"),
+        PathBuf::from,
+    );
+    let chrome = parse_major(&version_said(Path::new(
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    )));
+    if let Some(chrome) = chrome
+        && given.is_none()
+        && parse_major(&version_said(&chromedriver)) != Some(chrome)
+    {
+        fetch_chromedriver(&chrome.to_string(), &caches("chromedriver"));
+    }
+    chromedriver
+}
+
 /// A low lane's browser at its floor, or the refusal with both.
 fn at_floor(lane: &str, floor: u32, binary: &Path) -> Result<(), String> {
     match parse_major(&version_said(binary)) {
@@ -137,25 +159,7 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
             vec!["safaridriver".into(), "-p".into(), port.clone()]
         }
         (Some(Device::Emulator { .. }), _) => Vec::new(),
-        (None, "chrome") => {
-            let given = std::env::var("CHROMEDRIVER")
-                .ok()
-                .filter(|path| !path.is_empty());
-            let chromedriver = given.clone().map_or_else(
-                || caches("chromedriver/chromedriver-mac-arm64/chromedriver"),
-                PathBuf::from,
-            );
-            let chrome = parse_major(&version_said(Path::new(
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            )));
-            if let Some(chrome) = chrome
-                && given.is_none()
-                && parse_major(&version_said(&chromedriver)) != Some(chrome)
-            {
-                fetch_chromedriver(&chrome.to_string(), &caches("chromedriver"));
-            }
-            vec![text(&chromedriver), format!("--port={port}")]
-        }
+        (None, "chrome") => vec![text(&chromedriver()), format!("--port={port}")],
         (None, "edge") => {
             let version = app_version("/Applications/Microsoft Edge.app");
             let folder = caches("msedgedriver").join(first_number(&version));
@@ -314,11 +318,11 @@ pub fn msedgedriver_zip(version: &str) -> String {
     format!("https://msedgedriver.microsoft.com/{version}/edgedriver_mac64_m1.zip")
 }
 
-const MILESTONES: &str =
+pub(super) const MILESTONES: &str =
     "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json";
 
 /// The body at `url` into `to`, a 2xx alone, in 2 minutes.
-fn fetched(url: &str, to: &Path) -> Result<(), String> {
+pub fn fetched(url: &str, to: &Path) -> Result<(), String> {
     let mut curl = steps::command("curl");
     curl.args(["-sfL", "--max-time", "120", "-o"])
         .arg(to)

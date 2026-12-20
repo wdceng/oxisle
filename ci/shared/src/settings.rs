@@ -40,6 +40,9 @@ pub struct Settings {
     pub wasm_features: Option<&'static str>,
     /// The browser half's crates; `&[]` for the root's alone.
     pub wasm_packages: &'static [&'static str],
+    /// The crates whose `wasm_bindgen_test`s each run runs in headless
+    /// Chrome, the browser half's features on; `&[]` for none.
+    pub wasm_tests: &'static [&'static str],
     /// The browser tests' crate's folder.
     pub e2e: Option<&'static str>,
     /// The paths whose change runs the JS and CSS lint, globs.
@@ -63,6 +66,9 @@ pub struct Settings {
     /// The throwaway site the lanes and the scan start (`site-*`,
     /// `scan-site`); `None` where the project starts its own.
     pub site: Option<Site>,
+    /// The release front end and the deploys' build (`wasm-size`, `dist`);
+    /// `None` where there is none.
+    pub release: Option<Release>,
     /// The browser lanes: their table, ports and devices (`lane-*`);
     /// `None` where the project has none.
     pub lanes: Option<Lanes>,
@@ -93,6 +99,22 @@ pub struct Tauri {
     pub grants: &'static [&'static str],
     /// The devices `screens` takes the app's pictures on.
     pub screens: Screens,
+    /// The phones' own unit tests, run with the app's tests.
+    pub units: Units,
+}
+
+/// The phones' own unit tests, Swift's on a Simulator and Kotlin's on the
+/// JVM, which a run takes where it takes the app's tests (`ios-unit`,
+/// `android-unit`).
+#[derive(Debug, Clone, Copy)]
+pub struct Units {
+    /// The Xcode project from the app's folder, its test scheme and the
+    /// Simulator (`("gen/apple/app.xcodeproj", "WaitingTests", "iPhone 18
+    /// Pro")`); `None` for none.
+    pub ios: Option<(&'static str, &'static str, &'static str)>,
+    /// The Gradle unit-test task in `gen/android`
+    /// (`testUniversalDebugUnitTest`); `None` for none.
+    pub android: Option<&'static str>,
 }
 
 /// The app's pictures (`screens`): the devices, one at a time, then this
@@ -125,6 +147,30 @@ pub struct Site {
     /// The server binary's commands that fill the fresh database, in order
     /// (`&["db", "migrate"]`); `&[]` for none.
     pub seed: &'static [&'static [&'static str]],
+}
+
+/// The release front end, as a deploy builds it (`cargo leptos build
+/// --release --frontend-only`, its files hashed): `wasm-size` reads it,
+/// and `dist` builds it with the server binary for Linux.
+#[derive(Debug, Clone, Copy)]
+pub struct Release {
+    /// The release site's folder, never the watch loop's (`target/site-release`).
+    pub site_root: &'static str,
+    /// Whether the front end is split (`--split`).
+    pub split: bool,
+    /// The server binary's name (`app`).
+    pub binary: &'static str,
+    /// Each deploy and its secrets file (`("production",
+    /// "secrets.production.env")`); `production` alone runs the gates.
+    pub deploys: &'static [(&'static str, &'static str)],
+    /// What production refuses in the sources: a `grep -E` pattern and the
+    /// paths it reads (`("UPISATI", &["src", "public"])`); `None` for none.
+    pub placeholders: Option<(&'static str, &'static [&'static str])>,
+    /// The release try's port, beside the watch loop's (`release-try`).
+    pub try_port: u16,
+    /// Whether the try starts on a copy of the development database (the
+    /// settings' `prepare`), else on its own kept from try to try.
+    pub try_copies: bool,
 }
 
 /// The browser lanes, each by its name and number: its ports the first of

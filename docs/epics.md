@@ -275,7 +275,8 @@ comes with an epic's first task.
 | E3t2s4 | Merged | Shared CI re-pinned to `v1.20.2` (by ci, 2026-12-20): one claim a device across repos on a Mac, `categories` refuses a library with none | ee53adc3 |
 | E3t2s5 | Merged | Shared CI re-pinned to `v1.22.0` (by ci, the maintainer's go, 2026-12-20): the scan's sign-in is shared CI's (`Scan.sign_in`), `xtask/src/sign_in.rs` and `http.rs` deleted; `own_lanes` and `own_command` gone | cc3c3171 |
 | E3t2s6 | Merged | `serde_json` dropped from the xtask: nothing uses it since the sign-in moved to shared CI | 718d7bcc |
-| E3t2s7 | Testing | Shared CI re-pinned to `v1.24.1` (by ci, the maintainer's go, 2026-12-20): `cargo xtask check` runs the xtask's fmt where `xtask/` changed | |
+| E3t2s7 | Merged | Shared CI re-pinned to `v1.24.1` (by ci, the maintainer's go, 2026-12-20): `cargo xtask check` runs the xtask's fmt where `xtask/` changed | 3d24e458 |
+| E3t2s8 | Testing | Shared CI re-pinned to `v1.36.0` (the maintainer's "go all", relayed by ci, 2026-12-20): the docs' pasted recipes swapped for its words (`green`, `dist`, `release-try`, `wasm-size`, `watcher`), `ci/watch.plist` deleted; the icons stay a line, no drawings as files | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |

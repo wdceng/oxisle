@@ -151,6 +151,11 @@ moves to `tried-and-dropped.md`.
 - 2026-12-20: **The iPhone's icons lose their alpha by `cargo xtask
   opaque`** (the `png` crate), in place of a Swift script: one language
   for the project's own tools, as the other projects did.
+- 2026-12-20: **A deploy's Mac half is shared CI's** (v1.36.0: `green`,
+  `dist`, `release-try`, `wasm-size`, `watcher`), the maintainer's call
+  for every project: one recipe in place of a pasted chain in each doc.
+  Production's placeholder grep stays a line before `dist`, since it
+  skips comments.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

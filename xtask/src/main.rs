@@ -8,8 +8,8 @@ mod linux;
 mod pin;
 
 use shared_ci::{
-    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings,
-    SignIn, Site, Tauri,
+    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Release, Scan, Screens,
+    Settings, SignIn, Site, Tauri, Units,
 };
 use std::process::ExitCode;
 
@@ -91,6 +91,7 @@ fn main() -> ExitCode {
         check_target: "target/claude",
         wasm_features: Some("hydrate"),
         wasm_packages: &[],
+        wasm_tests: &[],
         e2e: Some("e2e"),
         lint_paths: &[
             "*.js",
@@ -358,6 +359,25 @@ fn main() -> ExitCode {
                 emulators: &[("android-phone-full", 5590), ("android-tablet-full", 5592)],
                 mac: true,
             },
+            units: Units {
+                ios: None,
+                android: None,
+            },
+        }),
+        // The deploys' Mac half (`dist`) and the release try on 5153, beside
+        // the watch loop. The template's placeholder grep skips comments,
+        // which `placeholders` can't, so it stays a line before `dist`.
+        release: Some(Release {
+            site_root: "target/site-release",
+            split: true,
+            binary: "app",
+            deploys: &[
+                ("staging", "secrets.staging.env"),
+                ("production", "secrets.production.env"),
+            ],
+            placeholders: None,
+            try_port: 5153,
+            try_copies: false,
         }),
         // The scan's site on 5181, its Mailpit on 1121 and 8121, between
         // the lanes' ports.

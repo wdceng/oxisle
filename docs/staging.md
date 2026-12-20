@@ -40,39 +40,33 @@ server and described in `docs/production.md`.
 
 ### Checks
 
-The deployed commit's run, read from the run checkout (`testing.md`, The
-runs at a hash); a merge's own commit reads the branch tip it merged,
-where their trees are the same. Prints the green line, or the red one and
-fails; where there is no run, runs `cargo xtask check`:
+The deployed commit's run (`testing.md`, The runs at a hash); a merge's
+own commit reads the branch tip it merged, where their trees are the
+same. Prints the verdict, exit 0 green; where there is no run, runs
+`cargo xtask check`:
 
 ```bash
-tip=$(git rev-parse -q --verify HEAD^2 || git rev-parse HEAD); verdict=''; if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$tip^{tree}")" ]; then verdict=$(git -C ~/Developer/oxisle-ci notes --ref=ci show "$tip" 2>/dev/null | head -1); fi; if [ -z "$verdict" ]; then cargo xtask check; else echo "$verdict" && test "${verdict#green: }" != "$verdict"; fi
+cargo xtask green
 ```
 
 The template's placeholders are fine on staging, not on production.
 `secrets.staging.env` must exist and name the mail account: staging
 requires it, as production does.
 
-Try the release build locally first (http://localhost:5153). It builds into
-`target/site-release`, so the watch loop on 5150 keeps running untouched,
-and starts on a database of its own, never the watch loop's
+Try the release build locally first (http://localhost:5153, until
+Ctrl-C). It builds into `target/site-release`, so the watch loop on 5150
+keeps running untouched, and starts on a database of its own
+(`target/release-try.sqlite`), never the watch loop's
 `app_development.sqlite`:
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+cargo xtask release-try
 ```
 
 ### Build and deploy
 
 ```bash
-test -f secrets.staging.env &&
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split --frontend-only &&
-CARGO_TARGET_DIR=target/zig cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31 &&
-rm -rf dist && mkdir dist &&
-cp target/zig/x86_64-unknown-linux-gnu/release/app dist/app &&
-cp target/release/hash.txt dist/hash.txt &&
-cp -r target/site-release dist/site &&
+cargo xtask dist staging &&
 ssh <server> "mkdir -p /srv/app/stg/config" &&
 ssh <server> "systemctl stop app-stg" &&
 ssh <server> "cd /srv/app/stg && { [ -f app ] && cp app app.prev; [ -f hash.txt ] && cp hash.txt hash.txt.prev; [ -d site ] && rm -rf site.prev && mv site site.prev; true; }" &&
@@ -88,12 +82,13 @@ ssh <server> "journalctl -u app-stg -f"
 ```
 
 - A failing step stops the chain. A failed build never touches the server.
-- **No `secrets.staging.env`, no deploy.** The first line stops the chain
-  before anything is built; without it the upload near the end would fail
-  with the unit already stopped.
+- **`cargo xtask dist staging` is the Mac's half:** it refuses without
+  `secrets.staging.env`, before anything is built, then builds the release
+  front end and the Linux binary into a fresh `dist/` (`app`, `hash.txt`,
+  `site/`).
 - `--release`, as production: staging runs the binary production will.
   Work in progress goes to the dev server, which builds faster.
-- `.2.31` is the oldest glibc the binary needs (Step 0 in
+- glibc 2.31 is the oldest the binary needs (Step 0 in
   `docs/production.md`). `target/zig` keeps this build apart from the
   Mac's own.
 - `hash.txt` must travel with the binary and match `site/`, or the app
@@ -311,7 +306,7 @@ For glibc, see Step 0 in `docs/production.md`.
 ssh <server> "mkdir -p /srv/app/stg/config && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin app-stg"
 ```
 
-Build `dist/` with lines 2 to 7 of the deploy chain, then:
+Build `dist/` with `cargo xtask dist staging`, then:
 
 ```bash
 scp dist/app <server>:/srv/app/stg/app &&

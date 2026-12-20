@@ -1021,17 +1021,15 @@ fn the_servers_ports_and_the_reload_are_in_one_order() {
         ("docs/production.md", "Environment=PORT="),
         ("docs/staging.md", "Environment=PORT="),
         ("docs/dev-server.md", "Environment=PORT="),
-        (
-            "docs/production.md",
-            "LEPTOS_SITE_ROOT=target/site-release PORT=",
-        ),
+        // The release try's, shared CI's `release-try` (`Release.try_port`).
+        ("xtask/src/main.rs", "try_port: "),
     ] {
         let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
         let port = text
             .lines()
             .find_map(|line| line.split_once(prefix).map(|(_, rest)| rest))
             .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|port| port.parse().ok())
+            .and_then(|port| port.trim_end_matches(',').parse().ok())
             .unwrap_or_else(|| panic!("{path}: no `{prefix}`"));
         ports.push((path, port));
     }

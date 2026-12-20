@@ -21,6 +21,7 @@
 mod android;
 mod ios;
 mod mac;
+mod remote;
 
 use std::{
     ffi::OsString,
@@ -39,24 +40,34 @@ use crate::{
     log, nextest, running, site, steps, words,
 };
 
-const USAGE: &str = "usage: cargo xtask screens [--turn] [--http(s)://<address>]";
+const USAGE: &str = "usage: cargo xtask screens [--turn] [--http(s)://<address>] [--on <host>]";
 
 /// The word's words: `--turn`, each Simulator's sideways picture too,
-/// after a turn by hand; `--<address>`, the site, one a run.
+/// after a turn by hand; `--<address>`, the site, one a run; `--on
+/// <host>`, the pictures taken on that Mac.
 #[derive(Debug, PartialEq, Eq)]
 struct Words {
     turn: bool,
     site: Option<String>,
+    on: Option<String>,
 }
 
 fn words(given: &[&str]) -> Result<Words, String> {
     let mut words = Words {
         turn: false,
         site: None,
+        on: None,
     };
-    for option in given {
+    let mut given = given.iter();
+    while let Some(option) = given.next() {
         if *option == "--turn" {
             words.turn = true;
+        } else if *option == "--on" {
+            let host = given.next().ok_or_else(|| USAGE.to_owned())?;
+            if words.on.is_some() || host.starts_with('-') {
+                return Err(USAGE.to_owned());
+            }
+            words.on = Some((*host).to_owned());
         } else if let Some(site) = option
             .strip_prefix("--")
             .filter(|site| site.starts_with("http://") || site.starts_with("https://"))
@@ -280,6 +291,18 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
         eprintln!("shared-ci screens: {error:#}");
         return 1;
     }
+    if let Some(on) = &words.on {
+        let taken = site_for(&root, words.site.as_deref())
+            .and_then(|site| remote::screens(&root, folder, on, &site, words.turn));
+        return match taken {
+            Ok(code) => code,
+            Err(said) if said == STOPPED || steps::stopped() => 130,
+            Err(said) => {
+                eprintln!("shared-ci screens: {said}");
+                1
+            }
+        };
+    }
     match pictures(settings, &root, folder, &tauri, words) {
         Ok(()) => 0,
         Err(said) if said == STOPPED || steps::stopped() => 130,
@@ -288,6 +311,50 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
             1
         }
     }
+}
+
+/// The site as another Mac reaches it: the one given, else the dev loop's
+/// with a local host this Mac's `.local` name.
+fn site_for(root: &Path, given: Option<&str>) -> Result<String, String> {
+    if let Some(site) = given {
+        return Ok(site.to_owned());
+    }
+    let config = root.join("config/development.yaml");
+    let site = dev_site(&nextest::text_of(&config).unwrap_or_default(), lanes::set)
+        .ok_or_else(|| format!("{}: no host ({USAGE})", config.display()))?;
+    let name = steps::command("scutil")
+        .args(["--get", "LocalHostName"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .ok_or("this Mac's LocalHostName not read (scutil)")?;
+    Ok(seen_from_afar(&site, &name))
+}
+
+/// `site` with a host only this Mac answers to (`localhost`, a loopback
+/// or any address) named by `name.local`.
+fn seen_from_afar(site: &str, name: &str) -> String {
+    let (scheme, rest) = site.split_once("://").unwrap_or(("http", site));
+    let (host, path) = rest
+        .split_once('/')
+        .map_or((rest, ""), |(host, path)| (host, path));
+    let (bare, port) = host
+        .rsplit_once(':')
+        .filter(|(_, port)| port.parse::<u16>().is_ok())
+        .map_or((host, String::new()), |(bare, port)| {
+            (bare, format!(":{port}"))
+        });
+    if !matches!(bare, "localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]") {
+        return site.to_owned();
+    }
+    let path = if path.is_empty() {
+        String::new()
+    } else {
+        format!("/{path}")
+    };
+    format!("{scheme}://{name}.local{port}{path}")
 }
 
 /// A string of tauri.conf.json's top.
@@ -449,16 +516,41 @@ mod tests {
             words(&["--turn", "--https://example.org"]),
             Ok(Words {
                 turn: true,
-                site: Some("https://example.org".to_owned())
+                site: Some("https://example.org".to_owned()),
+                on: None
             })
         );
         assert_eq!(
             words(&[]),
             Ok(Words {
                 turn: false,
-                site: None
+                site: None,
+                on: None
             })
         );
+        assert_eq!(
+            words(&["--on", "m1", "--turn"]),
+            Ok(Words {
+                turn: true,
+                site: None,
+                on: Some("m1".to_owned())
+            })
+        );
+        assert!(words(&["--on"]).is_err());
+        assert_eq!(
+            seen_from_afar("http://localhost:3100", "MacBook-Pro"),
+            "http://MacBook-Pro.local:3100"
+        );
+        assert_eq!(
+            seen_from_afar("http://127.0.0.1:3100/start", "M5"),
+            "http://M5.local:3100/start"
+        );
+        assert_eq!(
+            seen_from_afar("https://dev.example.org", "M5"),
+            "https://dev.example.org"
+        );
+        assert!(words(&["--on", "--turn"]).is_err());
+        assert!(words(&["--on", "m1", "--on", "m5"]).is_err());
         assert!(
             words(&["--http://a", "--http://b"]).is_err_and(|said| said.starts_with("one address"))
         );
