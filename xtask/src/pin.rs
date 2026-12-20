@@ -93,8 +93,9 @@ fn pin(root: &Path, shared: &Path, hash: &str, tag: Option<&str>) -> Result<Stri
         .take()
         .ok_or_else(|| (1, "git archive: no output".to_string()))
         .and_then(|tree| {
+            // `-m`: the files dated now, not at their commit, so cargo rebuilds xtask.
             Command::new("tar")
-                .arg("-x")
+                .args(["-x", "-m"])
                 .arg("-C")
                 .arg(&copy)
                 .stdin(tree)
@@ -172,6 +173,9 @@ mod tests {
         }
     }
 
+    /// Every test commit's date, long before any build of the copy.
+    const OLD_COMMIT: &str = "2001-01-01T00:00:00Z";
+
     fn git_in(repo: &Path, args: &[&str]) {
         let done = Command::new("git")
             .arg("-C")
@@ -179,6 +183,8 @@ mod tests {
             .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
             .args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
             .args(args)
+            .env("GIT_AUTHOR_DATE", OLD_COMMIT)
+            .env("GIT_COMMITTER_DATE", OLD_COMMIT)
             .output()
             .expect("git runs");
         assert!(done.status.success(), "git {args:?}: {done:?}");
@@ -225,6 +231,22 @@ mod tests {
         assert!(root.join("ci/shared/src/lib.rs").exists());
         assert!(!root.join("ci/shared/src/old.rs").exists());
         assert!(!root.join("ci/shared/CHANGELOG.md").exists());
+    }
+
+    #[test]
+    fn the_copy_is_newer_than_a_build_before_it_so_cargo_rebuilds() {
+        let scratch = Scratch::new("fresh");
+        let shared = scratch.0.join("shared-ci");
+        let root = scratch.0.join("project");
+        let first = shared_ci(&shared);
+        fs::create_dir_all(root.join("xtask")).expect("xtask");
+        let before = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+
+        pin(&root, &shared, &first, None).expect("pinned");
+        let copied = fs::metadata(root.join("ci/shared/src/lib.rs"))
+            .and_then(|m| m.modified())
+            .expect("a modified time");
+        assert!(copied > before, "the copy keeps its commit's time");
     }
 
     #[test]
