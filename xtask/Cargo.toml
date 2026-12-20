@@ -12,8 +12,6 @@ publish = false
 shared-ci = { path = "../ci/shared" }
 # `cargo xtask sign-in`, Mailpit's answers read.
 serde_json = "1.0.157"
-# `cargo xtask opaque`, the iPhone's icons read and written.
-png = "0.18.1"
 
 # A workspace of its own: shared CI's crates stay out of the app's lock.
 [workspace]

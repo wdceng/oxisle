@@ -6,8 +6,8 @@ use std::{env, ffi::OsString, path::Path, time::Duration};
 use anyhow::{Context, Result};
 
 use crate::{
-    Settings, app_for, categories, check, git, lanes, log, merge, nextest, prepare, push, run,
-    running, scan, screens, sign_in, site, steps, wait, watch,
+    Settings, app_for, categories, check, git, lanes, log, merge, nextest, opaque, prepare, push,
+    run, running, scan, screens, sign_in, site, steps, wait, watch,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -44,6 +44,7 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   app-for android|ios <address>      the app built for a run's site (E2E_APP_RELEASE=1: release), its path
   screens [--turn] [--http(s)://<a>] the app's pictures on this Mac's devices, the Mac's own last
   categories <libapp.a> <binary>     every category method of the library linked in the iPhone app
+  opaque <png>…                      each iOS icon drawn onto white, its alpha channel gone
   fetch-chromedriver <major> <dir>   chromedriver for Chrome's major, into the folder
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
@@ -69,6 +70,7 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         "app-for" => Ok(app_for::word(settings, rest)),
         "screens" => Ok(screens::word(settings, rest)),
         "categories" => Ok(categories::word(rest)),
+        "opaque" => Ok(opaque::word(rest)),
         "run" => run::run(settings, args),
         "watch" => watch::watch(settings, args),
         "merge" => merge::merge(settings, args),

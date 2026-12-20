@@ -16,6 +16,7 @@ mod log;
 mod merge;
 mod nextest;
 mod notes;
+mod opaque;
 mod prepare;
 mod push;
 mod run;
