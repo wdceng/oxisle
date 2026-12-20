@@ -50,7 +50,7 @@ pub fn run() {
                 return Err("tauri.conf.json describes no window".into());
             };
             // The site the start page opens, the one address its CSP lets
-            // it ask (`connect-src`): the same in a build `screens.sh`
+            // it ask (`connect-src`): the same in a build `cargo xtask screens`
             // points elsewhere.
             let site = app
                 .config()
@@ -1439,7 +1439,7 @@ mod tests {
 
     /// A store's build keeps its webview closed to a debugger: `devtools`
     /// is a feature of its own, which only the app lanes' release asks for
-    /// (`app-for.sh`), no default turning it on and `tauri` taking no
+    /// (`cargo xtask app-for`), no default turning it on and `tauri` taking no
     /// feature by itself (a sister project's, `/alignment` guards 128 and
     /// policy 37, 2026-12-14).
     #[test]

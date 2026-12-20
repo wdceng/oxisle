@@ -1,6 +1,7 @@
 //! One lane, start to end, in its own folder `target/e2e/<lane>/`: its name
 //! held, its own site with a fresh database, Mailpit, its device and its
-//! driver on the lane's ports; the boot test alone first, then the tests,
+//! driver on the lane's ports; on an app lane the app built in its turn and
+//! started over on the device; the boot test alone first, then the tests,
 //! their summary; everything it started stopped however it ends.
 
 use std::{
@@ -15,16 +16,17 @@ use std::{
 
 use rustix::process::{Pid, Signal, kill_process};
 
-use crate::{Lanes, Settings, Site, nextest, running, site, steps};
+use crate::{AppLane, Lanes, Settings, Site, app_for, nextest, running, site, steps};
 
 use super::{
+    app,
     devices::{self, Booted},
     drivers, summary,
     table::{self, Given, Named},
 };
 
 /// What the last run's tests left in the lane's folder.
-const LEFT: [&str; 17] = [
+const LEFT: [&str; 19] = [
     "boot.txt",
     "boot-run.txt",
     "boot-run-again.txt",
@@ -42,6 +44,8 @@ const LEFT: [&str; 17] = [
     "hung-sessions.txt",
     "not-run.txt",
     "crash.txt",
+    "started.txt",
+    "started.mark",
 ];
 
 /// What a lane started, stopped when it is dropped.
@@ -51,9 +55,17 @@ struct Lane<'a> {
     site: &'a Site,
     named: Named<'a>,
     ports: crate::LanePorts,
-    dir: PathBuf,
+    dir: &'a Path,
+    /// The lane's folder under target/e2e: its name, an app's release
+    /// build's `<lane>-release`.
+    folder: String,
+    /// The app lane's app; none on a browser lane.
+    app: Option<AppRun<'a>>,
     /// The variables every process the lane starts is given.
     env: Vec<(&'static str, String)>,
+    /// What the project's seed left for the tests (`serve` reads it for
+    /// the server).
+    seeded: Vec<(String, String)>,
     driver: Vec<String>,
     device: Option<Given>,
     booted: Option<Booted>,
@@ -70,7 +82,7 @@ pub fn run(root: &Path, settings: &Settings, lane: &str, given: &[String]) -> Re
         .lanes
         .ok_or("no lanes in this project's settings (lanes)")?;
     let named = table::named(&lanes, lane)?;
-    if lanes.own_lanes.contains(&lane) {
+    if table::own(&lanes, lane) {
         return own(root, &lanes, lane, given);
     }
     let site = settings
@@ -81,7 +93,9 @@ pub fn run(root: &Path, settings: &Settings, lane: &str, given: &[String]) -> Re
     others.retain(|other| other != lane);
     table::beside(&lanes, lane, &others)?;
     let _held = running::take(root, lane, std::process::id())?;
-    let ran = held_run(root, &lanes, &site, named, given);
+    let app = table::app(&lanes, lane).map(|app| (app, app_for::release()));
+    let ran = held_run(root, settings, &lanes, &site, named, app, given);
+    let folder = folder(lane, app);
     // A lane that stopped before its boot says so where a bar and the
     // results log read it: its boot.txt and its summary's line.
     if let Err(said) = &ran
@@ -89,20 +103,42 @@ pub fn run(root: &Path, settings: &Settings, lane: &str, given: &[String]) -> Re
         && !steps::stopped()
     {
         let said = format!("did not boot {lane}: {said}");
-        let dir = root.join(site::TARGET).join(lane);
+        let dir = root.join(site::TARGET).join(&folder);
         let _ = fs::create_dir_all(&dir);
         let _ = fs::write(dir.join("boot.txt"), format!("{said}\n"));
-        println!("== {lane}: did not run, {said}");
+        println!("== {folder}: did not run, {said}");
     }
     ran
 }
 
-/// The lane, its name held: everything from its driver's check on.
+/// An app lane's app: its settings, its build's kind, its start, its build.
+struct AppRun<'a> {
+    lane: &'static AppLane,
+    /// Whether the app is its release build (E2E_APP_RELEASE=1).
+    release: bool,
+    start: app::Start<'a>,
+    /// The app built for the lane's site, copied into the lane's built/.
+    built: Option<PathBuf>,
+}
+
+/// The lane's folder under target/e2e: its name, or `<lane>-release` for
+/// an app's release build (`app`: the app lane and whether a release).
+fn folder(lane: &str, app: Option<(&AppLane, bool)>) -> String {
+    match app {
+        Some((_, true)) => format!("{lane}-release"),
+        _ => lane.to_owned(),
+    }
+}
+
+/// The lane, its name held: everything from its driver's check on; `app`
+/// an app lane's settings and whether its build is the release.
 fn held_run(
     root: &Path,
+    settings: &Settings,
     lanes: &Lanes,
     site: &Site,
     named: Named<'_>,
+    app: Option<(&'static AppLane, bool)>,
     given: &[String],
 ) -> Result<u8, String> {
     let lane = named.lane;
@@ -112,21 +148,40 @@ fn held_run(
     let driven = drivers::driven(lanes, &named, ports.driver)?;
     let safari = safari_app(lane);
     if let Some(app) = safari
-        && quiet("pgrep", &["-xq", app])
+        && steps::quiet("pgrep", &["-xq", app])
     {
         return Err(format!(
             "{app} is open: quit it first (its windows hold up the test session)"
         ));
     }
-    let dir = root.join(site::TARGET).join(lane);
+    let folder = folder(lane, app);
+    let dir = root.join(site::TARGET).join(&folder);
+    // An app lane's start read first: a config with no id refuses the lane.
+    let app_run = match app {
+        Some((settings_of, release)) => Some(AppRun {
+            lane: settings_of,
+            release,
+            start: app::start(root, settings, lanes, lane, &dir)?,
+            built: None,
+        }),
+        None => None,
+    };
     fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     for name in LEFT {
         let _ = fs::remove_file(dir.join(name));
     }
     let _ = fs::remove_dir_all(dir.join("failures"));
+    app::clear_why(&dir);
+    for name in lanes.leftovers {
+        let left = dir.join(name);
+        let _ = fs::remove_file(&left).or_else(|_| fs::remove_dir_all(&left));
+    }
     let mut taken = vec![ports.site, ports.smtp, ports.web];
     if !driven.driver.is_empty() {
         taken.push(ports.driver);
+    }
+    if lanes.appium.contains(&lane) {
+        taken.push(ports.wda);
     }
     site::ports_free(&taken)?;
     let mut booting = Instant::now();
@@ -134,7 +189,7 @@ fn held_run(
         site::build(root, site, &[lane.to_owned()])?;
         booting = Instant::now();
     }
-    let lane_dir = format!("{}/{lane}", site::TARGET);
+    let lane_dir = format!("{}/{folder}", site::TARGET);
     let env = vec![
         ("E2E_HELD", held.join(" ")),
         ("E2E_PORT", ports.site.to_string()),
@@ -142,7 +197,7 @@ fn held_run(
         ("E2E_LANE_DIR", lane_dir),
         ("E2E_BINARY", driven.binary),
     ];
-    site::seed(root, site, &dir, &env)?;
+    let seeded = site::seed(root, site, &dir, &env)?;
     let mut run = Lane {
         root,
         lanes,
@@ -150,8 +205,11 @@ fn held_run(
         device: table::device(lanes, lane),
         named,
         ports,
-        dir,
+        dir: &dir,
+        folder,
+        app: app_run,
         env,
+        seeded,
         driver: driven.driver,
         booted: None,
         serving: None,
@@ -159,7 +217,9 @@ fn held_run(
         safari,
     };
     run.serve()?;
+    run.build_app()?;
     run.boot_device()?;
+    run.start_over()?;
     run.drive(false);
     run.up()?;
     run.tests_env();
@@ -189,15 +249,52 @@ fn safari_app(lane: &str) -> Option<&'static str> {
     }
 }
 
-/// A command run quietly to its end: whether it succeeded.
-pub fn quiet(program: &str, args: &[&str]) -> bool {
-    steps::command(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+/// nextest's flags that take a filter expression.
+const FILTER_FLAGS: [&str; 3] = ["-E", "--filter-expr", "--filterset"];
+
+/// An app lane's nextest arguments: its own tests (the settings' `tests`,
+/// else its module's; a release build's list on its release) where it is
+/// given no filter; each filter given (`-E x`, `-E=x`, `-Ex`,
+/// `--filter-expr x`, `--filter-expr=x`, `--filterset x`, `--filterset=x`)
+/// narrowed to its module, since a browser's test fails inside the app.
+fn app_args(app: &AppLane, release: bool, given: &[String]) -> Vec<String> {
+    let module = format!("test(/^{}::/)", app.module);
+    let own = match (release, app.release, app.tests) {
+        (true, names @ [_, ..], _) => format!("test(/^{}::({})$/)", app.module, names.join("|")),
+        (_, _, Some(tests)) => tests.to_owned(),
+        _ => module.clone(),
+    };
+    let narrowed = |expression: &str| format!("({expression}) and {module}");
+    let mut args = Vec::new();
+    let mut filtered = false;
+    let mut rest = given.iter();
+    while let Some(arg) = rest.next() {
+        if FILTER_FLAGS.contains(&arg.as_str()) {
+            if let Some(expression) = rest.next() {
+                args.extend([arg.clone(), narrowed(expression)]);
+                filtered = true;
+                continue;
+            }
+        } else if let Some((flag, expression)) = arg.split_once('=')
+            && FILTER_FLAGS.contains(&flag)
+        {
+            args.push(format!("{flag}={}", narrowed(expression)));
+            filtered = true;
+            continue;
+        } else if let Some(expression) = arg.strip_prefix("-E")
+            && !expression.is_empty()
+        {
+            args.push(format!("-E{}", narrowed(expression)));
+            filtered = true;
+            continue;
+        }
+        args.push(arg.clone());
+    }
+    if filtered {
+        args
+    } else {
+        [vec!["-E".to_owned(), own], args].concat()
+    }
 }
 
 /// What a failed boot's output says it panicked of: the line after its
@@ -231,7 +328,7 @@ impl Lane<'_> {
             .command(this)
             .args([
                 "site-serve",
-                &format!("{}/{}", site::TARGET, self.named.lane),
+                &format!("{}/{}", site::TARGET, self.folder),
                 &self.ports.smtp.to_string(),
                 &self.ports.web.to_string(),
             ])
@@ -242,13 +339,68 @@ impl Lane<'_> {
         Ok(())
     }
 
+    /// An app lane's app built for its site (`app-for`) in its turn (one
+    /// app build at a time in the checkout), before its device boots, and
+    /// copied into the lane's built/ before the turn is let go; or the
+    /// refusal with app-for's last word.
+    fn build_app(&mut self) -> Result<(), String> {
+        if self.app.is_none() {
+            return Ok(());
+        }
+        let (platform, failed) = match &self.device {
+            Some(Given::Simulator(_)) => ("ios", "the iPhone app's build failed"),
+            Some(Given::Emulator { .. }) => ("android", "the app's build failed"),
+            None => {
+                return Err(format!(
+                    "the app lane {} has no device (devices)",
+                    self.named.lane
+                ));
+            }
+        };
+        let this = std::env::current_exe().map_err(|error| format!("this binary: {error}"))?;
+        let address = format!("http://localhost:{}", self.ports.site);
+        let built = app::built_in_turn(self.root, &self.dir.join("built"), || {
+            let built = devices::run(
+                self.dir,
+                &this.to_string_lossy(),
+                &["app-for", platform, &address],
+                None,
+            )?;
+            eprint!("{}", built.err);
+            let path = built.out.lines().last().unwrap_or_default().trim();
+            if !built.ok || path.is_empty() {
+                let last = devices::last_lines(built.err.trim_end(), 1);
+                let last = last.strip_prefix("shared-ci app-for: ").unwrap_or(&last);
+                return Err(format!("{failed}: {last}"));
+            }
+            Ok(PathBuf::from(path))
+        })?;
+        if let Some(app) = &mut self.app {
+            app.built = Some(built);
+        }
+        Ok(())
+    }
+
+    /// An app lane's app started over on its booted device: over its kept
+    /// build, then fresh.
+    fn start_over(&self) -> Result<(), String> {
+        let (Some(app), Some(device), Some(booted)) = (&self.app, &self.device, &self.booted)
+        else {
+            return Ok(());
+        };
+        let Some(built) = &app.built else {
+            return Ok(());
+        };
+        app::start_over(&app.start, device, booted, built)
+    }
+
     /// The lane's device booted, an emulator's chromedriver its driver.
     fn boot_device(&mut self) -> Result<(), String> {
         let Some(device) = &self.device else {
             return Ok(());
         };
-        let low = self.named.lane.ends_with("-low");
-        let booted = devices::boot(self.lanes, device, &self.dir, self.ports.site, low)?;
+        let used = devices::use_of(self.lanes, self.named.lane)?;
+        let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used)?;
         if !booted.driver.is_empty() {
             self.driver = vec![
                 booted.driver.clone(),
@@ -290,17 +442,40 @@ impl Lane<'_> {
         }
     }
 
+    /// Whether Appium drives the lane's Safari.
+    fn appium(&self) -> bool {
+        self.lanes.appium.contains(&self.named.lane)
+    }
+
+    /// The driver stopped; under Appium, its WebDriverAgent too, whose
+    /// xcodebuild would outlive it and boot the Simulator again.
+    fn stop_driver(&mut self) {
+        if let Some(mut driver) = self.driving.take() {
+            let _ = steps::stop(&mut driver);
+        }
+        if self.appium()
+            && let Some(booted) = &self.booted
+        {
+            drivers::stop_wda(&booted.id);
+        }
+    }
+
     /// The site and the driver, where the lane has one, up within a minute.
     fn up(&self) -> Result<(), String> {
         let driver = (!self.driver.is_empty()).then_some(self.ports.driver);
-        site::up(&self.dir, self.site.health, self.ports.site, driver)
+        site::up(self.dir, self.site.health, self.ports.site, driver)
     }
 
     /// What the tests are given.
     fn tests_env(&mut self) {
         let localhost = |port: u16| format!("http://localhost:{port}");
         let device = self.booted.as_ref().map(|booted| booted.id.clone());
-        let adb = format!("{}/platform-tools/adb", devices::android_sdk());
+        let adb = devices::adb();
+        let wda = if self.appium() {
+            self.ports.wda.to_string()
+        } else {
+            String::new()
+        };
         let bin = self
             .root
             .join(site::TARGET)
@@ -316,13 +491,22 @@ impl Lane<'_> {
             ("E2E_ADB", adb),
             ("E2E_BIN", bin.display().to_string()),
             ("E2E_ROOT", self.root.display().to_string()),
+            ("E2E_WDA_PORT", wda),
+            (
+                "E2E_APP",
+                self.app
+                    .as_ref()
+                    .map(|app| app.start.app_id().to_owned())
+                    .unwrap_or_default(),
+            ),
         ]);
     }
 
     /// nextest on the lane's profile, `args` after it.
     fn nextest(&self, args: &[String]) -> Command {
-        let mut command = self.command("cargo");
+        let mut command = site::dressed(self.command("cargo"));
         command
+            .envs(self.seeded.iter().map(|(name, value)| (name, value)))
             .args(["nextest", "run", "--manifest-path", self.lanes.manifest])
             .args(["--profile", self.named.lane])
             .args(args);
@@ -349,9 +533,7 @@ impl Lane<'_> {
     /// its status and then never the first session's request did the same
     /// on nextest's own retry, which reuses both.
     fn restart_simulator(&mut self) -> Result<(), String> {
-        if let Some(mut driver) = self.driving.take() {
-            let _ = steps::stop(&mut driver);
-        }
+        self.stop_driver();
         let until = Instant::now() + Duration::from_secs(10);
         while site::port_taken(self.ports.driver) && Instant::now() < until {
             thread::sleep(steps::TICK);
@@ -363,20 +545,22 @@ impl Lane<'_> {
     }
 
     /// The boot first, alone: a session and the home page, or the lane
-    /// stops here with why. A Simulator lane tries once, then once more
-    /// with the Simulator and its driver afresh; every other lane takes
-    /// nextest's own retry. Its word in boot.txt.
+    /// stops here with why. A browser's Simulator lane tries once, then
+    /// once more with the Simulator and its driver afresh; every other lane
+    /// (an app lane, whose app a restart would lose) takes nextest's own
+    /// retry. Its word in boot.txt.
     fn boot(&mut self, booting: Instant) -> Result<bool, String> {
         let lane = self.named.lane;
-        let simulator = matches!(self.device, Some(Given::Simulator(_)));
-        let why_file = format!("target/e2e/{lane}/boot-why.txt");
+        let folder = self.folder.clone();
+        let simulator = self.app.is_none() && matches!(self.device, Some(Given::Simulator(_)));
+        let why_file = format!("target/e2e/{folder}/boot-why.txt");
         let booted = if !simulator {
             self.boot_test("boot-run.txt", &[])?.then(String::new)
         } else if self.boot_test("boot-run.txt", &["--retries", "0"])? {
             Some(String::new())
         } else {
             if let (Some(Given::Simulator(name)), Some(booted)) = (&self.device, &self.booted) {
-                let why = devices::why(&self.dir, name, &booted.id);
+                let why = devices::why(self.dir, name, &booted.id);
                 let _ = fs::write(self.path("boot-why.txt"), why);
             }
             eprintln!(
@@ -398,7 +582,7 @@ impl Lane<'_> {
                     "boot-run.txt"
                 };
                 let why = panicked(&nextest::read(&self.path(last)))
-                    .unwrap_or_else(|| format!("see target/e2e/{lane}/{last}"));
+                    .unwrap_or_else(|| format!("see target/e2e/{folder}/{last}"));
                 let more = if self.path("boot-why.txt").is_file() {
                     format!(" ({why_file})")
                 } else {
@@ -412,18 +596,19 @@ impl Lane<'_> {
             println!("{said}");
         } else {
             eprintln!("{said}");
-            println!("== {lane}: did not run, {said}");
+            println!("== {folder}: did not run, {said}");
         }
         Ok(booted.is_some())
     }
 
     /// The tests, shown and kept in nextest.txt as they run; then the
-    /// tests skipped and why, the summary and the timings.
+    /// tests skipped and why, the summary, an app's starts and its kept
+    /// build, and the timings.
     fn tests(&self, given: &[String]) -> Result<u8, String> {
-        let args = if given.is_empty() {
-            vec!["-E".to_owned(), self.lanes.tests_filter.to_owned()]
-        } else {
-            given.to_vec()
+        let args = match &self.app {
+            Some(app) => app_args(app.lane, app.release, given),
+            None if given.is_empty() => vec!["-E".to_owned(), self.lanes.tests_filter.to_owned()],
+            None => given.to_vec(),
         };
         let passed = self.tee(&args)?;
         // An emulator's crash buffer and macOS's reports of its process,
@@ -431,7 +616,7 @@ impl Lane<'_> {
         if let (Some(Given::Emulator { .. }), Some(booted)) = (&self.device, &self.booted) {
             let mut crashed = devices::crash_log(&booted.id);
             if let Some(pid) = booted.emulator_pid() {
-                for line in devices::emulator_crashes(&self.dir, pid) {
+                for line in devices::emulator_crashes(self.dir, pid) {
                     crashed.push_str(&line);
                     crashed.push('\n');
                 }
@@ -457,14 +642,26 @@ impl Lane<'_> {
         }
         println!();
         let output = nextest::read(&self.path("nextest.txt"));
-        print!("{}", summary::said(&self.dir, self.named.lane, &output));
+        print!("{}", summary::said(self.dir, &self.folder, &output));
+        let mut failed = !passed;
+        if let Some(app) = &self.app
+            && let Some(built) = &app.built
+        {
+            failed |= app::judge_starts(&app.start);
+            // Green with all its tests run, its build kept for the next
+            // run's start over it; a run given anything (a filter, a name,
+            // a flag), a release build and a lane's own few tests keep nothing.
+            if !failed && given.is_empty() && !app.release && app.lane.tests.is_none() {
+                app::keep(&app.start, built);
+            }
+        }
         let timings = nextest::read(&self.path("timings.txt"));
         if !timings.is_empty() {
             println!();
             println!("Timings ({}/timings.txt):", self.dir.display());
             print!("{timings}");
         }
-        Ok(u8::from(!passed))
+        Ok(u8::from(failed))
     }
 
     /// nextest's run with `args`, its output both shown and in nextest.txt.
@@ -508,9 +705,7 @@ impl Drop for Lane<'_> {
     /// device, its site (resumed first: a test may have left it paused),
     /// its Safari.
     fn drop(&mut self) {
-        if let Some(mut driver) = self.driving.take() {
-            let _ = steps::stop(&mut driver);
-        }
+        self.stop_driver();
         self.booted = None;
         if let Some(mut serving) = self.serving.take() {
             if let Some(pid) = i32::try_from(serving.id()).ok().and_then(Pid::from_raw) {
@@ -520,9 +715,9 @@ impl Drop for Lane<'_> {
             let _ = serving.wait();
         }
         if let Some(app) = self.safari {
-            quiet("osascript", &["-e", &format!("quit app \"{app}\"")]);
+            steps::quiet("osascript", &["-e", &format!("quit app \"{app}\"")]);
             thread::sleep(Duration::from_secs(1));
-            quiet("pkill", &["-x", app]);
+            steps::quiet("pkill", &["-x", app]);
         }
     }
 }
@@ -537,6 +732,95 @@ mod tests {
             "x\nthread 'boot' panicked at e2e/tests/boot.rs:9:5:\n   no session: refused\nmore\n";
         assert_eq!(panicked(output), Some("no session: refused".to_owned()));
         assert_eq!(panicked("nothing\n"), None);
+    }
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(|&arg| arg.to_owned()).collect()
+    }
+
+    const ANDROID: AppLane = AppLane {
+        lane: "app-android-17",
+        module: "app",
+        tests: None,
+        release: &["a_start", "the_site"],
+    };
+
+    /// Its own tests, given no filter (flags alone are none).
+    fn own(args: &[&str]) -> Vec<String> {
+        words(args)
+    }
+
+    #[test]
+    fn an_app_lane_with_no_filter_runs_its_own_tests() {
+        assert_eq!(
+            app_args(&ANDROID, false, &[]),
+            own(&["-E", "test(/^app::/)"])
+        );
+        assert_eq!(
+            app_args(&ANDROID, true, &[]),
+            own(&["-E", "test(/^app::(a_start|the_site)$/)"])
+        );
+        assert_eq!(
+            app_args(&ANDROID, true, &words(&["--retries", "0"])),
+            own(&["-E", "test(/^app::(a_start|the_site)$/)", "--retries", "0"])
+        );
+        let smoke = AppLane {
+            tests: Some("test(/^app_ios::(a_start)$/)"),
+            module: "app_ios",
+            ..ANDROID
+        };
+        assert_eq!(
+            app_args(&smoke, false, &words(&["--no-capture"])),
+            own(&["-E", "test(/^app_ios::(a_start)$/)", "--no-capture"])
+        );
+        assert_eq!(
+            app_args(&smoke, true, &[]),
+            own(&["-E", "test(/^app_ios::(a_start|the_site)$/)"])
+        );
+        let unlisted = AppLane {
+            release: &[],
+            ..ANDROID
+        };
+        assert_eq!(
+            app_args(&unlisted, true, &[]),
+            own(&["-E", "test(/^app::/)"])
+        );
+    }
+
+    #[test]
+    fn an_app_lanes_filter_is_narrowed_to_its_module_in_each_form() {
+        let narrowed = "(test(x)) and test(/^app::/)";
+        for (given, said) in [
+            (words(&["-E", "test(x)"]), words(&["-E", narrowed])),
+            (
+                words(&["--filterset", "test(x)"]),
+                words(&["--filterset", narrowed]),
+            ),
+            (
+                words(&["--filter-expr", "test(x)"]),
+                words(&["--filter-expr", narrowed]),
+            ),
+            (words(&["-E=test(x)"]), vec![format!("-E={narrowed}")]),
+            (words(&["-Etest(x)"]), vec![format!("-E{narrowed}")]),
+            (
+                words(&["--filter-expr=test(x)"]),
+                vec![format!("--filter-expr={narrowed}")],
+            ),
+            (
+                words(&["--retries", "0", "--filterset=test(x)"]),
+                vec![
+                    "--retries".to_owned(),
+                    "0".to_owned(),
+                    format!("--filterset={narrowed}"),
+                ],
+            ),
+        ] {
+            assert_eq!(app_args(&ANDROID, true, &given), said, "{given:?}");
+        }
+        assert_eq!(
+            app_args(&ANDROID, false, &words(&["-E"])),
+            own(&["-E", "test(/^app::/)", "-E"])
+        );
     }
 
     #[test]

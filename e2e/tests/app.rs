@@ -21,7 +21,7 @@ use app_e2e::{
 };
 
 /// The app started over the last green build and fresh before the tests
-/// (`e2e/apps.sh`): no crash on either path, an update or a first launch.
+/// (shared CI's app lane): no crash on either path, an update or a first launch.
 #[test]
 fn the_app_starts_over_its_last_build_and_fresh() {
     if let Err(said) = app_started() {

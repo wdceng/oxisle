@@ -3,7 +3,9 @@
 //! pinned by `rev` in its `xtask/Cargo.toml` (README.md).
 
 mod advisories;
+mod app_for;
 mod carry;
+mod categories;
 mod check;
 mod git;
 mod glob;
@@ -19,6 +21,7 @@ mod push;
 mod run;
 mod running;
 mod scan;
+mod screens;
 mod settings;
 mod site;
 mod steps;
@@ -26,7 +29,10 @@ mod wait;
 mod watch;
 mod words;
 
-pub use settings::{Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Settings, Site};
+pub use settings::{
+    AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings, Site,
+    Tauri,
+};
 
 use std::{ffi::OsString, process::ExitCode};
 

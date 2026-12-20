@@ -31,8 +31,9 @@ const SCAN_LANE: &str = "target/security";
 /// How long the site and the driver may take to answer.
 const UP_WITHIN: Duration = Duration::from_secs(60);
 
-/// What the build and the server read, set on every command run here.
-fn dressed(mut command: Command) -> Command {
+/// What the build, the server and a lane's tests read, set on every
+/// command run here.
+pub fn dressed(mut command: Command) -> Command {
     command
         .env("CARGO_TARGET_DIR", TARGET)
         .env("LEPTOS_SITE_ROOT", format!("{TARGET}/site"))
@@ -89,11 +90,17 @@ pub fn ports_free(ports: &[u16]) -> Result<(), String> {
 
 /// The run's database fresh in `lane`, then the seed's commands, their
 /// output in `seed.log`.
-pub fn seed(root: &Path, site: &Site, lane: &Path, env: &[(&str, String)]) -> Result<(), String> {
+pub fn seed(
+    root: &Path,
+    site: &Site,
+    lane: &Path,
+    env: &[(&str, String)],
+) -> Result<Vec<(String, String)>, String> {
     fs::create_dir_all(lane).map_err(|error| format!("{}: {error}", lane.display()))?;
     for end in ["", "-wal", "-shm", "-journal"] {
         let _ = fs::remove_file(lane.join(format!("{}{end}", site.database)));
     }
+    let _ = fs::remove_file(lane.join(SEEDED));
     let log_path = lane.join("seed.log");
     let log =
         File::create(&log_path).map_err(|error| format!("{}: {error}", log_path.display()))?;
@@ -116,7 +123,29 @@ pub fn seed(root: &Path, site: &Site, lane: &Path, env: &[(&str, String)]) -> Re
             ));
         }
     }
-    Ok(())
+    seeded(lane)
+}
+
+/// The lane's own values the project's seed may write, `KEY=VALUE` a line
+/// (a sign-in link, a key), given to the server and the tests.
+const SEEDED: &str = "lane.env";
+
+/// The seed's `KEY=VALUE` lines in `lane`, none where it wrote no file.
+pub fn seeded(lane: &Path) -> Result<Vec<(String, String)>, String> {
+    let path = lane.join(SEEDED);
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            line.split_once('=')
+                .filter(|(key, _)| !key.is_empty())
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .ok_or_else(|| format!("{}: not KEY=VALUE: {line}", path.display()))
+        })
+        .collect()
 }
 
 /// A file's last `count` lines.
@@ -155,9 +184,11 @@ fn serve(
     let log =
         File::create(&log_path).map_err(|error| format!("{}: {error}", log_path.display()))?;
     let err = log.try_clone().map_err(|error| error.to_string())?;
+    let seeded = seeded(lane)?;
     let server = server(root, site)
         .arg("start")
         .envs(env.iter().map(|(key, value)| (*key, value.as_str())))
+        .envs(seeded.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(err)
@@ -196,9 +227,14 @@ impl Drop for Started {
     }
 }
 
-/// Whether `port` answers `path` with a success, on `localhost`.
-fn answers(port: u16, path: &str) -> bool {
-    scan::answer(&[], &format!("http://localhost:{port}{path}")).starts_with('2')
+/// Whether the site at `address` answers `path` with a success.
+pub(crate) fn answers(address: &str, path: &str) -> bool {
+    scan::answer(&[], &format!("{address}{path}")).starts_with('2')
+}
+
+/// This Mac's `port`, as `answers` asks it.
+fn local(port: u16) -> String {
+    format!("http://localhost:{port}")
 }
 
 /// The site and the driver, where the run has one, up within a minute, or
@@ -206,7 +242,9 @@ fn answers(port: u16, path: &str) -> bool {
 pub fn up(lane: &Path, health: &str, site: u16, driver: Option<u16>) -> Result<(), String> {
     let started = Instant::now();
     loop {
-        if answers(site, health) && driver.is_none_or(|port| answers(port, "/status")) {
+        if answers(&local(site), health)
+            && driver.is_none_or(|port| answers(&local(port), "/status"))
+        {
             return Ok(());
         }
         if steps::stopped() {
@@ -299,7 +337,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
     let lane = |text: &str| -> PathBuf { root.join(text) };
     Some(match (name, rest) {
         ("site-build", []) => ended(build(&root, &site, &[]), name),
-        ("site-seed", [at]) => ended(seed(&root, &site, &lane(at), &[]), name),
+        ("site-seed", [at]) => ended(seed(&root, &site, &lane(at), &[]).map(drop), name),
         ("site-serve", [at, smtp, web]) => match (port(smtp), port(web)) {
             (Some(smtp), Some(web)) => {
                 ended(serve(&root, &site, &lane(at), (smtp, web), &[]), name)
@@ -328,6 +366,29 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn the_seeds_values_are_read_a_line_each() {
+        let at = std::env::temp_dir().join(format!("seeded-{}", std::process::id()));
+        fs::create_dir_all(&at).expect("made");
+        assert_eq!(seeded(&at), Ok(Vec::new()));
+        let path = at.join(SEEDED);
+        fs::write(
+            &path,
+            "# made by the seed\nE2E_ADMIN_LINK=http://x/a?t=1=2\n\nE2E_PUSH_KEY=k\n",
+        )
+        .expect("written");
+        assert_eq!(
+            seeded(&at),
+            Ok(vec![
+                ("E2E_ADMIN_LINK".to_owned(), "http://x/a?t=1=2".to_owned()),
+                ("E2E_PUSH_KEY".to_owned(), "k".to_owned()),
+            ])
+        );
+        fs::write(&path, "no value here\n").expect("written");
+        assert!(seeded(&at).is_err());
+        let _ = fs::remove_dir_all(&at);
+    }
 
     #[test]
     fn a_port_something_listens_on_is_named() {

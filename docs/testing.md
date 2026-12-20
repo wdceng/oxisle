@@ -326,7 +326,6 @@ from it needs no access.
 | `xtask/Cargo.toml`, `xtask/Cargo.lock` | shared CI by path to its copy, a workspace of its own |
 | `xtask/pin` | the full hash of shared CI, then its tag where it has one |
 | `ci/shared/` | shared CI's crate at that hash (`Cargo.toml`, `README.md`, `src/`), never edited here |
-| `ci/lib.sh` | shared CI's binary as `ci_bin`, for the scripts (`"$ci_bin" step`, `in-time`, `line`) |
 | `ci/check.sh`, `ci/merge.sh` | `cargo xtask check` and `cargo xtask merge` |
 
 A new version of shared CI, from its repo on this Mac
@@ -471,8 +470,7 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   nothing outside `carry_paths` changed since, and no run marked the
   commit red.
 - **A TERM or Ctrl-C stops the run's step first,** with everything it
-  started (shared CI's steps; an app lane's tests the same in `e2e/apps.sh`,
-  `run_step` and its exit trap), then the lock goes; the hash is left
+  started (shared CI's steps, an app lane's too), then the lock goes; the hash is left
   unmarked (exit 130).
 - **A failed start is one red `run` line,** `did not run:` and why, no
   mark, and nothing after it: another Mac, a tool not on the PATH (over
@@ -679,14 +677,11 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 
 ### The scripts' own tests
 
-`tests/scripts.rs`, in the suite: `e2e/apps.sh`'s refusal of an app lane
-on another system, its failed build, its emulator's crash, a lane's step
-stopped on a TERM, the watcher's launchd job, the scan's ports, buckets
-and pins held to the
-settings and shared CI's, and the shared copy held to its pin; each
-script's own lines run in bash on copies; no site, browser or device.
-The runs, the watcher, the merge, the check, `prepare` and the scan are
-tested in shared CI's own repo.
+`tests/scripts.rs`, in the suite: the app's sources, the watcher's
+launchd job, the scan's ports, buckets and pins held to the settings and
+shared CI's, and the shared copy held to its pin; no site, browser or
+device. The runs, the watcher, the merge, the check, `prepare`, the scan,
+the app lanes, `app-for` and `screens` are tested in shared CI's own repo.
 
 ### Format
 
@@ -766,8 +761,9 @@ Bar", below), four on the beta
 bar; and three for the apps (`apps`, below). The lanes, the bars, the
 full run and each lane's throwaway site are shared CI's (`cargo xtask
 lane`, `ci/shared/src/lanes/`, `site.rs`), the security scan's site too;
-this project's part is its settings (`xtask/src/main.rs`, `lanes` and
-`site`) and its app lanes' own command, `e2e/apps.sh`.
+the app lanes, their app's build (`cargo xtask app-for`) and the app's
+pictures (`cargo xtask screens`) too. This project's part is its settings
+(`xtask/src/main.rs`, `lanes`, `site` and `tauri`).
 
 The eight top lanes, the high bar (`all` its old name, kept); at once on a
 48 GB test machine, else main then tablets:
@@ -853,9 +849,9 @@ cargo xtask lane app-ipad-27
 ```
 
 - **An app's lane is named by its system:** each platform's newest alone
-  (`app_systems` in `e2e/apps.sh`, the settings' `APPS`); a lane named for
-  another system is refused with the apps' lanes, and a new major renames
-  its lane.
+  (the settings' `apps`); a Simulator runtime or an emulator's Android
+  other than the name's number is refused, and a new major renames its
+  lane.
 
 The three app lanes: Android's beside the iPhone's, then the iPad's, in
 this one checkout:
@@ -927,7 +923,7 @@ Never two families at once, nor beside another project's lanes: they
 share the Simulators and the emulators.
 
 **The app's lane:** the Android app itself, which no browser lane opens.
-The debug build for the lane's site (`src-tauri/app-for.sh android
+The debug build for the lane's site (`cargo xtask app-for android
 http://localhost:5180`), installed on the Play image's emulator and
 started; the chromedriver of the webview's own version
 (`com.google.android.webview`) attaches to the running app
@@ -945,13 +941,13 @@ As an islands app on this stack tests its own.
   on the Mac's GPU with no window the app's webview found no OpenGL ES
   context and the app died at its first page ("Chrome runs only on top of
   OpenGL ES"), where the browser lanes' Chrome draws on it.
-- **Its AVD is `screens.sh`'s too, and an islands app's on this stack's
+- **Its AVD is `cargo xtask screens`'s too, and an islands app's on this stack's
   own app lane:** never two of them at once.
 - **The links to other apps are its own tests:** a call, a mail and a
   text each open the Play image's app for it (the dialer, Gmail,
   Messages), another site and a new tab the browser, the app back on the
   same document.
-- **A filter given to it runs the app's tests alone** (`apps.sh` adds
+- **A filter given to it runs the app's tests alone** (shared CI adds
   `and test(/^app::/)` to each `-E`, and `-E 'test(/^app::/)'` beside a
   name alone): the browsers' tests ran inside the app, where no second tab
   or site header stands.
@@ -959,7 +955,7 @@ As an islands app on this stack tests its own.
 **The iOS app's lanes:** the iOS app on an iPhone Simulator of its own
 (`app-ios-27`), and the same universal app on an iPad Simulator in the iPad's
 own layout (`app-ipad-27`). The debug build for the lane's site
-(`src-tauri/app-for.sh ios http://localhost:5182`), installed afresh on the
+(`cargo xtask app-for ios http://localhost:5182`), installed afresh on the
 booted Simulator; Appium's XCUITest driver starts the app for each test
 (`forceAppLaunch`), the page in the app's own webview, the system's side
 (the home screen, the app in front) on the native one
@@ -1594,20 +1590,20 @@ once a platform, then one device at a time: boots it if off, photographs
 the app, shuts it down if it booted it:
 
 ```bash
-src-tauri/screens.sh
+cargo xtask screens
 ```
 
 Another site, one a run:
 
 ```bash
-src-tauri/screens.sh --https://example.com
+cargo xtask screens --https://example.com
 ```
 
 Stopping at each Simulator for its sideways picture (⌘← in DeviceHub, then
 Enter):
 
 ```bash
-src-tauri/screens.sh --turn
+cargo xtask screens --turn
 ```
 
 By hand, a Simulator up, the same for each iPad:
@@ -1626,11 +1622,10 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
   (`e2e/tests/app.rs`): a call, a mail, a text, another site and a new
   tab, each to its own app. The iPhone's call, mail and text links are
   check 5 below, by hand: their apps aren't in a Simulator.
-- **`devices.sh` is what `screens.sh` builds on:** the site and its `/up`, the
-  builds with the run's site, an emulator started and the app opened on
-  it, the devices shut down again. Sourced, never run. The builds are
-  `src-tauri/app-for.sh`'s, which the browser tests' app lane builds with
-  too.
+- **`screens` is shared CI's:** its devices are the settings'
+  `tauri.screens` (`xtask/src/main.rs`), each emulator on its own console
+  port beside the lanes'; its builds are `cargo xtask app-for`'s, which
+  the app lanes build with too.
 - **The site is the run's alone:** the app is built with its address (a
   copy of the start page and the CSP's `connect-src`, merged by the CLI's
   `--config`); `offline/index.html` and `tauri.conf.json` stay as they
@@ -1648,10 +1643,8 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
   ssh it's skipped. Windows is left out.
 - The pictures land in `src-tauri/target/screens/`, emptied first: each
   device's `<device>-upright.png` and `<device>-sideways.png` at the page's
-  top, each emulator's `<device>-bottom.png` at the page's foot too. The
-  app's builds' output goes to `src-tauri/target/app-build-ios.log` and
-  `app-build-android.log` (`app-for.sh`), the Mac's to `app-build.log`,
-  each printed only when a build fails.
+  top, each emulator's `<device>-bottom.png` at the page's foot too. A
+  build's output is printed only when it fails.
 - A device this Mac lacks is skipped with a line. One another project has
   up is used as it is and left running.
 - An emulator turns by itself. A Simulator has no command to turn or

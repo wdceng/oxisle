@@ -139,6 +139,12 @@ moves to `tried-and-dropped.md`.
   v1.14.0, `beside`, `lane-turn`), the maintainer's call (option B):
   Android's beside the iPhone's, then the iPad's, one app build at a
   time; the iOS lanes' second checkout (`E2E_IOS_CHECKOUT`) is gone.
+- 2026-12-20: **The app lanes, the app's build for a run and its pictures
+  are shared CI's** (v1.20.0: `cargo xtask lane <app lane>`, `app-for`,
+  `screens`), the maintainer's call for every project with an app: about
+  3,200 lines of shell in two projects, once in Rust. This project keeps
+  its settings (`apps`, `tauri`); `e2e/apps.sh`, `src-tauri/app-for.sh`,
+  `devices.sh`, `screens.sh` and `ci/lib.sh` are gone.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

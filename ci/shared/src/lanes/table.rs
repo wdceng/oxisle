@@ -2,7 +2,7 @@
 //! number and ports, its device, whether the project's own command runs it,
 //! and the lanes running beside it that refuse it.
 
-use crate::{Device, LanePorts, Lanes};
+use crate::{AppLane, Device, LanePorts, Lanes};
 
 /// A lane's name read apart.
 #[derive(Debug, PartialEq, Eq)]
@@ -53,10 +53,14 @@ pub enum Given {
 
 /// `variable`'s value, or `own` where it is unset or empty.
 pub fn given(variable: &str, own: &str) -> String {
+    set(variable).unwrap_or_else(|| own.to_owned())
+}
+
+/// `variable`'s value, or `None` where it is unset or empty.
+pub fn set(variable: &str) -> Option<String> {
     std::env::var(variable)
         .ok()
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| own.to_owned())
 }
 
 /// The device a lane starts, or `None`.
@@ -76,6 +80,32 @@ pub fn device(lanes: &Lanes, lane: &str) -> Option<Given> {
                 port,
             },
         })
+}
+
+/// Whether the project's own command runs the lane: one of its own lanes,
+/// never an app lane, which shared CI runs.
+pub fn own(lanes: &Lanes, lane: &str) -> bool {
+    lanes.own_lanes.contains(&lane) && app(lanes, lane).is_none()
+}
+
+/// The app lane `lane`'s settings; `None` for a lane not in `apps`.
+pub fn app(lanes: &Lanes, lane: &str) -> Option<&'static AppLane> {
+    lanes.apps.iter().find(|app| app.lane == lane)
+}
+
+/// An app lane's kind and system (`app-ios-27`: `app-ios`, 27); `None` for
+/// a lane not in `apps`, or one whose name ends with no number.
+pub fn app_lane(lanes: &Lanes, lane: &str) -> Option<(&'static str, u32)> {
+    kind_and_system(app(lanes, lane)?.lane)
+}
+
+/// A lane's name split at its last `-` where all after it is digits.
+pub fn kind_and_system(lane: &str) -> Option<(&str, u32)> {
+    let (kind, number) = lane.rsplit_once('-')?;
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some((kind, number.parse().ok()?))
 }
 
 /// A lane that runs alone, none beside it, and none beside one: `running`
@@ -117,10 +147,20 @@ pub fn beside(lanes: &Lanes, lane: &str, running: &[String]) -> Result<(), Strin
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    const LANES: Lanes = Lanes {
+    /// An app lane `lane` of the module `app`.
+    pub(in crate::lanes) const fn app(lane: &'static str) -> AppLane {
+        AppLane {
+            lane,
+            module: "app",
+            tests: None,
+            release: &[],
+        }
+    }
+
+    pub(in crate::lanes) const LANES: Lanes = Lanes {
         table: &[
             ("chrome", 0),
             ("firefox", 2),
@@ -163,8 +203,16 @@ mod tests {
         tests_filter: "not test(/^boot::/)",
         bars: &[],
         big_mac: &[],
+        leftovers: &[],
         halves: &[],
         full: &[],
+        appium: &[],
+        apps: &[AppLane {
+            lane: "app-android-17",
+            module: "app",
+            tests: None,
+            release: &[],
+        }],
         own_lanes: &["app-ios-27"],
         own_command: &["cargo", "lanes"],
     };
@@ -217,6 +265,32 @@ mod tests {
             device(&LANES, "app-ios-27"),
             Some(Given::Simulator("iPhone 18 Pro Max".to_owned()))
         );
+    }
+
+    #[test]
+    fn an_app_lanes_system_is_its_names_number() {
+        assert_eq!(
+            app_lane(&LANES, "app-android-17"),
+            Some(("app-android", 17))
+        );
+        assert_eq!(app_lane(&LANES, "app-ios-27"), None);
+        assert_eq!(app_lane(&LANES, "android"), None);
+        assert_eq!(kind_and_system("app-ios-+27"), None);
+        assert_eq!(kind_and_system("app-"), None);
+        assert_eq!(kind_and_system("app-ipad"), None);
+    }
+
+    #[test]
+    fn an_own_lane_in_the_apps_is_shared_cis() {
+        assert!(own(&LANES, "app-ios-27"));
+        assert!(!own(&LANES, "app-android-17"));
+        assert!(!own(&LANES, "firefox"));
+        static APPS: [AppLane; 1] = [app("app-ios-27")];
+        let lanes = Lanes {
+            apps: &APPS,
+            ..LANES
+        };
+        assert!(!own(&lanes, "app-ios-27"));
     }
 
     #[test]

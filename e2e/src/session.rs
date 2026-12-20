@@ -145,7 +145,7 @@ fn app_run() -> Option<Run> {
     }
 }
 
-/// The app's starts before the tests held (`e2e/apps.sh`, the lane's
+/// The app's starts before the tests held (shared CI's app lane, the lane's
 /// `started.txt`): over the last green build and fresh, neither crashed
 /// nor gone, the fresh one among them. Skipped where an app test is.
 ///
@@ -163,7 +163,7 @@ pub fn app_started() -> Result<(), String> {
 
 /// Whether the new build's starts `said` (a line each, `<which>: <how>`)
 /// held, over the kept build and fresh, the fresh one among them; the kept
-/// build's own start is the kept build's, said and dropped by `apps.sh`,
+/// build's own start is the kept build's, said and dropped by the lane,
 /// never held against the new one.
 fn starts_held(said: &str) -> Result<(), String> {
     let fell = said

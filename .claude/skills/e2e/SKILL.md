@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Use when running, reading or fixing this starter's browser tests (`cargo xtask lane`, shared CI's, and e2e/apps.sh for the apps; the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). The starter's one browser is Chrome (xtask/src/main.rs's lane): a browser change's own tests run there by its commit's hash and its lane note; every other lane and bar only when the maintainer calls for it.
+description: Use when running, reading or fixing this starter's browser tests (`cargo xtask lane`, shared CI's, the apps' too; the eighteen browser lanes and the three app lanes, the Simulators, emulators and Appium). The starter's one browser is Chrome (xtask/src/main.rs's lane): a browser change's own tests run there by its commit's hash and its lane note; every other lane and bar only when the maintainer calls for it.
 ---
 
 # Browser tests
@@ -20,7 +20,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 - A smaller Mac: `main`, then `tablets`; never the nine at once (a 24 GB Mac ran out of memory, 2026-10-12).
 - Never beside another project's run: the apps on this stack share the Simulators and the emulators. `cargo xtask lanes-running` first.
 - A Safari lane refuses while Safari or Safari Technology Preview is open.
-- The app lanes (`apps`: `app-android-17`, then `app-ios-27`, then `app-ipad-27`, each named by its system, `app_systems` in e2e/apps.sh) run alone (the settings' `alone`) but for Android's beside one iOS app lane (`beside`): `apps` runs Android's beside the iPhone's, then the iPad's, one app build at a time.
+- The app lanes (`apps`: `app-android-17`, then `app-ios-27`, then `app-ipad-27`, each named by its system, `apps` in xtask/src/main.rs) run alone (the settings' `alone`) but for Android's beside one iOS app lane (`beside`): `apps` runs Android's beside the iPhone's, then the iPad's, one app build at a time.
 - A test machine of the maintainer's own, and how a commit reaches it, is in `CLAUDE.local.md` where there is one.
 
 ## Running a change's own tests, by hash
@@ -80,7 +80,7 @@ cd ~/Developer/oxisle-ci && said=$(cargo xtask lane-lines /tmp/starter-e2e-high.
 - **In several browsers:** suspect the site first, then the harness.
 - **A site bug is fixed,** not only reported, and named in the summary with its cause.
 - **A departure from the islands app's code** (`public/js/`, the harness) is tested on its lanes before it counts: passing `parseHTMLUnsafe` options broke every swap in Chrome 145 (2026-10-29).
-- After any harness change (`e2e/src/`, `e2e/apps.sh`, a shared CI pin), rerun the lanes that passed before, not only the one that failed.
+- After any harness change (`e2e/src/`, a shared CI pin), rerun the lanes that passed before, not only the one that failed.
 
 ## Already handled, don't fix again
 

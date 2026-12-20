@@ -1524,10 +1524,10 @@ fn the_apps_start_page_may_ask_its_site() {
     );
 }
 
-/// The app lanes' adb server started again under the lane's raised open
-/// files (shared CI raises them for every lane word, its own command's
-/// too) only where no device is on it: chromedriver's connections to an
-/// adb server a shell at 256 had started broke Android lanes mid-way.
+/// Every lane's adb server under the lane's raised open files (shared CI
+/// raises them for every lane word, the apps' lanes and `screens` too, and
+/// starts adb again under them): chromedriver's connections to an adb
+/// server a shell at 256 had started broke Android lanes mid-way.
 #[test]
 fn every_lane_raises_its_open_files_and_adb_starts_under_them() {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -1535,23 +1535,9 @@ fn every_lane_raises_its_open_files_and_adb_starts_under_them() {
         read("ci/shared/src/lanes/mod.rs").contains("fn raise_open_files()"),
         "shared CI's lanes no longer raise the open-files limit"
     );
-    let apps_sh = read("e2e/apps.sh");
-    let lines: Vec<&str> = apps_sh.lines().collect();
-    let restart = lines
-        .iter()
-        .position(|line| line.contains("kill-server"))
-        .expect("apps.sh never starts the adb server again under the limit");
     assert!(
-        lines[restart.saturating_sub(4)..restart]
-            .iter()
-            .any(|line| line.contains("devices") && line.contains("(device|offline|unauthorized)")),
-        "apps.sh kills the adb server without checking that no device is on it"
-    );
-    assert!(
-        read("src-tauri/devices.sh")
-            .lines()
-            .any(|line| line.starts_with("ulimit -n ")),
-        "devices.sh starts an adb server at the shell's 256 files"
+        read("ci/shared/src/lanes/devices.rs").contains("&[\"kill-server\"]"),
+        "shared CI's devices never start the adb server again under the limit"
     );
 }
 

@@ -148,11 +148,11 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | Something an island schedules again and again (a timeout, a frame) | `Job`, its callback made once; never Leptos's timer helpers, nor the browser's own timers outside it (tests refuse both) | `src/islands.rs` |
 | The app: a window on the live site, on desktops and phones | `src-tauri/`, `run` in `src/lib.rs`, its start page `offline/index.html` and its script `offline/start.js`, the app's one script; the phones' projects in `gen/` | `src-tauri/` |
 | A link that leaves the site in the app (a call, a mail, a text, another app, another site), handed to the system; any other scheme nowhere | `destination` in `src/lib.rs`, the system's schemes `SYSTEM_SCHEMES`, the site from `site_of` | `src-tauri/` |
-| Pictures of the app on each device `testing.md` lists, one at a time, booted where it is off | `screens.sh` | `src-tauri/` |
+| Pictures of the app on each device `testing.md` lists, one at a time, booted where it is off | `cargo xtask screens` (shared CI's; its devices `tauri.screens` in `xtask/src/main.rs`) | `ci/shared/src/screens/` |
 | The app's links that leave it (a call, a mail, a text, another site, a new tab), tapped on the Android app's lane | `opens_its_app` and its neighbours in `e2e/tests/app.rs`, `app_brought_back_from` | `e2e/` |
 | Android's webview client: wry's own, wrapped, a dead renderer's answer added (the app started again, once a minute at most); never a client of the app's own beside wry's | `RenderGuard`, `guarded` and `survived` in `MainActivity.kt` | `src-tauri/gen/android/` |
 | A script the app runs in the page | a function in a file of `in-page/`, run by `inPage` (`MainActivity.kt`) | `src-tauri/` |
-| What the device scripts share: the site, the builds with it, an emulator up with the app open, the devices shut down | `devices.sh` (sourced) | `src-tauri/` |
+| The app built for a run's site (its start page, its CSP's `connect-src`) | `cargo xtask app-for android\|ios <address>` (shared CI's) | `ci/shared/src/app_for.rs` |
 | The Linux app, an AppImage built in a Docker box of Ubuntu 22.04 | `cargo xtask linux` (`xtask/src/linux.rs`), `linux/Dockerfile` | `src-tauri/`, `xtask/` |
 | The site on a phone without a store | the home-screen app (the web manifest), beside the store app by choice (`decisions.md`) | `src/controllers/manifest.rs` |
 | "Is the site up?" for another origin (the app's start page) | `/up`, `up::PATH`; Loco's `/_ping` for everything else, since it allows no other origin | `src/controllers/up.rs` |
@@ -210,7 +210,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | Job | Use | Where |
 |---|---|---|
 | Shared CI, one crate for every project, run by this project's settings | `cargo xtask <word>`; `cargo xtask pin` brings its copy, never edited here | `ci/shared/`, `xtask/pin`, `xtask/src/main.rs`, `xtask/src/pin.rs` |
-| A results line, to its one log | `"$ci_bin" line`, through `ci/lib.sh` | `ci/shared/src/log.rs` |
+| A results line, to its one log | shared CI's `line` | `ci/shared/src/log.rs` |
 | A hash's verdict: marked by its run, read by the merge | `git notes --ref=ci` | `ci/shared/src/notes.rs` |
 | A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `ci/merge.sh` (`cargo xtask merge`), never by hand | `ci/shared/src/merge.rs` |
 | The checks a task passes before its commit | `ci/check.sh` (`cargo xtask check`) | `ci/shared/src/check.rs` |
@@ -218,4 +218,4 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
 | The SQLx cache refreshed, from a copy of the development database | `cargo xtask prepare` | `ci/shared/src/prepare.rs` |
 | The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `cargo xtask scan-site`, the sign-in `cargo xtask sign-in` (`xtask/src/sign_in.rs`) |
-| A script's command given its seconds (a lane, a device step) | `"$ci_bin" in-time`, through `ci/lib.sh` | `ci/shared/src/words.rs` |
+| A script's command given its seconds (a lane, a device step) | shared CI's `in-time` | `ci/shared/src/words.rs` |

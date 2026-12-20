@@ -454,7 +454,7 @@ The tablet at 1.5× with 4 GB, the same 1280×800 CSS layout:
 sed -i '' -e 's/^hw.ramSize=.*/hw.ramSize=4G/' -e 's/^hw.lcd.width=.*/hw.lcd.width=1920/' -e 's/^hw.lcd.height=.*/hw.lcd.height=1200/' -e 's/^hw.lcd.density=.*/hw.lcd.density=240/' ~/.android/avd/android-tablet.avd/config.ini
 ```
 
-The app's pictures' own pair (`src-tauri/screens.sh`), at full density so
+The app's pictures' own pair (`cargo xtask screens`), at full density so
 a camera cutout is its real size; `android-phone-full` is the
 `app-android-17` lane's too, on Android 17, the newest:
 

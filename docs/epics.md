@@ -269,8 +269,9 @@ comes with an epic's first task.
 |---|---|---|---|
 | E3t1 | Merged | The browser lanes, the bars, the full run and the site on shared CI v1.12.0 (`cargo xtask lane`, `full`, `scan-site`); the app lanes `e2e/apps.sh` on its words | d034a046 |
 | E3t1s2 | Merged | Shared CI v1.14.0: the app lanes side by side in one checkout (`beside`, `lane-turn`), its emulator-crash reader; `E2E_IOS_CHECKOUT` gone | 8af4a5a4 |
-| E3t2 | Waiting | The app scripts in Rust (`e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `links.sh`, `screens.sh`): shared CI's, one for every project; its plan comes with its tag | |
-| E3t2s2 | Coding | The app's call, mail and text links tested on the Android app lane (`e2e/tests/app.rs`), `src-tauri/links.sh` deleted | |
+| E3t2 | Coding | The app scripts in Rust (`e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `links.sh`, `screens.sh`): shared CI's, one for every project | |
+| E3t2s2 | Merged | The app's call, mail and text links tested on the Android app lane (`e2e/tests/app.rs`), `src-tauri/links.sh` deleted | 71d81d36 |
+| E3t2s3 | Coding | Shared CI v1.20.0's app lanes, `app-for` and `screens`: `e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `screens.sh` and `ci/lib.sh` deleted | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 85845fa1 |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |

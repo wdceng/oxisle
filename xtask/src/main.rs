@@ -9,7 +9,10 @@ mod linux;
 mod pin;
 mod sign_in;
 
-use shared_ci::{Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Settings, Site};
+use shared_ci::{
+    AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings, Site,
+    Tauri,
+};
 use std::process::ExitCode;
 
 // The families' lanes, the devices first, each family longest first: a
@@ -32,8 +35,31 @@ const ALL_AT_ONCE: &[&str] = &[
     "chrome",
     "edge",
 ];
-// The apps' lanes, run by e2e/apps.sh, alone but for `beside`.
+// The apps' lanes, alone but for `beside`.
 const APPS: &[&str] = &["app-android-17", "app-ios-27", "app-ipad-27"];
+// A release build's starts and the site from the start page, on each app.
+const RELEASE: [&str; 2] = [
+    "the_app_starts_over_its_last_build_and_fresh",
+    "the_app_opens_the_site_from_its_start_page",
+];
+// Android's release adds what R8 could break: the opener, the in-page
+// scripts' JNI call (the bars' room, the bold text), the renderer's guard
+// and Back (proguard-rules.pro).
+const ANDROID_RELEASE: &[&str] = &[
+    RELEASE[0],
+    RELEASE[1],
+    "another_sites_link_goes_to_the_system_and_the_app_stays",
+    "the_page_stays_clear_of_the_bars",
+    "a_bold_text_change_keeps_the_page",
+    "the_app_survives_its_renderers_crash",
+    "back_goes_to_the_page_before_then_the_app_to_the_background",
+];
+// iOS's release adds the opener's link to Safari.
+const IOS_RELEASE: &[&str] = &[
+    RELEASE[0],
+    RELEASE[1],
+    "another_sites_link_goes_to_safari_and_the_app_stays",
+];
 // A full run's halves (E2E_MAC): the test machine's (m1) side by side, no
 // emulator among them; the development Mac's (m5) emulators one at a time.
 const M1_HIGH: &[&str] = &["iphone", "ipad-air", "firefox", "safari", "chrome", "edge"];
@@ -80,7 +106,7 @@ fn main() -> ExitCode {
             ".prettierrc",
             ".prettierignore",
         ],
-        shellcheck_skip: &["ci/lib.sh"],
+        shellcheck_skip: &[],
         browser_paths: &[
             "src/islands.rs",
             "src/islands/*",
@@ -225,7 +251,7 @@ fn main() -> ExitCode {
                         port: 5566,
                     },
                 ),
-                // The apps' own, booted by e2e/apps.sh: the Play image's
+                // The apps' own: the Play image's
                 // emulator, a Simulator each beside the browsers' lanes'.
                 (
                     "app-android-17",
@@ -278,7 +304,8 @@ fn main() -> ExitCode {
                     &[&["app-android-17", "app-ios-27"], &["app-ipad-27"]],
                 ),
             ],
-            big_mac: &[("high", ALL_AT_ONCE), ("all", ALL_AT_ONCE)],
+            big_mac: &[("high", &[ALL_AT_ONCE]), ("all", &[ALL_AT_ONCE])],
+            leftovers: &[],
             halves: &[
                 ("high", "m1", &[M1_HIGH]),
                 ("all", "m1", &[M1_HIGH]),
@@ -291,8 +318,51 @@ fn main() -> ExitCode {
                 ("m1", &[("high", true), ("low", true), ("beta", false)]),
                 ("m5", &[("high", true), ("low", true), ("apps", false)]),
             ],
-            own_lanes: APPS,
-            own_command: &["e2e/apps.sh"],
+            // The browser lanes' Simulators keep safaridriver; the iOS
+            // apps' are driven through Appium.
+            appium: &["app-ios-27", "app-ipad-27"],
+            apps: &[
+                AppLane {
+                    lane: "app-android-17",
+                    module: "app",
+                    tests: None,
+                    release: ANDROID_RELEASE,
+                },
+                AppLane {
+                    lane: "app-ios-27",
+                    module: "app_ios",
+                    tests: None,
+                    release: IOS_RELEASE,
+                },
+                AppLane {
+                    lane: "app-ipad-27",
+                    module: "app_ios",
+                    tests: None,
+                    release: IOS_RELEASE,
+                },
+            ],
+            own_lanes: &[],
+            own_command: &[],
+        }),
+        // No site capability; the store pictures' emulators beside the
+        // lanes' console ports.
+        tauri: Some(Tauri {
+            capability: None,
+            java: 21,
+            activity: ".MainActivity",
+            grants: &[],
+            screens: Screens {
+                simulators: &[
+                    "iPhone 18 Pro",
+                    "iPhone 17e",
+                    "iPad Pro 13-inch (M5)",
+                    "iPad Air 11-inch (M4)",
+                    "iPad mini (A20 Pro)",
+                    "iPhone Duo",
+                ],
+                emulators: &[("android-phone-full", 5590), ("android-tablet-full", 5592)],
+                mac: true,
+            },
         }),
         // The scan's site on 5181, its Mailpit on 1121 and 8121, between
         // the lanes' ports.

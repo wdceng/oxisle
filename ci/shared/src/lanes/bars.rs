@@ -85,8 +85,8 @@ fn families(lanes: &Lanes, bar: &str, big: bool) -> Result<Vec<Vec<String>>, Str
         }
         return Ok(vec![family]);
     }
-    if big && let Some((_, at_once)) = lanes.big_mac.iter().find(|(name, _)| *name == bar) {
-        return Ok(owned(&[at_once]));
+    if big && let Some((_, families)) = lanes.big_mac.iter().find(|(name, _)| *name == bar) {
+        return Ok(owned(families));
     }
     lanes
         .bars
@@ -312,8 +312,8 @@ pub fn full(root: &Path, settings: &Settings, mac: &str) -> Result<u8, String> {
     let this = std::env::current_exe().map_err(|error| format!("this binary: {error}"))?;
     if mac == "m1" && running::running(root, &[]).is_empty() {
         for app in ["Safari", "Safari Technology Preview"] {
-            if lane::quiet("pgrep", &["-xq", app]) {
-                lane::quiet("osascript", &["-e", &format!("quit app \"{app}\"")]);
+            if steps::quiet("pgrep", &["-xq", app]) {
+                steps::quiet("osascript", &["-e", &format!("quit app \"{app}\"")]);
             }
         }
     }

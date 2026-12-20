@@ -1,4 +1,4 @@
-# How the lanes (`cargo xtask lane`, e2e/apps.sh) run the browser tests (cargo-nextest, docs/prerequisites.md).
+# How the lanes (`cargo xtask lane`) run the browser tests (cargo-nextest, docs/prerequisites.md).
 
 [profile.default]
 # A lane runs the browser tests alone (tests/main.rs): the harness's own
@@ -74,7 +74,7 @@ inherits = "default"
 inherits = "default"
 [profile.safari-beta]
 inherits = "default"
-# The apps' lanes, named by their system (e2e/apps.sh, `app_systems`).
+# The apps' lanes, named by their system (xtask/src/main.rs, `apps`).
 [profile.app-android-17]
 inherits = "default"
 [profile.app-ios-27]

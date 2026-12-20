@@ -78,6 +78,10 @@ pub fn said(folder: &Path, lane: &str, output: &str) -> String {
             not_run.len()
         );
     }
+    // An app lane whose new build did not start: red whatever its tests said.
+    if let Some(starts) = super::app::starts_said(folder) {
+        said.push_str(&starts);
+    }
     for line in output
         .lines()
         .skip_while(|line| !line.trim_start_matches(' ').starts_with("Summary ["))
