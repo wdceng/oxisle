@@ -36,11 +36,13 @@ use crate::{
     git::{self, git},
     glob,
     hop::{self, Hop},
+    lanes,
     lock::{self, Lock},
     log::{self, Verdict},
     nextest::{self, read},
     notes::{self, LANE_NOT_RUN, field, filter_of},
     steps::{self, Outcome},
+    units, wasm,
 };
 
 const USAGE: &str = "usage: cargo xtask run <hash> <branch> [--app|--no-app] [--lane none|all|<filter>] [--carried-from <hash> <why>], from its checkout";
@@ -372,6 +374,10 @@ impl<'a> Run<'a> {
         let status = self.step(suite, &out)?;
         self.tested("suite", &out, status)?;
 
+        if !self.settings.wasm_tests.is_empty() {
+            self.wasm()?;
+        }
+
         if self.settings.npm {
             self.lint()?;
         }
@@ -386,6 +392,9 @@ impl<'a> Run<'a> {
                 .current_dir(self.root.join(app));
             let status = self.step(tests, &out)?;
             self.tested("app", &out, status)?;
+            if let Some(tauri) = self.settings.tauri {
+                self.units(app, &tauri)?;
+            }
         }
 
         self.advisories()?;
@@ -475,6 +484,128 @@ impl<'a> Run<'a> {
                 Verdict::Red,
                 &format!("{said}{names} ({})", out.display()),
             )
+        }
+    }
+
+    /// The phones' own unit tests (`Tauri.units`), a line each: Swift's by
+    /// `xcodebuild test` on its Simulator, Kotlin's by Gradle on the JVM,
+    /// on the SDK and the Java the app's Android build takes.
+    fn units(&mut self, app: &str, tauri: &crate::Tauri) -> Result<()> {
+        if let Some((project, scheme, simulator)) = tauri.units.ios {
+            let out = self.kept("ios-unit");
+            let mut tests = self.command("xcodebuild");
+            tests
+                .args(["test", "-project"])
+                .arg(self.root.join(app).join(project))
+                .args(["-scheme", scheme, "-destination"])
+                .arg(format!("platform=iOS Simulator,name={simulator}"));
+            let status = self.step(tests, &out)?;
+            let counts = units::xcode_counts(&read(&out));
+            self.unit_line("ios-unit", &out, status, counts)?;
+        }
+        if let Some(task) = tauri.units.android {
+            let out = self.kept("android-unit");
+            let android = self.root.join(app).join("gen/android");
+            let java =
+                lanes::set("JAVA_HOME").unwrap_or_else(|| crate::app_for::java_home(tauri.java));
+            let mut tests = self.command(android.join("gradlew"));
+            tests
+                .arg("-p")
+                .arg(&android)
+                .arg(task)
+                .env("ANDROID_HOME", lanes::android_sdk())
+                .env("JAVA_HOME", java);
+            let results = android.join("app/build/test-results").join(task);
+            // An earlier build's results never counted as this one's.
+            if results.exists() {
+                fs::remove_dir_all(&results)
+                    .with_context(|| format!("{} not removed", results.display()))?;
+            }
+            let status = self.step(tests, &out)?;
+            let counts = units::gradle_counts(&results);
+            self.unit_line("android-unit", &out, status, counts)?;
+        }
+        Ok(())
+    }
+
+    /// A phone's unit tests' line: green with tests run, none failed, exit 0.
+    fn unit_line(
+        &mut self,
+        run: &str,
+        out: &Path,
+        status: u8,
+        counts: Option<(u32, u32)>,
+    ) -> Result<()> {
+        match counts {
+            Some((passed, 0)) if status == 0 && passed > 0 => self.line(
+                run,
+                Verdict::Green,
+                &format!("{passed} passed, 0 flaky, 0 failed"),
+            ),
+            Some((passed, failed)) => self.line(
+                run,
+                Verdict::Red,
+                &format!(
+                    "{passed} passed, 0 flaky, {failed} failed, exit {status} ({})",
+                    out.display()
+                ),
+            ),
+            None => self.line(
+                run,
+                Verdict::Red,
+                &format!(
+                    "did not run, no test count, exit {status} ({})",
+                    out.display()
+                ),
+            ),
+        }
+    }
+
+    /// The browser half's own tests in headless Chrome (`wasm`): green
+    /// where tests ran, none failed and cargo exited 0; red with the failed
+    /// tests' names, or with why no runner was found.
+    fn wasm(&mut self) -> Result<()> {
+        let runner = match wasm::runner(&self.root) {
+            Ok(runner) => runner,
+            Err(why) => {
+                return self.line("wasm", Verdict::Red, &format!("no test runner: {why}"));
+            }
+        };
+        let out = self.kept("wasm");
+        let mut tests = self.command("cargo");
+        tests
+            .args(wasm::args(self.settings))
+            .env(wasm::RUNNER, &runner)
+            .env("CHROMEDRIVER", lanes::chromedriver());
+        let status = self.step(tests, &out)?;
+        let output = read(&out);
+        match wasm::counts(&output) {
+            Some((passed, 0)) if status == 0 && passed > 0 => self.line(
+                "wasm",
+                Verdict::Green,
+                &format!("{passed} passed, 0 flaky, 0 failed"),
+            ),
+            Some((passed, failed)) => {
+                let names = wasm::failed_names(&output);
+                let names = if names.is_empty() {
+                    names
+                } else {
+                    format!("; {names}")
+                };
+                self.line(
+                    "wasm",
+                    Verdict::Red,
+                    &format!(
+                        "{passed} passed, 0 flaky, {failed} failed, exit {status}{names} ({})",
+                        out.display()
+                    ),
+                )
+            }
+            None => self.line(
+                "wasm",
+                Verdict::Red,
+                &format!("did not run, no test summary ({})", out.display()),
+            ),
         }
     }
 
@@ -641,7 +772,11 @@ fn filter_ran(wanted: &str, lines: &[String]) -> bool {
     lines.iter().any(|line| {
         let filter = filter_of(line);
         if wanted == "all" {
-            filter.is_empty() && !matches!(field(line, 5), "suite" | "lint" | "app" | "advisories")
+            filter.is_empty()
+                && !matches!(
+                    field(line, 5),
+                    "suite" | "wasm" | "lint" | "app" | "ios-unit" | "android-unit" | "advisories"
+                )
         } else {
             filter == wanted
         }

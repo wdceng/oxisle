@@ -42,25 +42,25 @@ set up once per server and described in `docs/production.md`.
 
 ### Checks
 
-The deployed commit's run, read from the run checkout (`testing.md`, The
-runs at a hash); a merge's own commit reads the branch tip it merged,
-where their trees are the same. Prints the green line, or the red one and
-fails; where there is no run, runs `cargo xtask check`:
+The deployed commit's run (`testing.md`, The runs at a hash); a merge's
+own commit reads the branch tip it merged, where their trees are the
+same. Prints the verdict, exit 0 green; where there is no run, runs
+`cargo xtask check`:
 
 ```bash
-tip=$(git rev-parse -q --verify HEAD^2 || git rev-parse HEAD); verdict=''; if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$tip^{tree}")" ]; then verdict=$(git -C ~/Developer/oxisle-ci notes --ref=ci show "$tip" 2>/dev/null | head -1); fi; if [ -z "$verdict" ]; then cargo xtask check; else echo "$verdict" && test "${verdict#green: }" != "$verdict"; fi
+cargo xtask green
 ```
 
 The template's placeholders are fine on the dev server, not on production.
 
-Try the release build locally first (http://localhost:5153). It builds into
-`target/site-release`, so the watch loop on 5150 keeps running untouched,
-and starts on a database of its own, never the watch loop's
+Try the release build locally first (http://localhost:5153, until
+Ctrl-C). It builds into `target/site-release`, so the watch loop on 5150
+keeps running untouched, and starts on a database of its own
+(`target/release-try.sqlite`), never the watch loop's
 `app_development.sqlite`:
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+cargo xtask release-try
 ```
 
 ### Build and deploy

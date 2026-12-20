@@ -27,13 +27,13 @@ alone works too, see "Without Cloudflare" at the end.
 
 ### Checks
 
-The deployed commit's run, read from the run checkout (`testing.md`, The
-runs at a hash); a merge's own commit reads the branch tip it merged,
-where their trees are the same. Prints the green line, or the red one and
-fails; where there is no run, runs `cargo xtask check`:
+The deployed commit's run (`testing.md`, The runs at a hash); a merge's
+own commit reads the branch tip it merged, where their trees are the
+same. Prints the verdict, exit 0 green; where there is no run, runs
+`cargo xtask check`:
 
 ```bash
-tip=$(git rev-parse -q --verify HEAD^2 || git rev-parse HEAD); verdict=''; if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$tip^{tree}")" ]; then verdict=$(git -C ~/Developer/oxisle-ci notes --ref=ci show "$tip" 2>/dev/null | head -1); fi; if [ -z "$verdict" ]; then cargo xtask check; else echo "$verdict" && test "${verdict#green: }" != "$verdict"; fi
+cargo xtask green
 ```
 
 The template's placeholders must be gone ("Start a new project" in `development.md`),
@@ -61,27 +61,22 @@ The second prints nothing when the file is ready. If the file is missing it
 says nothing either, so check that `ls secrets.production.env` finds it.
 The deploy chain below checks both.
 
-Try the release build locally first (http://localhost:5153). It builds into
-`target/site-release`, so the watch loop on 5150 keeps running untouched,
-and starts on a database of its own, never the watch loop's
+Try the release build locally first (http://localhost:5153, until
+Ctrl-C). It builds into `target/site-release`, so the watch loop on 5150
+keeps running untouched, and starts on a database of its own
+(`target/release-try.sqlite`), never the watch loop's
 `app_development.sqlite`:
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split &&
-DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
+cargo xtask release-try
 ```
 
 ### Build and deploy
 
 ```bash
-cargo audit && ! grep -Hn 'example\.com\|TODO App\|"TODO:' config/production.yaml src/views/layout.rs src/controllers/home.rs src/views/home.rs | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//)' | grep -q . &&
+! grep -Hn 'example\.com\|TODO App\|"TODO:' config/production.yaml src/views/layout.rs src/controllers/home.rs src/views/home.rs | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//)' | grep -q . &&
 test -s secrets.production.env && ! grep -q "replace_me" secrets.production.env &&
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split --frontend-only &&
-CARGO_TARGET_DIR=target/zig cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31 &&
-rm -rf dist && mkdir dist &&
-cp target/zig/x86_64-unknown-linux-gnu/release/app dist/app &&
-cp target/release/hash.txt dist/hash.txt &&
-cp -r target/site-release dist/site &&
+cargo xtask dist production &&
 ssh <server> "mkdir -p /srv/app/prod/config" &&
 ssh <server> "systemctl stop app-prod" &&
 ssh <server> "cd /srv/app/prod && { [ -f app ] && cp app app.prev; [ -f hash.txt ] && cp hash.txt hash.txt.prev; [ -d site ] && rm -rf site.prev && mv site site.prev; true; }" &&
@@ -96,13 +91,16 @@ ssh <server> "chmod 600 /srv/app/prod/secrets.env && systemctl start app-prod" &
 ssh <server> "journalctl -u app-prod -f"
 ```
 
-- The first two lines are the production gates: `cargo audit`, no
-  template placeholders, and a `secrets.production.env` that exists and
-  has no `replace_me` left. A placeholder mail account would boot fine and
-  only fail when the first mail is sent. A missing file would fail at the
-  upload, after the service was already stopped.
+- The first two lines are the production gates: no template placeholders
+  (comments skipped, which `dist` can't), and a `secrets.production.env`
+  that exists and has no `replace_me` left. A placeholder mail account
+  would boot fine and only fail when the first mail is sent. A missing
+  file would fail at the upload, after the service was already stopped.
+- **`cargo xtask dist production` is the Mac's half:** the advisories
+  green (shared CI's, every lock and npm, as each run's), then the release front end and the Linux binary
+  into a fresh `dist/` (`app`, `hash.txt`, `site/`).
 - A failing step stops the chain. A failed build never touches the server.
-- `--release` is a full, slow build every time. `.2.31` is the oldest glibc
+- `--release` is a full, slow build every time. glibc 2.31 is the oldest
   the binary needs (Step 0); `target/zig` keeps this build apart from the
   Mac's own.
 - The previous deploy is kept as `*.prev` for the rollback below, the
@@ -323,9 +321,11 @@ A different port goes in two places: `PORT=` in the unit and
 `reverse_proxy` in Caddy. It stays inside the project's block, 5150 to
 5159, which the loopback rule names ("The app's ports on loopback").
 
-The server's glibc must be at least the one the binary needs. The build
-names it: `.2.31` on the target in every deploy chain, so Debian 11 and
-Ubuntu 20.04 or newer work. An older server needs a lower number there.
+The server's glibc must be at least the one the binary needs: 2.31, so
+Debian 11 and Ubuntu 20.04 or newer work. Staging's and production's
+build is shared CI's `dist`, which fixes it there; the dev server's chain
+names it as `.2.31` on its target. An older server needs a lower number
+in both, shared CI's through its session.
 Once `dist/` is built, this prints what the binary needs:
 
 ```bash
@@ -338,7 +338,8 @@ strings dist/app | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
 ssh <server> "mkdir -p /srv/app/prod/config && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin app-prod"
 ```
 
-Build `dist/` with lines 4 to 9 of the deploy chain, then:
+Build `dist/` with lines 1 to 3 of the deploy chain (the gates and
+`cargo xtask dist production`), then:
 
 ```bash
 scp dist/app <server>:/srv/app/prod/app &&

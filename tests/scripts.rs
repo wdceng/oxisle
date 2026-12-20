@@ -1,8 +1,8 @@
-//! The project's CI files' own rules: the app's sources, the watcher's job,
-//! the shared copy held to its pin, and the scan's own parts (its ports,
-//! buckets and pins, held to shared CI's), xtask's own `opaque` given an
-//! icon. The lanes, the apps' lanes, the
-//! site and the full run are shared CI's, tested there. Nothing here starts
+//! The project's CI files' own rules: the app's sources, the shared copy
+//! held to its pin, and the scan's own parts (its ports, buckets and pins,
+//! held to shared CI's), `opaque` given an icon. The lanes, the apps'
+//! lanes, the watcher's job, the site and the full run are shared CI's,
+//! tested there. Nothing here starts
 //! a site, a browser or a device. As an islands app on this stack tests its
 //! own.
 
@@ -127,33 +127,6 @@ fn the_apps_sources_are_what_its_tests_read() {
         }
     }
     assert_eq!(listed, read_outside, "xtask/src/main.rs's app_sources");
-}
-
-/// The watcher's launchd job builds main's own xtask and runs its `watch`,
-/// in the checkout the settings name (`run_repo`, xtask/src/main.rs),
-/// every 2 minutes; plutil reads it.
-#[test]
-fn the_watchers_job_runs_mains_copy_in_the_run_checkout() {
-    let plist = read("ci/watch.plist");
-    let settings = read("xtask/src/main.rs");
-    let repo = settings
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("run_repo: \""))
-        .and_then(|rest| rest.strip_suffix("\","))
-        .expect("xtask/src/main.rs names run_repo");
-    assert!(
-        plist.contains(&format!("cd \"$HOME/{repo}\" &amp;&amp;")),
-        "ci/watch.plist runs elsewhere than run_repo"
-    );
-    assert!(plist.contains(
-        "--manifest-path target/ci/main/xtask/Cargo.toml --target-dir target/ci/build -- watch origin/main"
-    ));
-    assert!(plist.contains("<key>StartInterval</key>\n  <integer>120</integer>"));
-    let lint = Command::new("plutil")
-        .args(["-lint", "ci/watch.plist"])
-        .output()
-        .expect("plutil runs");
-    assert!(lint.status.success(), "{}", stdout(&lint));
 }
 
 /// ci/shared/ is shared CI's crate at the hash xtask/pin names, file for

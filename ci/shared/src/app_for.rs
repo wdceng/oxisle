@@ -435,7 +435,7 @@ fn built(log: &Path, command: &mut std::process::Command) -> Result<(), Failed> 
 }
 
 /// Java `major`'s home as `java_home` names it, or empty where it has none.
-fn java_home(major: u32) -> String {
+pub(crate) fn java_home(major: u32) -> String {
     steps::command("/usr/libexec/java_home")
         .args(["-v", &major.to_string()])
         .output()
@@ -527,6 +527,10 @@ mod tests {
                 simulators: &[],
                 emulators: &[],
                 mac: false,
+            },
+            units: crate::Units {
+                ios: None,
+                android: None,
             },
         };
         let config =

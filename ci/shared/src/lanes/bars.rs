@@ -295,6 +295,33 @@ pub fn lane_summary(dir: &Path, lane: &str) -> String {
     said
 }
 
+/// The full run's half on `mac` started on the run origin's Mac, in its
+/// checkout at `hash`, apart from this terminal and kept awake; its output
+/// in `/tmp/<name>-full-<mac>.txt` there.
+pub fn started(settings: &Settings, mac: &str, hash: &str) -> Result<(), String> {
+    if hash.len() < 7 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("{hash} is no commit's hash"));
+    }
+    let (host, repo) = settings
+        .run_origin
+        .and_then(|origin| origin.split_once(':'))
+        .ok_or("no run origin on another Mac in this project's settings (run_origin)")?;
+    let out = format!("/tmp/{}-full-{mac}.txt", settings.name);
+    let remote = format!(
+        "cd {repo} && git checkout -q --force --detach {hash} && nohup caffeinate -dimsu zsh -lc 'cargo xtask full {mac}' > {out} 2>&1 &"
+    );
+    let status = steps::command("ssh")
+        .args([host, &remote])
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|error| format!("ssh: {error}"))?;
+    if !status.success() {
+        return Err(format!("not started on {host} ({status})"));
+    }
+    println!("shared-ci full: {mac}'s half started on {host} at {hash}, its output {host}:{out}");
+    Ok(())
+}
+
 /// The full run's half on `mac`: its rounds in turn, each a bar shown as
 /// it runs, each lane's line and the round's to the results log; the Mac's
 /// Safari quit first on `m1` where no lane runs.

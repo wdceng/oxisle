@@ -6,16 +6,22 @@ use std::{env, ffi::OsString, path::Path, time::Duration};
 use anyhow::{Context, Result};
 
 use crate::{
-    Settings, app_for, categories, check, git, lanes, log, merge, nextest, opaque, prepare, push,
-    run, running, scan, screens, sign_in, site, steps, wait, watch,
+    Settings, app_for, categories, check, dist, git, green, icons, lanes, log, merge, nextest,
+    opaque, placeholder, prepare, push, release, run, running, scan, screens, sign_in, site, steps,
+    wait, watch, watcher,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   check                              the checks before a commit
   run <hash> <branch> [flags]        the runs at a hash
   watch <revision>                   the watcher's pass, in the run checkout
+  watcher install|remove             the watcher's launchd job on the run Mac, from shared CI's plist
   merge <hash> <branch> <main>       a green hash merged into main
   wait <hash>                        a hash's run waited for: its verdict and lines (0 green)
+  green [<rev>]                      before a deploy: its verdict (0 green), else the checks
+  wasm-size                          the release front end built: each file's size, raw and gzip
+  dist <deploy>                      a deploy's build: its gates, then dist/ (the binary, hash.txt, site/)
+  release-try                        the release built and served beside the watch loop, until Ctrl-C
   push <branch> --lane <filter|none> a task's branch pushed with its tip's lane note
   prepare                            .sqlx/ rewritten from a copy of the development database
   scan                               the site scanned by ZAP and Nuclei in Docker
@@ -35,7 +41,7 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   lane-driver <lane>                 its driver's words (tab-separated), then its binary
   lane <lane> [nextest's args]       the lane run: site, device, driver, boot test, tests;
                                      a bar's name (E2E_LANES, E2E_MAC) runs its lanes
-  full m1|m5                         the Mac's rounds of the full run, to the results log
+  full m1|m5 [--at <hash>]           the Mac's rounds of the full run, to the results log; --at: started on the run origin's Mac
   lane-boot <lane> [<built>]         its device booted (an app lane's app started over), its id and driver said, held until a TERM
   lane-stop <lane> <id>              a device a lane left, shut down
   emulator-crashes <folder> <pid>    macOS's crash reports of that emulator since the lane's seed
@@ -45,7 +51,10 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   screens [--turn] [--http(s)://<a>] the app's pictures on this Mac's devices, the Mac's own last
   categories <libapp.a> <binary>     every category method of the library linked in the iPhone app
   opaque <png>…                      each iOS icon drawn onto white, its alpha channel gone
+  placeholder <webp>…                each picture's 32px WebP placeholder: width, height, base64
+  icons [<kind>…]                    the app's icons from icons/source: desktop, mac, phones, android
   fetch-chromedriver <major> <dir>   chromedriver for Chrome's major, into the folder
+  setup                              the floor and beta browsers fetched where missing, the beta apps and devices checked
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
   in-time <seconds> [--] <command>…  a step given its seconds (124 past them)
@@ -71,10 +80,17 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         "screens" => Ok(screens::word(settings, rest)),
         "categories" => Ok(categories::word(rest)),
         "opaque" => Ok(opaque::word(rest)),
+        "placeholder" => Ok(placeholder::word(rest)),
+        "icons" => icons::icons(settings, args),
         "run" => run::run(settings, args),
         "watch" => watch::watch(settings, args),
+        "watcher" => watcher::watcher(settings, args),
         "merge" => merge::merge(settings, args),
         "wait" => wait::wait(settings, args),
+        "green" => green::green(settings, args),
+        "wasm-size" => release::wasm_size(settings, args),
+        "dist" => dist::dist(settings, args),
+        "release-try" => release::release_try(settings, args),
         "push" => push::push(settings, args),
         "check" => check::check(settings, args),
         "prepare" => prepare::prepare(settings, args),

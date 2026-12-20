@@ -334,26 +334,22 @@ No server or browser needed. The browser tests and more: `testing.md`.
 
 ## Release Builds
 
-Build:
+Built and served on http://localhost:5153 until Ctrl-C, on a database of
+its own (`target/release-try.sqlite`); a deploy's own build is
+`cargo xtask dist <deploy>` (the deploy docs):
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split
+cargo xtask release-try
 ```
 
-Run it locally:
-
-```bash
-DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start
-```
-
-Always keep `LEPTOS_HASH_FILES=true`. It puts a hash in the file names
+Both build with `LEPTOS_HASH_FILES=true`. It puts a hash in the file names
 (`app.<hash>.css`) and writes `hash.txt` next to the binary, so production
 can cache files for a year. Without it, visitors get stale files.
 
-Always keep `LEPTOS_SITE_ROOT=target/site-release` too. The watch loop owns
-`target/site`; a release build there would replace its files with hashed
-ones. Kept apart, both can run at once: give the release one
-`PORT=5153`.
+Both build into `target/site-release` too (`Release.site_root`,
+`xtask/src/main.rs`). The watch loop owns `target/site`; a release build
+there would replace its files with hashed ones. Kept apart, both can run
+at once.
 
 You get `target/release/app`, `target/release/hash.txt` and
 `target/site-release/`.
@@ -364,7 +360,7 @@ Each file's size, raw and gzipped (Caddy sends gzip or zstd), from a
 release build of the browser half alone; never while a watch loop runs:
 
 ```bash
-LEPTOS_HASH_FILES=true LEPTOS_SITE_ROOT=target/site-release cargo leptos build --release --split --frontend-only && for f in target/site-release/pkg/*.wasm target/site-release/pkg/*.js; do printf '%-70s %8s raw %8s gzip\n' "$f" "$(wc -c <"$f")" "$(gzip -9c "$f" | wc -c)"; done
+cargo xtask wasm-size
 ```
 
 The budget, today's sizes (2026-12-02, gzipped): the main `app.<hash>.wasm`
@@ -396,7 +392,8 @@ CARGO_TARGET_DIR=target/zig cargo zigbuild --release --target x86_64-unknown-lin
 - `target/zig` keeps this build apart from the Mac's own, so neither
   rebuilds the other.
 - For the dev server, `--profile dev-server` instead of `--release`: it
-  builds faster. Staging and production build `--release`.
+  builds faster. Staging and production build `--release`, both lines and
+  `dist/` in one: `cargo xtask dist staging|production`.
 - Full steps in `dev-server.md`, `staging.md` and `production.md`.
 
 **Keep `strip = true` on every profile you deploy.** Zig's linker doesn't
@@ -633,6 +630,10 @@ their own (Icons, below):
 ```bash
 cd src-tauri && cargo tauri icon ../public/favicon/android-chrome-512x512.png -o ../target/desktop-icons
 ```
+
+- **Not `cargo xtask icons` yet:** shared CI's word draws each set from
+  its own drawing in `src-tauri/icons/source/`, and the template has none
+  as files.
 
 The desktops and the phones run the same app: `run` in `src-tauri/src/lib.rs`.
 

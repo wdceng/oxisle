@@ -51,13 +51,7 @@ pub fn prepare(settings: &Settings, args: &[OsString]) -> Result<u8> {
     )?;
     let name = database.file_name().context("the database has no name")?;
     let copy = scratch.0.join(name);
-    copied(&database, &copy)?;
-    for side in ["-wal", "-shm"] {
-        let from = with_suffix(&database, side);
-        if from.is_file() {
-            copied(&from, &with_suffix(&copy, side))?;
-        }
-    }
+    database_copied(&database, &copy)?;
 
     // A stop during the copy or the read is a stop, never a refusal.
     if steps::stopped() {
@@ -140,8 +134,25 @@ impl Drop for Scratch {
     }
 }
 
+/// A SQLite database copied with its `-wal` and `-shm`, where they are: a
+/// migration just applied can sit in the WAL alone; a stale side of an
+/// earlier copy removed.
+pub(crate) fn database_copied(database: &Path, copy: &Path) -> Result<()> {
+    copied(database, copy)?;
+    for side in ["-wal", "-shm"] {
+        let from = with_suffix(database, side);
+        let to = with_suffix(copy, side);
+        if from.is_file() {
+            copied(&from, &to)?;
+        } else if to.exists() {
+            fs::remove_file(&to).with_context(|| format!("{} not removed", to.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// `from` copied to `to`.
-fn copied(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copied(from: &Path, to: &Path) -> Result<()> {
     fs::copy(from, to)
         .map(|_| ())
         .with_context(|| format!("{} not copied", from.display()))
