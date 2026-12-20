@@ -3,7 +3,7 @@
 //! `^` first: none of it), `\` the next character as it is.
 
 /// Whether `text` matches `pattern`.
-pub fn matches(pattern: &str, text: &str) -> bool {
+fn matches(pattern: &str, text: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let text: Vec<char> = text.chars().collect();
     let (mut p, mut t) = (0, 0);

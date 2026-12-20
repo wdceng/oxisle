@@ -97,7 +97,7 @@ fn dev_server() -> Environment {
     Environment::Any("dev-server".into())
 }
 
-/// The browser tests' environment (config/e2e.yaml, e2e/run.sh): local
+/// The browser tests' environment (config/e2e.yaml, shared CI's site): local
 /// like development, on its own port, folder and database.
 fn e2e() -> Environment {
     Environment::Any(app::settings::E2E.into())
@@ -512,8 +512,8 @@ fn set_in(path: &str, marker: &str) -> String {
 /// process reads the build from (`assets::one_site_folder`, checked at
 /// boot), each read where it is set: a server's unit, in its deploy doc
 /// (`Environment=LEPTOS_SITE_ROOT=`), development's `Cargo.toml`
-/// (`site-root`), the browser tests' and the scan's `e2e/lib/site.sh`
-/// (`export LEPTOS_SITE_ROOT=`). The test environment serves none. As an
+/// (`site-root`), the browser tests' and the scan's shared CI's site
+/// (`TARGET`'s `site`, ci/shared/src/site.rs). The test environment serves none. As an
 /// islands app on this stack pins them.
 #[test]
 fn every_environment_serves_the_folder_its_build_is_read_from() {
@@ -534,7 +534,17 @@ fn every_environment_serves_the_folder_its_build_is_read_from() {
             Environment::Development,
             set_in("Cargo.toml", "site-root ="),
         ),
-        (e2e(), set_in("e2e/lib/site.sh", "export LEPTOS_SITE_ROOT=")),
+        (e2e(), {
+            let shared = "ci/shared/src/site.rs";
+            assert!(
+                std::fs::read_to_string(shared)
+                    .unwrap_or_else(|e| panic!("{shared}: {e}"))
+                    .contains(".env(\"LEPTOS_SITE_ROOT\", format!(\"{TARGET}/site\"))"),
+                "{shared}: the site's LEPTOS_SITE_ROOT is no longer TARGET's site"
+            );
+            let target = set_in(shared, "pub const TARGET: &str =");
+            format!("{}/site", target.trim_end_matches(';').trim_matches('"'))
+        }),
     ] {
         let config = load(&env);
         let served = config
@@ -1514,45 +1524,28 @@ fn the_apps_start_page_may_ask_its_site() {
     );
 }
 
-/// The browser tests' open files raised before a lane starts a process, and
-/// the adb server started again under that limit only where no device is
-/// on it: chromedriver's connections to an adb server a shell
-/// at 256 had started broke Android lanes mid-way (e2e/run.sh's top).
+/// The app lanes' adb server started again under the lane's raised open
+/// files (shared CI raises them for every lane word, its own command's
+/// too) only where no device is on it: chromedriver's connections to an
+/// adb server a shell at 256 had started broke Android lanes mid-way.
 #[test]
 fn every_lane_raises_its_open_files_and_adb_starts_under_them() {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let run_sh = read("e2e/run.sh");
-    let lines: Vec<&str> = run_sh.lines().collect();
-    let raised = lines
-        .iter()
-        .position(|line| line.starts_with("ulimit -n "))
-        .expect("run.sh raises no open-files limit");
-    // A command at a line's start, never a word in a message or comment;
-    // the site's library sourced counts as its first, its build being one.
-    let first_process = lines
-        .iter()
-        .position(|line| {
-            let line = line.trim_start();
-            line.starts_with("\"$adb\"")
-                || line.starts_with("cargo ")
-                || line.starts_with("source ")
-        })
-        .expect("run.sh starts no process");
     assert!(
-        raised < first_process,
-        "run.sh raises the open-files limit only at line {}, after a process at {}",
-        raised + 1,
-        first_process + 1
+        read("ci/shared/src/lanes/mod.rs").contains("fn raise_open_files()"),
+        "shared CI's lanes no longer raise the open-files limit"
     );
+    let apps_sh = read("e2e/apps.sh");
+    let lines: Vec<&str> = apps_sh.lines().collect();
     let restart = lines
         .iter()
         .position(|line| line.contains("kill-server"))
-        .expect("run.sh never starts the adb server again under the limit");
+        .expect("apps.sh never starts the adb server again under the limit");
     assert!(
         lines[restart.saturating_sub(4)..restart]
             .iter()
             .any(|line| line.contains("devices") && line.contains("(device|offline|unauthorized)")),
-        "run.sh kills the adb server without checking that no device is on it"
+        "apps.sh kills the adb server without checking that no device is on it"
     );
     assert!(
         read("src-tauri/devices.sh")

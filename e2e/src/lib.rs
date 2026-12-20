@@ -1,6 +1,6 @@
 //! The browser tests' harness (docs/testing.md, "Browser tests").
 //!
-//! `e2e/run.sh` builds the site, and for each browser's lane starts its own
+//! `cargo xtask lane` (shared CI) builds the site, and for each browser's lane starts its own
 //! site (`LOCO_ENV=e2e`, config/e2e.yaml) and the browser's driver, then
 //! runs these tests with where each listens in the environment. A test
 //! opens a session with [`browse`], which closes it whatever the test does

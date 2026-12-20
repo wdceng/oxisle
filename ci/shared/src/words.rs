@@ -1,14 +1,13 @@
 //! The words a project's xtask takes, `cargo xtask <word> …`, each an
 //! exit code: the jobs, and what the project's shell scripts call.
 
-use std::{env, ffi::OsString, io, path::Path, time::Duration};
+use std::{env, ffi::OsString, path::Path, time::Duration};
 
 use anyhow::{Context, Result};
 
 use crate::{
-    Settings, check,
-    git::{self, git},
-    log, merge, nextest, prepare, run, scan, steps, watch,
+    Settings, check, git, lanes, log, merge, nextest, prepare, push, run, running, scan, site,
+    steps, wait, watch,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -16,8 +15,30 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   run <hash> <branch> [flags]        the runs at a hash
   watch <revision>                   the watcher's pass, in the run checkout
   merge <hash> <branch> <main>       a green hash merged into main
+  wait <hash>                        a hash's run waited for: its verdict and lines (0 green)
+  push <branch> --lane <filter|none> a task's branch pushed with its tip's lane note
   prepare                            .sqlx/ rewritten from a copy of the development database
   scan                               the site scanned by ZAP and Nuclei in Docker
+  scan-site                          the scan's site, built, seeded, served until a TERM
+  site-build                         the site and the tests, refused beside a lane or the scan
+  site-seed <lane>                   a fresh database in the lane's folder, seeded
+  site-serve <lane> <smtp> <web>     Mailpit and the server, until a TERM
+  site-up <lane> <site> [<driver>]   the site and the driver up within a minute
+  ports-free <port>…                 each port free, or exit 1
+  lane-hold <name> <pid>             a lane's name held while its process lives
+  lanes-running                      the lanes and the scan running here
+  lane-ports <lane>                  its ports: site smtp web driver wda
+  lane-device <lane>                 its device: simulator <name>, emulator <avd> <port>, or none
+  lane-own <lane>                    0 where the project's own command runs it
+  lane-beside <lane>                 0 where it may start beside the lanes running here
+  lane-driver <lane>                 its driver's words (tab-separated), then its binary
+  lane <lane> [nextest's args]       the lane run: site, device, driver, boot test, tests;
+                                     a bar's name (E2E_LANES, E2E_MAC) runs its lanes
+  full m1|m5                         the Mac's rounds of the full run, to the results log
+  lane-boot <lane>                   its device booted, its id and driver said, held until a TERM
+  lane-stop <lane> <id>              a device a lane left, shut down
+  lane-summary <lane>                its summary from its folder's files, as a bar says it
+  fetch-chromedriver <major> <dir>   chromedriver for Chrome's major, into the folder
   bin                                this binary's path, for the scripts
   step [--] <command>…               a step, stopped with this process (a program: no shell function)
   in-time <seconds> [--] <command>…  a step given its seconds (124 past them)
@@ -33,10 +54,17 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let Some((word, rest)) = args.split_first() else {
         return usage();
     };
+    if let Some(code) = site::word(settings, args).or_else(|| lanes::word(settings, args)) {
+        return Ok(code);
+    }
     match word.to_str().unwrap_or_default() {
+        "lane-hold" => Ok(running::hold_word(args)),
+        "lanes-running" => Ok(running::running_word(args)),
         "run" => run::run(settings, args),
         "watch" => watch::watch(settings, args),
         "merge" => merge::merge(settings, args),
+        "wait" => wait::wait(settings, args),
+        "push" => push::push(settings, args),
         "check" => check::check(settings, args),
         "prepare" => prepare::prepare(settings, args),
         "scan" => scan::scan(settings, args),
@@ -98,7 +126,7 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
             _ => usage(),
         },
         "branch-of" if rest.is_empty() => {
-            println!("{}", log::branch_of(&git::root()?));
+            println!("{}", log::branch_of(git::root().ok().as_deref()));
             Ok(0)
         }
         "mac-of" if rest.is_empty() => {
@@ -116,7 +144,7 @@ fn usage() -> Result<u8> {
 }
 
 /// Every argument as text; `None` where one is not UTF-8.
-fn texts(args: &[OsString]) -> Option<Vec<&str>> {
+pub(crate) fn texts(args: &[OsString]) -> Option<Vec<&str>> {
     args.iter().map(|arg| arg.to_str()).collect()
 }
 
@@ -145,19 +173,13 @@ fn step(command: &[OsString], limit: Option<Duration>) -> Result<u8> {
     let (program, args) = command.split_first().context("no command")?;
     match steps::run(steps::command(program).args(args), limit) {
         Ok(outcome) => Ok(outcome.code()),
-        Err(error) => {
-            let kind = error
-                .chain()
-                .find_map(|cause| cause.downcast_ref::<io::Error>())
-                .map(io::Error::kind);
-            let code = match kind {
-                Some(io::ErrorKind::NotFound) => 127,
-                Some(io::ErrorKind::PermissionDenied) => 126,
-                _ => return Err(error),
-            };
-            eprintln!("shared-ci step: {error:#}");
-            Ok(code)
-        }
+        Err(error) => match steps::not_started(&error) {
+            Some(code) => {
+                eprintln!("shared-ci step: {error:#}");
+                Ok(code)
+            }
+            None => Err(error),
+        },
     }
 }
 
@@ -177,16 +199,13 @@ fn line(settings: &Settings, rest: &[OsString]) -> Result<u8> {
     let root = git::root().ok();
     let hash = match set("CI_HASH") {
         Some(hash) => hash,
-        None => git(
+        None => git::short(
             root.as_deref()
                 .context("no CI_HASH, and not in a git repo to read HEAD")?,
-            &["rev-parse", "--short=8", "HEAD"],
+            "HEAD",
         )?,
     };
-    let branch = match root.as_deref() {
-        Some(root) => log::branch_of(root),
-        None => set("CI_BRANCH").unwrap_or_else(|| "-".to_owned()),
-    };
+    let branch = log::branch_of(root.as_deref());
     let mac = set("CI_WHERE").unwrap_or_else(|| log::mac_of().to_owned());
     log::line(
         settings,

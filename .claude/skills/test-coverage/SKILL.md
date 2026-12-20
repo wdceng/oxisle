@@ -29,7 +29,7 @@ Read `.claude/coverage.md` in the project's root (every project keeps one, the m
 
 Before any row, the project's parts are listed from the tree and each is given its row; **a part no row takes is the report's first finding** (the skill fell behind the project), with the row proposed for it. This is how the skill keeps up: it is checked against the project at every run.
 
-- **The lanes and bars:** read from the lane script (the list: `e2e/run.sh`, its `case` of lanes and its bars, the apps' systems), each lane with its platform, its size (phone, tablet, desktop), its engine and its system's version.
+- **The lanes and bars:** read from the lanes' settings (the list: `xtask/src/main.rs`'s `lanes`, its table and its bars; `e2e/apps.sh`, the apps' systems), each lane with its platform, its size (phone, tablet, desktop), its engine and its system's version.
 - **The scans:** a script that scans the site rather than tests it (the list: `security/scan.sh`, ZAP's plan, signed in and attacking, and Nuclei in Docker, their rules in `security/`, 2026-12-02), named with its tools' versions and its last run's date and hash (its reports, `target/security/`); no engine and no floor. The scanners are credited with no behaviour, their findings the security audit's, not a gap here; the script's own attacks, each with the answer it must get (its forged cross-site posts, 2026-12-01), are tests, row 16's. A scan with no run yet is said so.
 - **The floors:** the oldest systems and engines the project supports, from its own docs and config (the list: the web's low bar; the apps' systems in `tauri.conf.json` and the generated projects; an islands app on this stack keeps its apps' lanes on the newest systems alone until go-live, said as known, not a finding). **Every lane's engine is held against its floor here, at every run, the web's lanes and the apps' alike,** read from the lane's last run (the browser and system its first session's driver answered with; where a lane has none yet, the driver it fetched or the version it printed): one under its floor is a finding, the lane testing what the project does not support; a floor no lane runs at is one too, the floor itself untested; and a lane with no version in its last output is said so (2026-11-18: Android 14's image carried webview 113, under the floor of 114, found only when its lane could not start).
 - **The workspaces:** every `Cargo.toml` with a `[workspace]` (the root, `src-tauri/`, `e2e/`; `migration/` a member).
@@ -96,7 +96,7 @@ cargo llvm-cov nextest --manifest-path src-tauri/Cargo.toml --workspace --summar
 The e2e server built instrumented, the lanes run as usual, the counters read after. First a probe: whether cargo-leptos's build of the e2e site takes the flags `show-env` sets (unverified); if it does not, the row says so and stops.
 
 ```bash
-cargo llvm-cov clean --workspace && source <(cargo llvm-cov show-env --export-prefix) && e2e/run.sh main && cargo llvm-cov report --summary-only
+cargo llvm-cov clean --workspace && source <(cargo llvm-cov show-env --export-prefix) && cargo xtask lane main && cargo llvm-cov report --summary-only
 ```
 
 `main` by default; on the maintainer's word every bar the map found (tablets, low, beta, the apps'), each counted apart. Compared with row 1: code only the e2e tests reach, code only one bar reaches, and code neither reaches.

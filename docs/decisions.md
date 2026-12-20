@@ -128,6 +128,15 @@ moves to `tried-and-dropped.md`.
   its field on every leave, sign-in and the deletion never cleared. The
   cleared line keeps its place (`invisible`): hidden, it moved the form
   up under a mouse pressing its button, and the click was lost.
+- 2026-12-20: **The browser lanes, the bars, the full run and the site are
+  shared CI's** (`cargo xtask lane`, `full`, `scan-site`, from v1.12.0),
+  the maintainer's call for every project on this stack: the same shell
+  runner had drifted in three. This project keeps its settings
+  (`xtask/src/main.rs`) and its app lanes' own command, `e2e/apps.sh`, on
+  shared CI's words; `e2e/run.sh`, `e2e/full.sh`, `e2e/lib/site.sh` and
+  `security/site.sh` are gone. The apps' bar runs one lane at a time:
+  the iOS lanes' second checkout (`E2E_IOS_CHECKOUT`) waits for the
+  maintainer's call.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

@@ -1,12 +1,12 @@
 //! The browsers a run drives, as an islands app on this stack drives them:
 //! the desktop's four, and the devices', Safari in an iOS Simulator and
 //! Chrome in an Android emulator, and the apps' webviews, each device
-//! `run.sh` started (`E2E_DEVICE`, its id).
+//! the lane started (`E2E_DEVICE`, its id).
 
 use serde_json::Value;
 use thirtyfour::prelude::Capabilities;
 
-/// The browsers the run drives, by the name `e2e/run.sh` takes (its lane's,
+/// The browsers the run drives, by the name `cargo xtask lane` takes (its lane's,
 /// `E2E_BROWSER`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Browser {
@@ -53,7 +53,7 @@ impl Browser {
     /// `iphone-low`…) is its top lane's browser on the oldest version the
     /// site supports, a beta lane (`chrome-beta`…) on the browser's next
     /// release (docs/testing.md): the same browser to the tests, another
-    /// binary or device to `run.sh`. An app's lane is named by its
+    /// binary or device to the lane. An app's lane is named by its
     /// system's major version (`app-ios-27`), its platform's to the tests.
     pub(crate) fn from_name(name: &str) -> Self {
         let top = name
@@ -80,7 +80,7 @@ impl Browser {
             "app-android" => Self::App,
             "app-ios" => Self::IphoneApp,
             "app-ipad" => Self::IpadApp,
-            other => panic!("unknown browser {other}: run the browser tests with e2e/run.sh"),
+            other => panic!("unknown browser {other}: run the browser tests with cargo xtask lane"),
         }
     }
 
@@ -145,7 +145,7 @@ impl Browser {
     /// The session's capabilities: headless where the browser has it, so a
     /// run takes no window from the desktop, unless `E2E_HEADED` asks to
     /// watch; Safari has no headless mode. A device's session is on the one
-    /// `run.sh` started, `device` its id: the Simulator's UDID, the
+    /// the lane started, `device` its id: the Simulator's UDID, the
     /// emulator's adb serial. `binary` the browser a low-bar or beta lane
     /// starts instead of the installed one (`E2E_BINARY`): Chrome's, Edge's
     /// or Firefox's path; for Safari its name, which safaridriver takes
@@ -211,7 +211,7 @@ impl Browser {
                     "androidDeviceSerial": device,
                 },
             }),
-            // The app `run.sh` installed and started (`E2E_APP`, its id),
+            // The app `apps.sh` installed and started (`E2E_APP`, its id),
             // attached to as it runs rather than started afresh with its
             // data wiped (chromedriver's `androidUseRunningApp`, as an
             // islands app on this stack found). Its webview's debugging is
@@ -236,14 +236,14 @@ impl Browser {
     }
 }
 
-/// The lane's WebDriverAgent port (`E2E_WDA_PORT`, `e2e/run.sh`): 8200 and
+/// The lane's WebDriverAgent port (`E2E_WDA_PORT`, `e2e/apps.sh`): 8200 and
 /// the lane's number, clear of Appium's 8100, the chrome lane's Mailpit.
 fn wda_port() -> Option<u16> {
     std::env::var("E2E_WDA_PORT").ok()?.parse().ok()
 }
 
 /// The iOS app's session, Appium's XCUITest driver on the lane's Simulator
-/// `device`. The app `run.sh` installed (`bundle`, `E2E_APP`) started anew
+/// `device`. The app `apps.sh` installed (`bundle`, `E2E_APP`) started anew
 /// by the session even where it runs (`forceAppLaunch`), its data kept
 /// (`noReset`), in its webview from the first command (`autoWebview`; wry
 /// marks the webview inspectable in a debug build), each context listed

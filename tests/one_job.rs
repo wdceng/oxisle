@@ -10,8 +10,8 @@
 //! the long files' guard, the Rust under `migration/src` and
 //! `src-tauri/src` too; the epics' ids, the repo's text; the hex colours,
 //! the stylesheet; htmx's request attributes, the island's list against
-//! the stylesheet's and htmx's own; the browser lanes, e2e/run.sh against
-//! nextest's profiles; the skills, `.claude/skills/` against
+//! the stylesheet's and htmx's own; the browser lanes, the settings' table
+//! against nextest's profiles; the skills, `.claude/skills/` against
 //! docs/skills.md; the test files, tests/ against its `mod` lines and
 //! nextest's one-thread group.
 
@@ -2003,8 +2003,8 @@ const ID_ROOTS: [&str; 19] = [
     "migration",
     "e2e/src",
     "e2e/tests",
-    "e2e/run.sh",
-    "e2e/lib",
+    "e2e/apps.sh",
+    "xtask/src",
     "e2e/.config",
     "src-tauri",
     "docs",
@@ -2150,8 +2150,9 @@ fn an_epics_id_is_told_from_a_fingerprint_and_an_error_code() {
     }
 }
 
-/// Each lane of e2e/run.sh (its numbers' `case`) runs with a nextest
-/// profile of its own (`--profile "$browser"`), so the lanes side by side
+/// Each lane of the settings' table (xtask/src/main.rs) runs with a nextest
+/// profile of its own (shared CI's lanes and e2e/apps.sh, `--profile`
+/// the lane's name), so the lanes side by side
 /// each write their own report: a lane the runner's config doesn't know
 /// stops at its start, and a profile no lane has is a lane gone.
 #[test]
@@ -2160,20 +2161,20 @@ fn every_browser_lane_has_its_own_profile() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read =
         |path: &str| fs::read_to_string(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let lanes: BTreeSet<String> = read("e2e/run.sh")
+    let settings = read("xtask/src/main.rs");
+    let table = settings
+        .split_once("table: &[")
+        .and_then(|(_, rest)| rest.split_once("],"))
+        .expect("xtask/src/main.rs: the lanes' table")
+        .0;
+    let lanes: BTreeSet<String> = table
         .lines()
-        .filter_map(|line| {
-            let (lane, number) = line.trim().split_once(") n=")?;
-            let number = number.strip_suffix(" ;;")?;
-            number
-                .chars()
-                .all(|c| c.is_ascii_digit())
-                .then(|| lane.to_owned())
-        })
+        .filter_map(|line| line.trim().strip_prefix("(\"")?.split_once('"'))
+        .map(|(lane, _)| lane.to_owned())
         .collect();
     assert!(
         lanes.contains("chrome"),
-        "e2e/run.sh: no lane's number found"
+        "xtask/src/main.rs: no lane found in the table"
     );
     let profiles: BTreeSet<String> = read("e2e/.config/nextest.toml")
         .lines()
@@ -2183,7 +2184,7 @@ fn every_browser_lane_has_its_own_profile() {
         .collect();
     assert_eq!(
         lanes, profiles,
-        "e2e/run.sh's lanes and e2e/.config/nextest.toml's profiles"
+        "xtask/src/main.rs's lanes and e2e/.config/nextest.toml's profiles"
     );
 }
 

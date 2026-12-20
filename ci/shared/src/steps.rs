@@ -6,6 +6,7 @@ use std::{
     env,
     ffi::OsStr,
     os::unix::process::{CommandExt, ExitStatusExt},
+    path::Path,
     process::{Child, Command, ExitStatus, Stdio},
     sync::{
         OnceLock,
@@ -16,13 +17,15 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use rustix::process::{
+    Pid, Signal, kill_process, kill_process_group, test_kill_process, test_kill_process_group,
+};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 /// How often a wait looks at its step, the signals and the clock.
-const TICK: Duration = Duration::from_millis(100);
+pub const TICK: Duration = Duration::from_millis(100);
 /// How long a stopped step has to end after its TERM, before its KILL.
-const GRACE: Duration = Duration::from_secs(10);
+pub const GRACE: Duration = Duration::from_secs(10);
 /// What `cargo run` sets for the xtask, never passed on to its steps.
 const FROM_CARGO_RUN: [&str; 7] = [
     "CARGO",
@@ -34,17 +37,18 @@ const FROM_CARGO_RUN: [&str; 7] = [
     "DYLD_FALLBACK_LIBRARY_PATH",
 ];
 
-/// Set by a TERM or an INT, read by every wait.
+/// Set by a TERM, an INT or a HUP, read by every wait.
 static STOP: AtomicBool = AtomicBool::new(false);
 /// The signals' handlers, set once.
 static WATCHED: OnceLock<Result<(), String>> = OnceLock::new();
 
 /// How a step ended.
 #[derive(Debug)]
+#[must_use]
 pub enum Outcome {
     /// On its own, with its status.
     Exited(ExitStatus),
-    /// By a TERM or an INT to this process.
+    /// By a TERM, an INT or a HUP to this process.
     Stopped,
     /// At its deadline.
     OutOfTime,
@@ -81,6 +85,20 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// A command the project's settings give (`&["e2e/run.sh"]`), run in its
+/// root: a program with a `/` taken from the root, else from the PATH;
+/// `None` for an empty one.
+pub fn project_command(root: &Path, argv: &[&str]) -> Option<Command> {
+    let (program, args) = argv.split_first()?;
+    let mut project = if program.contains('/') {
+        command(root.join(program))
+    } else {
+        command(program)
+    };
+    project.args(args).current_dir(root);
+    Some(project)
+}
+
 /// TERM, INT and HUP caught from here on: each sets the stop every wait
 /// reads, so a step in its own group is stopped too.
 pub fn watch_signals() -> Result<()> {
@@ -96,6 +114,17 @@ pub fn watch_signals() -> Result<()> {
         .context("the TERM, INT and HUP handlers not set")
 }
 
+/// Whether a program is on the PATH.
+pub fn on_path(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    env::var_os("PATH").is_some_and(|path| {
+        env::split_paths(&path).any(|dir| {
+            std::fs::metadata(dir.join(program))
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
 /// Whether a TERM, an INT or a HUP came.
 pub fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)
@@ -104,21 +133,45 @@ pub fn stopped() -> bool {
 /// The command run as a step, within `limit` where one is given; its input
 /// none, as a shell script's background job.
 pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
+    run_with(command, limit, None)
+}
+
+/// The same, `first` done where a stop comes, the step then given the
+/// grace to end on it before its TERM (a container sent its own signal).
+pub fn run_with(
+    command: &mut Command,
+    limit: Option<Duration>,
+    first: Option<&dyn Fn()>,
+) -> Result<Outcome> {
     watch_signals()?;
     if stopped() {
         return Ok(Outcome::Stopped);
     }
+    let deadline = match limit {
+        Some(limit) => Some(
+            Instant::now()
+                .checked_add(limit)
+                .context("the time limit is too long")?,
+        ),
+        None => None,
+    };
     let mut child = command
         .process_group(0)
         .stdin(Stdio::null())
         .spawn()
         .with_context(|| format!("{} did not start", command.get_program().display()))?;
-    let deadline = limit.map(|limit| Instant::now() + limit);
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(Outcome::Exited(status));
         }
         if stopped() {
+            if let Some(first) = first {
+                first();
+                let end = Instant::now() + GRACE;
+                while child.try_wait()?.is_none() && Instant::now() < end {
+                    thread::sleep(TICK);
+                }
+            }
             stop(&mut child)?;
             return Ok(Outcome::Stopped);
         }
@@ -131,20 +184,46 @@ pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
 }
 
 /// The step, its group and every process under it, stopped and waited for:
-/// a TERM, then a KILL to those still there after the grace.
+/// a TERM, then a KILL to those still there after the grace, the step
+/// itself gone or not.
 pub fn stop(child: &mut Child) -> Result<()> {
     let tree = tree_of(child.id());
     signal_all(Some(child.id()), &tree, Signal::TERM);
     let end = Instant::now() + GRACE;
-    while child.try_wait()?.is_none() {
-        if Instant::now() >= end {
-            signal_all(Some(child.id()), &tree, Signal::KILL);
-            child.wait()?;
-            break;
+    let mut ended = false;
+    while Instant::now() < end {
+        ended = ended || child.try_wait()?.is_some();
+        if ended && !any_alive(child.id(), &tree) {
+            return Ok(());
         }
         thread::sleep(TICK);
     }
+    signal_all(Some(child.id()), &tree, Signal::KILL);
+    child.wait()?;
     Ok(())
+}
+
+/// Whether the group or a process of the tree is still there.
+fn any_alive(group: u32, tree: &[u32]) -> bool {
+    pid(group).is_some_and(|group| test_kill_process_group(group).is_ok())
+        || tree
+            .iter()
+            .filter_map(|&process| pid(process))
+            .any(|process| test_kill_process(process).is_ok())
+}
+
+/// How a step that did not start ends, as bash: 127 for a command not
+/// found, 126 for one that cannot run; `None` for any other error.
+pub fn not_started(error: &anyhow::Error) -> Option<u8> {
+    match error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .map(std::io::Error::kind)
+    {
+        Some(std::io::ErrorKind::NotFound) => Some(127),
+        Some(std::io::ErrorKind::PermissionDenied) => Some(126),
+        _ => None,
+    }
 }
 
 /// A process and every process under it sent a TERM, as the shell's
@@ -200,4 +279,22 @@ fn tree_of(leader: u32) -> Vec<u32> {
 /// A process id as rustix takes it.
 fn pid(process: u32) -> Option<Pid> {
     i32::try_from(process).ok().and_then(Pid::from_raw)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_projects_command_runs_from_its_root() {
+        let root = Path::new("/the/project");
+        assert!(project_command(root, &[]).is_none());
+        let script = project_command(root, &["e2e/run.sh", "x"]).expect("a command");
+        assert_eq!(script.get_program(), "/the/project/e2e/run.sh");
+        assert_eq!(script.get_args().collect::<Vec<_>>(), ["x"]);
+        assert_eq!(script.get_current_dir(), Some(root));
+        let cargo = project_command(root, &["cargo", "xtask", "sign-in"]).expect("a command");
+        assert_eq!(cargo.get_program(), "cargo");
+        assert_eq!(cargo.get_args().collect::<Vec<_>>(), ["xtask", "sign-in"]);
+    }
 }

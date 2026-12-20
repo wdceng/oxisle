@@ -1,4 +1,4 @@
-//! The Android app's own tests, the app lane's alone (`e2e/run.sh app-android-17`):
+//! The Android app's own tests, the app lane's alone (`cargo xtask lane app-android-17`):
 //! what the app does that no browser lane sees, its start page handing
 //! over to the site, another site's link leaving the app for the system
 //! while the app stays on its page (src-tauri/src/lib.rs, `destination`),
@@ -20,7 +20,7 @@ use app_e2e::{
 };
 
 /// The app started over the last green build and fresh before the tests
-/// (`e2e/run.sh`): no crash on either path, an update or a first launch.
+/// (`e2e/apps.sh`): no crash on either path, an update or a first launch.
 #[test]
 fn the_app_starts_over_its_last_build_and_fresh() {
     if let Err(said) = app_started() {

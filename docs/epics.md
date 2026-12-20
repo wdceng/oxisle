@@ -263,6 +263,12 @@ comes with an epic's first task.
 | E2t95 | Merged | Epics by feature from here (E3 to E8); this epic closed, its ids kept | eec88fb0 |
 | E2t95s2 | Merged | The epics list: the split's row marked Merged | b705bbce |
 
+## E3: CI and runs
+
+| Task | Stage | What | Merged |
+|---|---|---|---|
+| E3t1 | Testing | The browser lanes, the bars, the full run and the site on shared CI v1.12.0 (`cargo xtask lane`, `full`, `scan-site`); the app lanes `e2e/apps.sh` on its words | |
+
 ## E4: security and the scan
 
 | Task | Stage | What | Merged |
@@ -281,7 +287,7 @@ comes with an epic's first task.
 |---|---|---|---|
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
 | E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
-| E6t2 | Testing | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | |
+| E6t2 | Merged | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | 4b91c544 |
 
 ## E7: the site
 

@@ -6,7 +6,7 @@
 //! different tests in a row could not open one (as an islands app on this
 //! stack does it): every later test of the lane fails at once, saying since
 //! when and why, where each spent a whole attempt and its retry, and the
-//! lane's summary says it once (e2e/run.sh). A failure once a test has its
+//! lane's summary says it once (shared CI's). A failure once a test has its
 //! session never counts: only the opening does, so a lane that runs and
 //! fails tests is left alone. A session whose page stopped answering, its
 //! closing getting no answer, has its browser ended so the next test
@@ -26,7 +26,7 @@ use crate::{
     device::{adb, adb_tool},
 };
 
-/// Where the run's parts listen, from `e2e/run.sh`.
+/// Where the run's parts listen, from the lane (`cargo xtask lane`).
 #[derive(Debug, Clone)]
 pub(crate) struct Run {
     pub(crate) browser: Browser,
@@ -45,12 +45,12 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    /// Read from the environment `e2e/run.sh` sets; a test run without it
+    /// Read from the environment the lane sets; a test run without it
     /// is refused with the way to start one.
     fn from_env() -> Self {
         let var = |name: &str| {
             std::env::var(name).unwrap_or_else(|_| {
-                panic!("{name} is not set: run the browser tests with e2e/run.sh <browser>")
+                panic!("{name} is not set: run the browser tests with cargo xtask lane <lane>")
             })
         };
         Self {
@@ -145,7 +145,7 @@ fn app_run() -> Option<Run> {
     }
 }
 
-/// The app's starts before the tests held (`e2e/run.sh`, the lane's
+/// The app's starts before the tests held (`e2e/apps.sh`, the lane's
 /// `started.txt`): over the last green build and fresh, neither crashed
 /// nor gone, the fresh one among them. Skipped where an app test is.
 ///
@@ -163,7 +163,7 @@ pub fn app_started() -> Result<(), String> {
 
 /// Whether the new build's starts `said` (a line each, `<which>: <how>`)
 /// held, over the kept build and fresh, the fresh one among them; the kept
-/// build's own start is the kept build's, said and dropped by `run.sh`,
+/// build's own start is the kept build's, said and dropped by `apps.sh`,
 /// never held against the new one.
 fn starts_held(said: &str) -> Result<(), String> {
     let fell = said
@@ -244,7 +244,7 @@ where
         Ok(driver) => Ok(driver),
         // Safari still paired with a session that never closed (its test
         // lost the driver mid-request) refuses every new one. Safari quit,
-        // in that Simulator or on the Mac (the run's own, e2e/run.sh
+        // in that Simulator or on the Mac (the run's own, the lane
         // refusing to start beside an open one), frees it, and the session
         // is asked again.
         Err(e) if run.browser.is_safari() && e.to_string().contains("already paired") => {
@@ -421,9 +421,10 @@ where
 const FAILED_SESSIONS: &str = "session-failures";
 
 /// The lane's mark that its driver opens no session any more: the time it
-/// was written and the driver's last words. `e2e/run.sh` takes it away when
-/// a lane starts, so one run's mark never stops the next.
-const NO_SESSION: &str = "no-session";
+/// was written and the driver's last words, the name shared CI's summary
+/// reads for its BROKEN line. The lane takes it away when it starts, so
+/// one run's mark never stops the next.
+const NO_SESSION: &str = "no-session.txt";
 
 /// How many different tests in a row may fail to open a session before the
 /// lane is marked broken: two, since nextest tries a failed test once more
@@ -494,7 +495,7 @@ fn quit_counted(dir: &str, test: &str, closed: bool, page_answered: bool, ended:
 }
 
 /// The lane's file of the tests it never ran once broken, one name a line,
-/// which `e2e/run.sh`'s summary counts. Taken away when a lane starts.
+/// which the lane's summary counts. Taken away when a lane starts.
 const NOT_RUN: &str = "not-run.txt";
 
 /// Whether `test` is one of those whose session failed or hung in a row,
@@ -571,8 +572,7 @@ fn stop_android_chrome(run: &Run) -> bool {
     .is_ok()
 }
 
-/// The file a lane's engine is kept in, `run.sh` emptying it at the lane's
-/// start.
+/// The file a lane's engine is kept in, the lane emptying it at its start.
 const ENGINE: &str = "engine.txt";
 
 /// The lane's engine, as its first session's driver reports it, kept in

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The scan's admin (security/README.md), run by shared CI's `cargo xtask
-# scan` against the site security/site.sh started (SCAN_SITE): signed up
+# scan` against the site `cargo xtask scan-site` started (SCAN_SITE): signed up
 # through the form, made an admin in the database as the browser tests make
 # theirs (e2e/src/accounts.rs, `make_admin`: the command line's task sends
 # its mail from a job its process ends before), then signed in as a person

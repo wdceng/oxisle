@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 /// per request by `render_page` (src/render.rs).
 pub const NONCE_PLACEHOLDER: &str = "{nonce}";
 
-/// The browser tests' environment (`config/e2e.yaml`, `e2e/run.sh`): the
+/// The browser tests' environment (`config/e2e.yaml`, `cargo xtask lane`): the
 /// site built and served on the developer's machine for headless Chrome.
 pub const E2E: &str = "e2e";
 

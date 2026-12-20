@@ -1,4 +1,4 @@
-//! A lane's boot, run alone before its tests (e2e/run.sh): a session opened
+//! A lane's boot, run alone before its tests (`cargo xtask lane`): a session opened
 //! and the home page loaded until it is ready, nothing more. A lane whose
 //! browser or driver can't start says so here within a minute, not test by
 //! test, each waiting out its time (as an islands app on this stack found).

@@ -3,6 +3,8 @@
 
 use std::{collections::BTreeSet, fs, path::Path};
 
+use crate::log::Verdict;
+
 /// A summary's counts: the passed without the flaky, the flaky (passed on
 /// a retry), the failed (timed out, not started, never run too).
 #[derive(Debug, PartialEq, Eq)]
@@ -14,9 +16,15 @@ pub struct Counts {
 
 /// A file's text, any bytes read; empty where it cannot be read.
 pub fn read(path: &Path) -> String {
+    text_of(path).unwrap_or_default()
+}
+
+/// A file's text, a byte that is no text replaced; `None` where it cannot
+/// be read.
+pub fn text_of(path: &Path) -> Option<String> {
     fs::read(path)
+        .ok()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default()
 }
 
 /// Whether a line is a summary's (`     Summary [`).
@@ -74,7 +82,35 @@ pub fn failed_names(output: &str) -> String {
     names.into_iter().collect::<Vec<_>>().join(",")
 }
 
-/// The test a result line names as failed: `[TRY n ]FAIL|TIMEOUT|SIG… [time] [(n/m) ]<name>`.
+/// nextest's words for a failed test, long and short (nextest-runner
+/// 0.131's `status_str` and `short_status_str`), each alone or before a
+/// space (`FAIL + LEAK`, `ABORT SIG 9`).
+const FAILED: [&str; 8] = [
+    "FAIL",
+    "TIMEOUT",
+    "TMT",
+    "ABORT",
+    "FL+LK",
+    "XFAIL",
+    "LEAK-FAIL",
+    "LKFAIL",
+];
+/// The signals a retry's short word names alone (`TRY 2 SEGV`).
+const SIGNALS: [&str; 15] = [
+    "HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2",
+    "PIPE", "ALRM", "TERM",
+];
+
+/// Whether a result line's word says the test failed.
+fn is_failed(status: &str) -> bool {
+    FAILED
+        .iter()
+        .any(|word| status == *word || status.starts_with(&format!("{word} ")))
+        || (status.starts_with("SIG") && status.len() > 3)
+        || SIGNALS.contains(&status)
+}
+
+/// The test a result line names as failed: `[TRY n ]<a failed word> [time] [(n/m) ]<name>`.
 fn failed_name(line: &str) -> Option<&str> {
     let mut rest = line.trim_start_matches(' ');
     if let Some(after) = rest.strip_prefix("TRY ") {
@@ -85,22 +121,10 @@ fn failed_name(line: &str) -> Option<&str> {
             rest = after;
         }
     }
-    let kind = if rest.starts_with("FAIL") {
-        4
-    } else if rest.starts_with("TIMEOUT") {
-        7
-    } else {
-        let letters = rest
-            .strip_prefix("SIG")?
-            .bytes()
-            .take_while(u8::is_ascii_uppercase)
-            .count();
-        if letters == 0 {
-            return None;
-        }
-        3 + letters
-    };
-    let rest = rest[kind..].strip_prefix(" [")?;
+    let (status, rest) = rest.split_once(" [")?;
+    if !is_failed(status) {
+        return None;
+    }
     let mut rest = rest[rest.find(']')? + 1..].strip_prefix(' ')?;
     if let Some(inner) = rest.strip_prefix('(')
         && let Some(close) = inner.find(')')
@@ -118,22 +142,38 @@ fn failed_name(line: &str) -> Option<&str> {
 /// than none, or did not run, the tests that failed named from its
 /// `target/e2e/<lane>/nextest.txt`.
 pub fn lane_lines(output: &str, root: &Path) -> Vec<String> {
+    lanes_judged(output, root)
+        .into_iter()
+        .map(|judged| format!("{} {} {}", judged.lane, judged.verdict, judged.words))
+        .collect()
+}
+
+/// A lane's line: its name, its verdict and its words.
+#[derive(Debug)]
+pub struct LaneJudged {
+    pub lane: String,
+    pub verdict: Verdict,
+    pub words: String,
+}
+
+/// The same lines, each judged (`lane_lines` says how).
+pub fn lanes_judged(output: &str, root: &Path) -> Vec<LaneJudged> {
     output
         .lines()
         .filter_map(lane_summary)
         .map(|summary| {
-            let lane = summary.lane;
+            let lane = summary.lane.to_owned();
             let boot = format!("target/e2e/{lane}/boot.txt");
             let booted = read(&root.join(&boot))
                 .lines()
                 .any(|line| line.starts_with("booted"));
-            if !booted {
-                format!("{lane} red did not boot ({boot})")
+            let (verdict, words) = if !booted {
+                (Verdict::Red, format!("did not boot ({boot})"))
             } else if summary.failed == 0
                 && summary.passed >= 0
                 && summary.passed + summary.flaky > 0
             {
-                format!("{lane} green {}", summary.counts)
+                (Verdict::Green, summary.counts.to_owned())
             } else {
                 let names =
                     failed_names(&read(&root.join(format!("target/e2e/{lane}/nextest.txt"))));
@@ -142,7 +182,12 @@ pub fn lane_lines(output: &str, root: &Path) -> Vec<String> {
                 } else {
                     format!("; {names}")
                 };
-                format!("{lane} red {}{names}", summary.counts)
+                (Verdict::Red, format!("{}{names}", summary.counts))
+            };
+            LaneJudged {
+                lane,
+                verdict,
+                words,
             }
         })
         .collect()
@@ -243,5 +288,14 @@ mod tests {
             "demo-e2e::e2e moves::b,demo-e2e::e2e moves::c,demo::a"
         );
         assert_eq!(failed_names("no summary\n  FAIL [ 1.0s] demo::a\n"), "");
+    }
+
+    #[test]
+    fn a_retrys_short_words_and_a_leak_name_the_failed_alone() {
+        let output = "     Summary [ 9.000s] 9 tests run: 3 passed, 6 failed\n  TRY 2 TMT [ 1.000s] demo::a\n  TRY 2 SEGV [ 1.000s] demo::b\n  TRY 2 FL+LK [ 1.000s] demo::c\n  FAIL + LEAK [ 1.000s] demo::d\n  ABORT SIG 9 [ 1.000s] demo::e\n  LKFAIL [ 1.000s] demo::f\n  TRY 2 PASS [ 1.000s] demo::g\n  LEAK [ 1.000s] demo::h\n  TIMEOUT-PASS [ 1.000s] demo::i\n  TRY 2 TMPASS [ 1.000s] demo::j\n";
+        assert_eq!(
+            failed_names(output),
+            "demo::a,demo::b,demo::c,demo::d,demo::e,demo::f"
+        );
     }
 }

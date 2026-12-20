@@ -31,12 +31,9 @@ pub fn prepare(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("usage: cargo xtask prepare, from the project's repo");
         return Ok(2);
     }
-    let root = match git::root() {
+    let root = match git::root_for("prepare") {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("shared-ci prepare: {error:#}");
-            return Ok(2);
-        }
+        Err(code) => return Ok(code),
     };
     let Some(prepare) = settings.prepare else {
         return Ok(refused("no prepare in this project's settings"));

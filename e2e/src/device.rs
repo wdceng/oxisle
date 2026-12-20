@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// The app's id, Android's package and the iOS bundle id, the same one
-/// (`E2E_APP`, `e2e/run.sh`, from `src-tauri/tauri.conf.json`): what
+/// (`E2E_APP`, `e2e/apps.sh`, from `src-tauri/tauri.conf.json`): what
 /// [`Page::on_top`] names while the app is in front.
 #[must_use]
 pub fn app_package() -> String {
@@ -245,7 +245,7 @@ impl Page {
     }
 
     /// The lane's site reached from the device, or cut off: its port's
-    /// `adb reverse` (`e2e/run.sh`) put back or taken away. It rides on
+    /// `adb reverse` (the lane's) put back or taken away. It rides on
     /// adb, not the device's network, so airplane mode leaves it up.
     pub async fn site_forwarded(&self, on: bool) -> WebDriverResult<()> {
         let rule = site_rule(&self.url(""));

@@ -41,12 +41,9 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("usage: cargo xtask check, from the project's repo");
         return Ok(2);
     }
-    let root = match git::root() {
+    let root = match git::root_for("check") {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("shared-ci check: {error:#}");
-            return Ok(2);
-        }
+        Err(code) => return Ok(code),
     };
     let target = root.join(settings.check_target);
     let out_dir = target.join("check");
@@ -186,7 +183,11 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         match outcome {
             Ok(Outcome::Stopped) => return Ok(130),
             Ok(Outcome::Exited(status)) if status.success() => ran.push(check.name),
-            _ => {
+            Err(error) => {
+                eprintln!("shared-ci check: red at {}: {error:#}", check.name);
+                return Ok(1);
+            }
+            Ok(_) => {
                 eprintln!(
                     "shared-ci check: red at {}: {} ({})",
                     check.name,
@@ -207,7 +208,8 @@ fn changed(root: &Path, settings: &Settings) -> Vec<String> {
     let main = format!("{}/{}", settings.remote, settings.main);
     let listed = match git(root, &["merge-base", "HEAD", &main]) {
         Ok(base) => {
-            let diff = git(root, &["diff", "--name-only", &base]).unwrap_or_default();
+            let diff =
+                git(root, &["diff", "--no-renames", "--name-only", &base]).unwrap_or_default();
             let new =
                 git(root, &["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
             format!("{diff}\n{new}")

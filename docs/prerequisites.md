@@ -77,7 +77,7 @@ open the folder.
 
 ## Browsers
 
-The browser tests (`e2e/run.sh`, `docs/testing.md`) drive Chrome, Edge,
+The browser tests (`cargo xtask lane`, `docs/testing.md`) drive Chrome, Edge,
 Firefox and Safari through their drivers, Safari on the iOS Simulators and
 Chrome on Android emulators, with cargo-nextest (2.6) and bash 4.3 or
 newer (`brew install bash`; macOS's own is 3.2).
@@ -88,7 +88,7 @@ The desktop lanes' browsers, kept current by `brew upgrade`:
 brew install --cask google-chrome microsoft-edge firefox
 ```
 
-Chrome's and Edge's drivers: `e2e/run.sh` fetches each itself where it
+Chrome's and Edge's drivers: the lane fetches each itself where it
 misses or its major version isn't the browser's, Chrome's into
 `~/Library/Caches/chromedriver`, Edge's into
 `~/Library/Caches/msedgedriver/<major>`. By hand, only where its fetch
@@ -199,7 +199,7 @@ Chromedriver for the emulator's Chrome, `M` its major version:
 M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["milestones"][sys.argv[1]]["version"])' $M) && mkdir -p ~/Library/Caches/chromedriver-android/$M && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$V/mac-arm64/chromedriver-mac-arm64.zip" -o /tmp/chromedriver-android.zip && unzip -oq /tmp/chromedriver-android.zip -d ~/Library/Caches/chromedriver-android/$M
 ```
 
-- `e2e/run.sh` reads the emulator's Chrome version as it boots and fetches
+- The lane reads the emulator's Chrome version as it boots and fetches
   the chromedriver it misses itself, the line above's way; it names that
   `M` only where the fetch fails. The app's lane reads the webview's
   (`com.google.android.webview`), the same folder.
@@ -209,7 +209,7 @@ M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/la
   lane and strands its driver. The low bar's Play Store stays off.
 - **Emulator 37.3.10 holds; never 37.2.13.** 37.2.13 crashed every lane
   in its own OpenGL layer, on the GPU and in software alike (2026-10-30);
-  `e2e/run.sh` refuses it. 37.3.10 runs every lane (2026-12-19). The way
+  the lanes refused it. 37.3.10 runs every lane (2026-12-19). The way
   back, Google's own 37.3.10 (build 16970787, about 420 MB), in place of
   `emulator/`; it prints `37.3.10.0`:
 
@@ -225,7 +225,7 @@ M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/la
 ### The iOS app's lanes
 
 Appium and its XCUITest driver, which drive the iOS app on its Simulators
-(`e2e/run.sh app-ios-27`, `app-ipad-27`, each on iOS 27.3's Simulator
+(`cargo xtask lane app-ios-27`, `app-ipad-27`, each on iOS 27.3's Simulator
 runtime, the newest; safaridriver drives Safari alone):
 
 ```bash
@@ -483,7 +483,7 @@ export LANG=en_US.UTF-8                                            # CocoaPods' 
 - **The emulators are shared with the other apps on this stack,** so
   they're set up one way: `android-phone` and `android-tablet` at half
   density for the browser tests, the `-full` pair for the pictures.
-- **Another AVD for a lane:** `e2e/run.sh` reads its name from a
+- **Another AVD for a lane:** the lane reads its name from a
   variable, the names above its defaults: `E2E_AVD_PHONE`
   (`android-phone`), `E2E_AVD_TABLET` (`android-tablet`),
   `E2E_AVD_PHONE_LOW` (`android-phone-low`), `E2E_AVD_TABLET_LOW`
@@ -553,7 +553,7 @@ When (`docs/decisions.md`, Working):
   down** (a crate under two weeks old that no `Cargo.toml` names): run
   `cargo audit` after it, and take the fix again on its one command.
 - **The development Mac first**, then one Android lane
-  (`e2e/run.sh android`), then the test machine.
+  (`cargo xtask lane android`), then the test machine.
 - **One major upgrade at a time**, each its own commit; the versions within
   a major together.
 - **Gradle's wrapper takes its sum with it:** a new `distributionUrl` gets
