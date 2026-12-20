@@ -16,7 +16,7 @@
 
 ## 5 Leaks
 
-`Job`, `HELPERS` (`src/islands.rs`); `$$dispose` (`public/js/htmx-islands.js`); `apps.sh`, `screens.sh`, `links.sh`, `sign-in.sh`.
+`Job`, `HELPERS` (`src/islands.rs`); `$$dispose` (`public/js/htmx-islands.js`); `apps.sh`, `screens.sh`, `links.sh`.
 
 ## 6 Hypermedia (HDA), htmx and Alpine under the CSP
 
