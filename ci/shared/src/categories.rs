@@ -16,6 +16,8 @@ const USAGE: &str = "usage: cargo xtask categories <libapp.a> <the app's binary>
 pub enum Refusal {
     /// Nothing to compare: a file missing, or the app's names stripped.
     Unread(String),
+    /// The library holds no category methods (or was read wrong).
+    Empty(String),
     /// Methods in the library and not in the app.
     Missing {
         library: String,
@@ -26,7 +28,7 @@ pub enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unread(why) => f.write_str(why),
+            Self::Unread(why) | Self::Empty(why) => f.write_str(why),
             Self::Missing { library, methods } => write!(
                 f,
                 "category methods in {library} but not in the app, a call to any of them aborts it:\n{}",
@@ -37,7 +39,7 @@ impl fmt::Display for Refusal {
 }
 
 /// The word: silent where nothing is missing; the methods missing, 1;
-/// nothing to compare or a wrong call, 2.
+/// nothing to compare (a library with none too) or a wrong call, 2.
 pub fn word(args: &[OsString]) -> u8 {
     let texts = words::texts(args).unwrap_or_default();
     let [library, binary] = texts.as_slice() else {
@@ -49,7 +51,7 @@ pub fn word(args: &[OsString]) -> u8 {
         Err(refusal) => {
             eprintln!("shared-ci categories: {refusal}");
             match refusal {
-                Refusal::Unread(_) => 2,
+                Refusal::Unread(_) | Refusal::Empty(_) => 2,
                 Refusal::Missing { .. } => 1,
             }
         }
@@ -57,7 +59,7 @@ pub fn word(args: &[OsString]) -> u8 {
 }
 
 /// The library's category methods against the binary's; a library with
-/// none has nothing to lose.
+/// none is said, never passed in silence.
 pub fn check(library: &Path, binary: &Path) -> Result<(), Refusal> {
     if !library.is_file() {
         return Err(Refusal::Unread(format!(
@@ -73,7 +75,10 @@ pub fn check(library: &Path, binary: &Path) -> Result<(), Refusal> {
     }
     let held = methods(library)?;
     if held.is_empty() {
-        return Ok(());
+        return Err(Refusal::Empty(format!(
+            "no category methods read from {}",
+            library.display()
+        )));
     }
     // None at all in the app is a binary stripped of their names, which
     // says nothing of the link.

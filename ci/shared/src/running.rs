@@ -52,16 +52,18 @@ fn pid_of(raw: i32) -> Option<Pid> {
     Pid::from_raw(raw)
 }
 
-/// Whether the process the lock file names still lives; a file naming none
-/// is taken as living (a holder between its lock and its write).
-fn its_run_lives(file: &mut File) -> bool {
+/// What the lock file says (its holder's id, then its words) where the
+/// process it names still lives; none where it has ended. A file naming
+/// none is taken as living (a holder between its lock and its write).
+fn living_holder(file: &mut File) -> Option<String> {
     let mut said = String::new();
     if file.read_to_string(&mut said).is_err() {
-        return true;
+        return Some(String::new());
     }
-    match said.trim().parse::<i32>().ok().and_then(pid_of) {
-        Some(pid) => test_kill_process(pid).is_ok(),
-        None => true,
+    let first = said.lines().next().unwrap_or_default();
+    match first.trim().parse::<i32>().ok().and_then(pid_of) {
+        Some(pid) if test_kill_process(pid).is_err() => None,
+        _ => Some(said),
     }
 }
 
@@ -85,7 +87,7 @@ pub fn running(root: &Path, held: &[String]) -> Vec<String> {
             }
             let mut file = File::open(&path).ok()?;
             match file.try_lock() {
-                Err(TryLockError::WouldBlock) if its_run_lives(&mut file) => Some(name),
+                Err(TryLockError::WouldBlock) if living_holder(&mut file).is_some() => Some(name),
                 _ => None,
             }
         })
@@ -103,64 +105,109 @@ pub fn held_here() -> Vec<String> {
         .collect()
 }
 
+/// Why a lock was not taken.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// Another living run holds it: what its file says.
+    Held(String),
+    /// The lock file could not be made, locked or written.
+    Failed(String),
+}
+
 /// `name`'s lock taken for the run `pid`, its id written in it, or the
 /// refusal where another living run holds it.
 pub fn take(root: &Path, name: &str, pid: u32) -> Result<File, String> {
-    take_in(root, FOLDER, name, pid, || refusal(&[name.to_owned()]))
+    take_in(root, FOLDER, name, pid, "").map_err(|refused| match refused {
+        Refused::Held(_) => refusal(&[name.to_owned()]),
+        Refused::Failed(error) => error,
+    })
 }
 
 /// The word `name`'s own lock taken for the run `pid`, one run of it a
 /// repo, in `target/e2e/alone/`, where no lane or site build looks.
 pub(crate) fn take_alone(root: &Path, name: &str, pid: u32) -> Result<File, String> {
-    take_in(root, ALONE, name, pid, || {
-        format!("another {name} is running in this repo: start this one after it")
+    take_in(root, ALONE, name, pid, "").map_err(|refused| match refused {
+        Refused::Held(_) => {
+            format!("another {name} is running in this repo: start this one after it")
+        }
+        Refused::Failed(error) => error,
     })
 }
 
-/// `name`'s lock in the folder `at` taken for the run `pid`, or `refused`.
-fn take_in(
+/// `name`'s lock in the folder `at` under `root` taken for the run `pid`,
+/// `holder`'s words written after its id; else held, with what the living
+/// holder's file says, or failed.
+pub(crate) fn take_in(
     root: &Path,
     at: &str,
     name: &str,
     pid: u32,
-    refused: impl Fn() -> String,
-) -> Result<File, String> {
-    let mut file = lock_file(root, at, name)?;
+    holder: &str,
+) -> Result<File, Refused> {
+    let mut file = lock_file(root, at, name).map_err(Refused::Failed)?;
+    let path = root.join(at).join(format!("{name}.lock"));
+    let failed = |error: std::io::Error| Refused::Failed(format!("{}: {error}", path.display()));
     let deadline = Instant::now() + LETTING_GO;
     loop {
         match file.try_lock() {
             Ok(()) => break,
             Err(TryLockError::WouldBlock) => {
-                if its_run_lives(&mut file) || Instant::now() >= deadline {
-                    return Err(refused());
+                match living_holder(&mut file) {
+                    Some(said) => return Err(Refused::Held(said)),
+                    None if Instant::now() >= deadline => return Err(Refused::Held(String::new())),
+                    None => {}
                 }
                 let _ = file.rewind();
                 thread::sleep(Duration::from_millis(20));
             }
-            Err(TryLockError::Error(error)) => {
-                return Err(format!("{at}/{name}.lock: {error}"));
-            }
+            Err(TryLockError::Error(error)) => return Err(failed(error)),
         }
     }
+    let said = if holder.is_empty() {
+        format!("{pid}\n")
+    } else {
+        format!("{pid}\n{holder}\n")
+    };
     file.set_len(0)
         .and_then(|()| file.rewind())
-        .and_then(|()| writeln!(file, "{pid}"))
+        .and_then(|()| file.write_all(said.as_bytes()))
         .and_then(|()| file.flush())
-        .map_err(|error| format!("{at}/{name}.lock: {error}"))?;
+        .map_err(failed)?;
     Ok(file)
 }
 
 /// `name`'s lock waited for and taken for the run `pid`, one turn at a
 /// time; `STOPPED` where a stop comes first, a refusal where `pid` is gone.
 pub fn turn(root: &Path, name: &str, pid: u32) -> Result<File, String> {
+    turn_in(root, FOLDER, name, pid, "", |_| {})
+}
+
+/// `turn` in the folder `at` under `root`, `holder`'s words written after
+/// the id; `waiting` told once what the holder's file says; a lock that
+/// cannot be made or written refused at once.
+pub(crate) fn turn_in(
+    root: &Path,
+    at: &str,
+    name: &str,
+    pid: u32,
+    holder: &str,
+    waiting: impl FnOnce(&str),
+) -> Result<File, String> {
     let gone = || format!("no process {pid} to hold {name} for");
     let process = i32::try_from(pid).ok().and_then(pid_of).ok_or_else(gone)?;
+    let mut waiting = Some(waiting);
     loop {
-        match take(root, name, pid) {
+        match take_in(root, at, name, pid, holder) {
             Ok(lock) => return Ok(lock),
-            Err(_) if steps::stopped() => return Err(STOPPED.to_owned()),
-            Err(_) if test_kill_process(process).is_err() => return Err(gone()),
-            Err(_) => thread::sleep(POLL),
+            Err(Refused::Failed(error)) => return Err(error),
+            Err(Refused::Held(_)) if steps::stopped() => return Err(STOPPED.to_owned()),
+            Err(Refused::Held(_)) if test_kill_process(process).is_err() => return Err(gone()),
+            Err(Refused::Held(said)) => {
+                if let Some(waiting) = waiting.take() {
+                    waiting(&said);
+                }
+                thread::sleep(POLL);
+            }
         }
     }
 }
@@ -265,6 +312,20 @@ mod tests {
             said.starts_with("a lane or the scan is running in this repo (firefox)"),
             "{said}"
         );
+        fs::remove_dir_all(&root).expect("cleaned");
+    }
+
+    /// A lock that cannot be made is refused at once, never waited for.
+    #[test]
+    fn a_turn_whose_lock_cannot_be_made_is_refused_at_once() {
+        let root = root("failed");
+        let blocked = root.join("file");
+        fs::write(&blocked, "").expect("a file in the folder's place");
+        let said = turn_in(&root, "file", "a", std::process::id(), "", |_| {
+            panic!("waited")
+        })
+        .expect_err("refused");
+        assert!(said.starts_with(&blocked.display().to_string()), "{said}");
         fs::remove_dir_all(&root).expect("cleaned");
     }
 

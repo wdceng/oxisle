@@ -16,6 +16,7 @@ use std::{
 use crate::{Lanes, log, steps};
 
 use super::{
+    claim::{self, Claim},
     drivers,
     table::{self, Given, given, set},
 };
@@ -37,6 +38,9 @@ pub struct Booted {
     pub driver: String,
     /// The emulator's process.
     emulator: Option<Child>,
+    /// The device's claim, let go once it is shut down; none where the
+    /// caller holds it (the pictures).
+    claim: Option<Claim>,
 }
 
 impl Booted {
@@ -118,7 +122,8 @@ fn major(version: &str) -> Option<u32> {
     drivers::first_number(version.trim()).parse().ok()
 }
 
-/// The lane's device booted, its output's files in `dir`; `site` the lane's
+/// The lane's device claimed for `holder` (waited for while another run
+/// holds it) and booted, its output's files in `dir`; `site` the lane's
 /// site port, reversed on an emulator; `used` what the lane uses it for.
 pub fn boot(
     lanes: &Lanes,
@@ -126,8 +131,23 @@ pub fn boot(
     dir: &Path,
     site: u16,
     used: Use,
+    holder: &str,
 ) -> Result<Booted, String> {
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let claim = claim::wait(device, holder)?;
+    let mut booted = boot_claimed(lanes, device, dir, site, used)?;
+    booted.claim = Some(claim);
+    Ok(booted)
+}
+
+/// `boot` once the device is claimed.
+fn boot_claimed(
+    lanes: &Lanes,
+    device: &Given,
+    dir: &Path,
+    site: u16,
+    used: Use,
+) -> Result<Booted, String> {
     match device {
         Given::Simulator(name) => {
             let runtime = if used == (Use::Browser { low: true }) {
@@ -316,14 +336,13 @@ pub(crate) fn newest_simulator(listed: &str, name: &str) -> Option<Simulator> {
         .max_by(|a, b| a.version.cmp(&b.version))
 }
 
-/// The UDID of the available device `name` on the iOS `runtime`, from
-/// `simctl list devices -j`'s answer.
-fn udid(listed: &str, runtime: &str, name: &str) -> Option<String> {
+/// The available device `name` on the iOS `runtime`, from `simctl list
+/// devices -j`'s answer.
+fn simulator_on(listed: &str, runtime: &str, name: &str) -> Option<Simulator> {
     let wanted: Vec<u32> = runtime.split('.').filter_map(|n| n.parse().ok()).collect();
     simulators(listed, name)
         .into_iter()
         .find(|simulator| simulator.version == wanted)
-        .map(|simulator| simulator.udid)
 }
 
 /// The Simulator `id`'s boot waited for, up to three minutes.
@@ -341,16 +360,39 @@ fn runtime_lost(said: &str) -> bool {
     said.contains("code=401") || said.contains("runtime profile not found")
 }
 
-/// The Simulator `name` on iOS `runtime` booted; the Simulator service
-/// started afresh once where the boot's words say its runtime is lost.
+/// The Simulator `name` on iOS `runtime` booted (refused where it runs
+/// already, its claim's holder having booted none; one shutting down waited
+/// for); the Simulator service started afresh once where the boot's words
+/// say its runtime is lost.
 fn boot_simulator(dir: &Path, name: &str, runtime: &str) -> Result<Booted, String> {
-    let listed = run(dir, "xcrun", &["simctl", "list", "devices", "-j"], None)?;
-    let id = udid(&listed.out, runtime, name).ok_or_else(|| {
-        format!(
-            "no {name} on the iOS {runtime} Simulator (docs/prerequisites.md, Browsers and devices)"
-        )
-    })?;
-    boot_simulator_id(dir, name, &id)
+    let mut waits = BOOT_WITHIN.as_secs() / 2;
+    loop {
+        let listed = run(dir, "xcrun", &["simctl", "list", "devices", "-j"], None)?;
+        let simulator = simulator_on(&listed.out, runtime, name).ok_or_else(|| {
+            format!(
+                "no {name} on the iOS {runtime} Simulator (docs/prerequisites.md, Browsers and devices)"
+            )
+        })?;
+        match simulator.state.as_str() {
+            // Claimed, yet running: started by hand, or by a run that took no claim.
+            "Booted" | "Booting" => {
+                return Err(format!(
+                    "the Simulator {name} runs already, no shared CI run claims it: close it"
+                ));
+            }
+            "Shutting Down" if waits == 0 => {
+                return Err(format!(
+                    "the Simulator {name} did not shut down within {} s",
+                    BOOT_WITHIN.as_secs()
+                ));
+            }
+            "Shutting Down" => {
+                waits -= 1;
+                pause(Duration::from_secs(2))?;
+            }
+            _ => return boot_simulator_id(dir, name, &simulator.udid),
+        }
+    }
 }
 
 /// The Simulator `id` (`name`) booted within three minutes, as
@@ -360,6 +402,7 @@ pub(crate) fn boot_simulator_id(dir: &Path, name: &str, id: &str) -> Result<Boot
         id: id.to_owned(),
         driver: String::new(),
         emulator: None,
+        claim: None,
     };
     let boot = || run(dir, "xcrun", &["simctl", "boot", id], None);
     let status = || simulator_bootstatus(dir, id);
@@ -615,6 +658,28 @@ pub(crate) fn listed_devices(devices: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The serial of the emulator of `avd` among the emulators `adb devices`
+/// listed (`devices`), in any state (offline while booting), each asked
+/// its AVD's name within a limit: a console that does not answer (another
+/// run's wedged emulator) is not this AVD.
+pub(crate) fn avd_serial(dir: &Path, devices: &str, avd: &str) -> Result<Option<String>, String> {
+    for (serial, _) in listed_devices(devices) {
+        if !serial.starts_with("emulator-") {
+            continue;
+        }
+        let asked = run(
+            dir,
+            &adb(),
+            &["-s", &serial, "emu", "avd", "name"],
+            Some(STOP_WITHIN),
+        )?;
+        if asked.ok && asked.out.lines().next().map(str::trim) == Some(avd) {
+            return Ok(Some(serial));
+        }
+    }
+    Ok(None)
+}
+
 /// Whether the emulator `serial` has finished booting, asked every 2 s for
 /// up to three minutes while `alive` says its process lives.
 pub(crate) fn emulator_booted(
@@ -698,7 +763,8 @@ fn version_name(dumped: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The emulator `avd` on console `port` booted cold, `site` (where given)
+/// The emulator `avd` on console `port` booted cold (refused where one of
+/// `avd` runs already, its claim's holder having booted none), `site` (where given)
 /// reversed to the Mac's; its engine (an app's webview, else Chrome)
 /// updated and then held, the low bar's Chrome refused unless it is
 /// `low_chrome`; an app's Android refused unless its lane's; then its
@@ -720,9 +786,16 @@ pub(crate) fn boot_emulator(
     let adb = adb();
     let device = format!("emulator-{port}");
     let on_device = |args: &[&str]| adb_on(dir, &device, args);
+    let devices = run(dir, &adb, &["devices"], None)?.out;
+    // Claimed, yet running: started by hand or by an older pin, a second of it would die.
+    if let Some(serial) = avd_serial(dir, &devices, avd)? {
+        return Err(format!(
+            "the AVD {avd} runs already as {serial}, claimed by no shared CI run on this Mac (one started by hand, or a pin before v1.20.2): close it"
+        ));
+    }
     // The adb server started again where no other lane's emulator is on
     // it: a server a shell at 256 open files started keeps 256 for good.
-    if an_emulator_listed(&run(dir, &adb, &["devices"], None)?.out) {
+    if an_emulator_listed(&devices) {
         eprintln!("the adb server kept as found, another lane's emulator on it");
     } else {
         run(dir, &adb, &["kill-server"], None)?;
@@ -758,6 +831,7 @@ pub(crate) fn boot_emulator(
         id: device.clone(),
         driver: String::new(),
         emulator: Some(emulator),
+        claim: None,
     };
     let up = emulator_booted(dir, &device, || {
         booted
@@ -876,6 +950,11 @@ fn stop_emulator(id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The UDID `simulator_on` finds.
+    fn udid(listed: &str, runtime: &str, name: &str) -> Option<String> {
+        simulator_on(listed, runtime, name).map(|found| found.udid)
+    }
 
     #[test]
     fn a_simulator_is_found_by_its_runtime_and_name_when_available() {

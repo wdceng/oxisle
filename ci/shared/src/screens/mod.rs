@@ -11,8 +11,9 @@
 //! `<device>-upright.png`, `<device>-sideways.png`, and on an emulator
 //! `<device>-bottom.png` at the page's foot; the Mac's `macos-<w>x<h>.png`.
 //! A device this Mac does not have is skipped; one found running is used
-//! as it is and left running. The app lanes on a device have their locks
-//! held while it is photographed; one a lane holds is skipped. The site is the dev loop's
+//! as it is and left running. Each device's claim on this Mac is held
+//! while it is photographed; one another run holds (a lane of any repo)
+//! is skipped, said with whose. The site is the dev loop's
 //! (`config/development.yaml`'s `host`), unless one is given; it must
 //! answer its health page with a success first. `SCREENS_WAIT` is the
 //! longest wait for the site on a device, in seconds (60).
@@ -31,7 +32,7 @@ use std::{
 };
 
 use crate::{
-    Lanes, Settings, Tauri,
+    Settings, Tauri,
     app_for::{self, Made, Platform},
     git, lanes,
     lanes::STOPPED,
@@ -149,20 +150,6 @@ fn ipv4_of(name: &str) -> Option<String> {
         .ok()?
         .find(std::net::SocketAddr::is_ipv4)
         .map(|found| found.ip().to_string())
-}
-
-/// A picture's name from a device's: "iPad Pro 13-inch (M5)" is
-/// ipad-pro-13-inch-m5.
-fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for c in name.to_lowercase().chars() {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            slug.push(c);
-        } else if !slug.ends_with('-') {
-            slug.push('-');
-        }
-    }
-    slug.trim_matches('-').to_owned()
 }
 
 /// A PNG's width and height, from its header.
@@ -311,43 +298,16 @@ fn conf_text(conf: &serde_json::Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("tauri.conf.json: no {key}"))
 }
 
-/// The app lanes whose device is `device`, a Simulator's name or an AVD.
-fn app_lanes_on(lanes: Option<Lanes>, device: &str) -> Vec<&'static str> {
-    let Some(lanes) = lanes else {
-        return Vec::new();
-    };
-    lanes
-        .apps
-        .iter()
-        .map(|app| app.lane)
-        .filter(|lane| match lanes::lane_device(&lanes, lane) {
-            Some(lanes::Given::Simulator(name)) => name == device,
-            Some(lanes::Given::Emulator { avd, .. }) => avd == device,
-            None => false,
-        })
-        .collect()
-}
-
-/// The locks of the app lanes on `device`, the same each lane takes for
-/// its own name, held while the pictures use it; none where a lane holds
-/// one, said.
-fn device_held(
-    root: &Path,
-    lanes: Option<Lanes>,
-    device: &str,
-) -> Result<Option<Vec<fs::File>>, String> {
-    let mut held = Vec::new();
-    for lane in app_lanes_on(lanes, device) {
-        match running::take(root, lane, std::process::id()) {
-            Ok(lock) => held.push(lock),
-            Err(said) if said == running::refusal(&[lane.to_owned()]) => {
-                println!("== {device}: the lane {lane} is running on it, skipped");
-                return Ok(None);
-            }
-            Err(said) => return Err(said),
+/// `device`'s claim, held while the pictures use it; none where another
+/// run holds it (never waited for), said with whose.
+fn device_claimed(root: &Path, device: &lanes::Given, shown: &str) -> Option<lanes::Claim> {
+    match lanes::take_claim(device, &lanes::holder(root, "screens")) {
+        Ok(claim) => Some(claim),
+        Err(said) => {
+            println!("== {shown}: {said}, skipped");
+            None
         }
     }
-    Ok(Some(held))
 }
 
 /// The pictures, the word's one job.
@@ -454,14 +414,19 @@ fn pictures(
     };
     if let Some(app) = &app {
         for name in screens.simulators {
-            if let Some(_lanes) = device_held(root, settings.lanes, name)? {
+            let device = lanes::Given::Simulator((*name).to_owned());
+            if let Some(_claim) = device_claimed(root, &device, name) {
                 ios::on_simulator(&run, name, app)?;
             }
         }
     }
     if let Some(apk) = &apk {
         for (avd, port) in screens.emulators {
-            if let Some(_lanes) = device_held(root, settings.lanes, avd)? {
+            let device = lanes::Given::Emulator {
+                avd: (*avd).to_owned(),
+                port: *port,
+            };
+            if let Some(_claim) = device_claimed(root, &device, avd) {
                 android::on_emulator(&run, avd, *port, apk)?;
             }
         }
@@ -572,13 +537,6 @@ mod tests {
             android_address("http://gone.local", "gone.local", resolve),
             Err("gone.local does not resolve on this Mac".to_owned())
         );
-    }
-
-    #[test]
-    fn a_devices_picture_is_named_by_its_slug() {
-        assert_eq!(slug("iPad Pro 13-inch (M5)"), "ipad-pro-13-inch-m5");
-        assert_eq!(slug("iPhone 18 Pro"), "iphone-18-pro");
-        assert_eq!(slug("android-phone-full"), "android-phone-full");
     }
 
     /// A PNG header of `width` by `height`.

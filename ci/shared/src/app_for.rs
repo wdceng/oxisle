@@ -329,9 +329,18 @@ fn ios(here: &Path, tauri: &Tauri, address: &str) -> Result<PathBuf, Failed> {
         "gen/apple/Externals/arm64/{}/libapp.a",
         profile.name
     ));
-    categories::check(&library, &linked).map_err(|refusal| {
-        format!("{refusal}\nthe iPhone app's category methods not shown linked (above)")
-    })?;
+    match categories::check(&library, &linked) {
+        Ok(()) => {}
+        // An app with no categories has nothing to lose: said, not refused.
+        Err(categories::Refusal::Empty(why)) => {
+            eprintln!("shared-ci app-for: {why}, nothing to check");
+        }
+        Err(refusal) => {
+            return Err(Failed::Said(format!(
+                "{refusal}\nthe iPhone app's category methods not shown linked (above)"
+            )));
+        }
+    }
     Ok(app)
 }
 

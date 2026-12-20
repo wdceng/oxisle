@@ -271,7 +271,8 @@ comes with an epic's first task.
 | E3t1s2 | Merged | Shared CI v1.14.0: the app lanes side by side in one checkout (`beside`, `lane-turn`), its emulator-crash reader; `E2E_IOS_CHECKOUT` gone | 8af4a5a4 |
 | E3t2 | Coding | The app scripts in Rust (`e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `links.sh`, `screens.sh`): shared CI's, one for every project | |
 | E3t2s2 | Merged | The app's call, mail and text links tested on the Android app lane (`e2e/tests/app.rs`), `src-tauri/links.sh` deleted | 71d81d36 |
-| E3t2s3 | Coding | Shared CI v1.20.0's app lanes, `app-for` and `screens`: `e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `screens.sh` and `ci/lib.sh` deleted | |
+| E3t2s3 | Merged | Shared CI v1.20.0's app lanes, `app-for` and `screens`: `e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `screens.sh` and `ci/lib.sh` deleted | a45cc6f0 |
+| E3t2s4 | Testing | Shared CI re-pinned to `v1.20.2` (by ci, 2026-12-20): one claim a device across repos on a Mac, `categories` refuses a library with none | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 85845fa1 |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
