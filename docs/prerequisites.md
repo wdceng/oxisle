@@ -96,7 +96,7 @@ fails.
 Chrome's driver, matching it:
 
 ```bash
-V=$("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version | awk '{print $3}') && mkdir -p ~/Library/Caches/chromedriver && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$V/mac-arm64/chromedriver-mac-arm64.zip" -o /tmp/chromedriver.zip && unzip -o -q /tmp/chromedriver.zip -d ~/Library/Caches/chromedriver
+M=$("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version | awk '{print $3}' | cut -d. -f1) && cargo xtask fetch-chromedriver $M ~/Library/Caches/chromedriver
 ```
 
 Firefox's driver:
@@ -195,7 +195,7 @@ echo no | avdmanager create avd -n android-tablet -k "system-images;android-37.2
 Chromedriver for the emulator's Chrome, `M` its major version:
 
 ```bash
-M=145 && V=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["milestones"][sys.argv[1]]["version"])' $M) && mkdir -p ~/Library/Caches/chromedriver-android/$M && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$V/mac-arm64/chromedriver-mac-arm64.zip" -o /tmp/chromedriver-android.zip && unzip -oq /tmp/chromedriver-android.zip -d ~/Library/Caches/chromedriver-android/$M
+M=145 && cargo xtask fetch-chromedriver $M ~/Library/Caches/chromedriver-android/$M
 ```
 
 - The lane reads the emulator's Chrome version as it boots and fetches
