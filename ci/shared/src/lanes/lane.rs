@@ -19,7 +19,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use crate::{AppLane, Lanes, Settings, Site, app_for, nextest, running, site, steps};
 
 use super::{
-    app,
+    app, claim,
     devices::{self, Booted},
     drivers, summary,
     table::{self, Given, Named},
@@ -400,7 +400,8 @@ impl Lane<'_> {
             return Ok(());
         };
         let used = devices::use_of(self.lanes, self.named.lane)?;
-        let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used)?;
+        let holder = claim::holder(self.root, self.named.lane);
+        let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used, &holder)?;
         if !booted.driver.is_empty() {
             self.driver = vec![
                 booted.driver.clone(),

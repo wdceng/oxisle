@@ -13,11 +13,11 @@ use std::{
 };
 
 use crate::{
-    lanes::{self, STOPPED, Taken},
+    lanes::{self, STOPPED, Taken, slug},
     steps,
 };
 
-use super::{Run, by_position, png_size, slug};
+use super::{Run, by_position, png_size};
 
 /// The Simulators, `simctl list devices -j`'s answer.
 pub(super) fn listed(run: &Run) -> Result<String, String> {

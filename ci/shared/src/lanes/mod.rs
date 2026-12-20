@@ -23,6 +23,7 @@
 
 mod app;
 mod bars;
+mod claim;
 mod devices;
 mod drivers;
 mod lane;
@@ -30,14 +31,15 @@ mod summary;
 mod table;
 
 pub(crate) use app::{built_in_turn, in_build_turn, installed, ios_running};
+pub(crate) use claim::{Claim, holder, slug, take as take_claim};
 pub(crate) use devices::{
-    BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, boot_emulator,
-    boot_simulator_id, emulator_booted, last_lines, listed_devices, newest_simulator,
-    package_manager_up, pause, run, simulator_bootstatus, simulators,
+    BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, avd_serial,
+    boot_emulator, boot_simulator_id, emulator_booted, last_lines, listed_devices,
+    newest_simulator, package_manager_up, pause, run, simulator_bootstatus, simulators,
 };
 pub use devices::{STOPPED, android_ndk, android_sdk, files_under};
+pub(crate) use table::Given;
 pub use table::set;
-pub(crate) use table::{Given, device as lane_device};
 
 use std::{ffi::OsString, path::Path};
 
@@ -240,7 +242,8 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
                 }
                 Some(built) => Some((app::start(&root, settings, lanes, lane, &dir)?, built)),
             };
-            let booted = devices::boot(lanes, &device, &dir, site, used)?;
+            let holder = claim::holder(&root, lane);
+            let booted = devices::boot(lanes, &device, &dir, site, used, &holder)?;
             if let Some((start, built)) = &start {
                 app::clear_why(&dir);
                 app::start_over(start, &device, &booted, built)?;

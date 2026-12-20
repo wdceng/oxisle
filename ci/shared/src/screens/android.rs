@@ -8,11 +8,11 @@
 use std::{fs::File, path::Path, process::Stdio, time::Duration};
 
 use crate::{
-    lanes::{self, STOPPED, Taken, Use},
+    lanes::{self, STOPPED, Taken, Use, slug},
     steps,
 };
 
-use super::{Run, by_position, png_size, slug};
+use super::{Run, by_position, png_size};
 
 /// Whether the emulator's webview shows the site.
 #[derive(Debug, PartialEq, Eq)]
@@ -124,17 +124,6 @@ impl Run<'_> {
     }
 }
 
-/// The serial of the emulator of `avd` among the emulators listed.
-fn serial_of(run: &Run, avd: &str, listed: &[String]) -> Result<Option<String>, String> {
-    for serial in listed {
-        let name = run.adb(serial, &["emu", "avd", "name"])?.out;
-        if name.lines().next().map(str::trim) == Some(avd) {
-            return Ok(Some(serial.clone()));
-        }
-    }
-    Ok(None)
-}
-
 /// Waits until the emulator's webview shows the site, asked over its
 /// debugging socket. Cloudflare's challenge is not the site: a device
 /// still on it at the end of the wait is skipped, with how to pass it once.
@@ -206,7 +195,7 @@ fn emulator_up(run: &Run, avd: &str, port: u16, apk: &Path) -> Result<Option<Tak
     let devices = run.run(&lanes::adb(), &["devices"])?.out;
     let listed = emulator_serials(&devices);
     // Its own emulator, booting or up, is borrowed and waited for.
-    let taken = match serial_of(run, avd, &listed)? {
+    let taken = match lanes::avd_serial(&run.work, &devices, avd)? {
         Some(serial) => {
             if !lanes::emulator_booted(&run.work, &serial, || true)? {
                 println!("   {avd}: did not finish booting in three minutes, skipped");
