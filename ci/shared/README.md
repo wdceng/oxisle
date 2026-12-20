@@ -167,6 +167,17 @@ cargo xtask screens [--turn] [--http(s)://<address>]
 - **`--turn`** (from `v1.20.0`): each Simulator waits for a turn by hand (Enter) and is shot again; a turn not made keeps the first picture (`not turned: … taken already`). Refused (2) without a terminal.
 - **Over ssh** (`SSH_CONNECTION`, from `v1.20.0`), the Mac's own app is skipped: no Screen Recording permission can be asked for. A TERM stops it (130), what it booted shut down.
 
+### The app's icons
+
+Each iOS icon drawn onto white without its alpha channel, which App Store Connect refuses (from `v1.23.0`), run by hand after Tauri's icon tool:
+
+```
+cargo xtask opaque src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/*.png
+```
+
+- **No pixel changes:** Tauri's tile is already white; only the channel goes (8-bit RGB, sRGB).
+- **Whole or not at all:** each icon is written beside itself, then renamed into place; a file that is no PNG is named and left as it was (1); no path is 2.
+
 ### The scan
 
 The site scanned by ZAP and Nuclei in Docker, on the maintainer's word alone (the settings' `scan`); prints what each scanner found and one line, green or red, to the results log. Its files in `target/security/`:

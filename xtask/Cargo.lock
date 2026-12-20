@@ -200,6 +200,7 @@ name = "shared-ci"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "png",
  "rustix",
  "serde_json",
  "signal-hook",
@@ -267,7 +268,6 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
- "png",
  "serde_json",
  "shared-ci",
 ]

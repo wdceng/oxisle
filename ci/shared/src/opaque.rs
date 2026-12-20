@@ -1,34 +1,37 @@
-//! `cargo xtask opaque <png>…`: each PNG rewritten without an alpha
-//! channel. App Store Connect refuses an App Store icon that has one, and
-//! Tauri's icon tool writes every iOS icon with one, its background
-//! composited but the channel kept. The icon is drawn onto white, which the
-//! tile already is, so no pixel changes (docs/development.md, Icons).
+//! `opaque <png>…`: each PNG rewritten without an alpha channel. App Store
+//! Connect refuses an App Store icon that has one, and Tauri's icon tool
+//! writes every iOS icon with one, its background composited but the
+//! channel kept. The icon is drawn onto white, which the tile already is,
+//! so no pixel changes. Run by hand after Tauri's icon tool.
+
+use std::{
+    error::Error,
+    ffi::OsString,
+    fs::{self, File},
+    io::{BufReader, BufWriter},
+    path::Path,
+};
 
 use png::{BitDepth, ColorType, Decoder, Encoder, Transformations};
-use std::error::Error;
-use std::fs::File;
-use std::io::{BufReader, BufWriter};
-use std::path::Path;
-use std::process::ExitCode;
 
-/// The word: every path rewritten, each failure named, a failure's exit 1.
-pub fn run(paths: &[String]) -> ExitCode {
+const USAGE: &str = "usage: cargo xtask opaque <png>…";
+
+/// The word: every path rewritten, each failure named; a failure 1, no
+/// path 2.
+pub fn word(paths: &[OsString]) -> u8 {
     if paths.is_empty() {
-        eprintln!("usage: cargo xtask opaque <png>…");
-        return ExitCode::from(2);
+        eprintln!("{USAGE}");
+        return 2;
     }
     let mut failed = false;
     for path in paths {
-        if let Err(said) = rewrite(Path::new(path)) {
-            eprintln!("{path}: {said}");
+        let path = Path::new(path);
+        if let Err(said) = rewrite(path) {
+            eprintln!("shared-ci opaque: {}: {said}", path.display());
             failed = true;
         }
     }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    u8::from(failed)
 }
 
 /// One PNG read, drawn onto white, and written back over itself.
@@ -95,7 +98,7 @@ fn onto_white(image: &Image) -> Result<Vec<u8>, String> {
                 [g, g, g]
             })
             .collect(),
-        ColorType::Indexed => return Err("a palette left after expanding".to_string()),
+        ColorType::Indexed => return Err("a palette left after expanding".to_owned()),
     };
     Ok(rgb)
 }
@@ -105,9 +108,9 @@ fn onto_white(image: &Image) -> Result<Vec<u8>, String> {
 fn write(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<(), Box<dyn Error>> {
     let beside = path.with_extension("png.opaque");
     encode(&beside, width, height, rgb)
-        .and_then(|()| std::fs::rename(&beside, path).map_err(Into::into))
+        .and_then(|()| fs::rename(&beside, path).map_err(Into::into))
         .inspect_err(|_| {
-            let _ = std::fs::remove_file(&beside);
+            let _ = fs::remove_file(&beside);
         })
 }
 
@@ -139,14 +142,14 @@ mod tests {
 
     fn rewritten(color: ColorType, pixels: &[u8]) -> (u8, Vec<u8>) {
         let folder =
-            std::env::temp_dir().join(format!("xtask-opaque-{}-{color:?}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a folder");
+            std::env::temp_dir().join(format!("shared-ci-opaque-{}-{color:?}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder");
         let path = folder.join("icon.png");
-        std::fs::write(&path, png(color, pixels)).expect("the icon");
+        fs::write(&path, png(color, pixels)).expect("the icon");
         rewrite(&path).expect("rewritten");
-        let bytes = std::fs::read(&path).expect("read back");
+        let bytes = fs::read(&path).expect("read back");
         let image = read(&path).expect("decoded");
-        std::fs::remove_dir_all(&folder).expect("cleaned");
+        fs::remove_dir_all(&folder).expect("cleaned");
         (bytes[25], image.pixels)
     }
 
@@ -178,13 +181,18 @@ mod tests {
         );
     }
 
+    /// A file that is no PNG is named and left as it was; the word says 1,
+    /// and 2 with no path.
     #[test]
     fn a_file_that_is_no_png_is_named_and_left_alone() {
-        let path = std::env::temp_dir().join(format!("xtask-opaque-{}.png", std::process::id()));
-        std::fs::write(&path, b"not a png").expect("the file");
+        let path =
+            std::env::temp_dir().join(format!("shared-ci-opaque-{}.png", std::process::id()));
+        fs::write(&path, b"not a png").expect("the file");
         let said = rewrite(&path).expect_err("refused");
         assert!(said.starts_with("not read"), "{said}");
-        assert_eq!(std::fs::read(&path).expect("kept"), b"not a png");
-        std::fs::remove_file(&path).expect("cleaned");
+        assert_eq!(word(&[path.clone().into_os_string()]), 1);
+        assert_eq!(fs::read(&path).expect("kept"), b"not a png");
+        fs::remove_file(&path).expect("cleaned");
+        assert_eq!(word(&[]), 2);
     }
 }
