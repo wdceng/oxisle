@@ -270,8 +270,8 @@ comes with an epic's first task.
 | E3t1 | Merged | The browser lanes, the bars, the full run and the site on shared CI v1.12.0 (`cargo xtask lane`, `full`, `scan-site`); the app lanes `e2e/apps.sh` on its words | d034a046 |
 | E3t1s2 | Merged | Shared CI v1.14.0: the app lanes side by side in one checkout (`beside`, `lane-turn`), its emulator-crash reader; `E2E_IOS_CHECKOUT` gone | 8af4a5a4 |
 | E3t2 | Waiting | The app scripts in Rust (`e2e/apps.sh`, `src-tauri/app-for.sh`, `devices.sh`, `links.sh`, `screens.sh`): shared CI's, one for every project; its plan comes with its tag | |
-| E3t3 | Coding | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | |
-| E3t3s2 | Planning | `ci/pin.sh` in Rust | |
+| E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 85845fa1 |
+| E3t3s2 | Coding | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | |
 | E3t3s3 | Planning | `src-tauri/linux.sh` in Rust | |
 
 ## E4: security and the scan

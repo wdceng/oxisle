@@ -1,6 +1,6 @@
 # This project's CI: shared CI's crate, by path to its copy in ci/shared/
 # (shared CI's repo is private; the hash in xtask/pin, brought by
-# ci/pin.sh). A new pin: ci/pin.sh, then
+# `cargo xtask pin`). A new pin: `cargo xtask pin <hash> <tag>`, then
 # `cargo update --manifest-path xtask/Cargo.toml -p shared-ci`.
 [package]
 name = "xtask"

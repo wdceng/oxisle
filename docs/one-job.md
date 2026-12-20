@@ -209,7 +209,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 
 | Job | Use | Where |
 |---|---|---|
-| Shared CI, one crate for every project, run by this project's settings | `cargo xtask <word>`; `ci/pin.sh` brings its copy, never edited here | `ci/shared/`, `xtask/pin`, `xtask/src/main.rs` |
+| Shared CI, one crate for every project, run by this project's settings | `cargo xtask <word>`; `cargo xtask pin` brings its copy, never edited here | `ci/shared/`, `xtask/pin`, `xtask/src/main.rs`, `xtask/src/pin.rs` |
 | A results line, to its one log | `"$ci_bin" line`, through `ci/lib.sh` | `ci/shared/src/log.rs` |
 | A hash's verdict: marked by its run, read by the merge | `git notes --ref=ci` | `ci/shared/src/notes.rs` |
 | A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `ci/merge.sh` (`cargo xtask merge`), never by hand | `ci/shared/src/merge.rs` |
