@@ -41,7 +41,7 @@ cargo xtask
 
 ### The checks
 
-Before a commit, by the working tree's xtask: fmt, clippy on both halves, and the browser tests', the app's, the lint and shellcheck where their files changed. Prints the checks that ran, or the first red one:
+Before a commit, by the working tree's xtask: fmt, clippy on both halves, and the browser tests', the app's, the xtask's fmt (a workspace of its own, from `v1.24.0`), the lint and shellcheck where their files changed. Prints the checks that ran, or the first red one:
 
 ```bash
 cargo xtask check
