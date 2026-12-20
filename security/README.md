@@ -12,7 +12,7 @@ The scan is shared CI's (`ci/shared/src/scan.rs`), its values in `xtask/src/main
 
 | File | What it is |
 |---|---|
-| `xtask/src/sign_in.rs` | `cargo xtask sign-in`: the admin made and signed in, its `session=` cookie printed for ZAP |
+| `xtask/src/main.rs`, `Scan.sign_in` | shared CI's `cargo xtask sign-in`: the admin made and signed in, its `session=` cookie printed for ZAP |
 | `zap.yaml` | ZAP's plan (its Automation Framework): signed in as the admin, the cookie kept off the paths that would end the session, the signed-out pages and their forms sent first (a signed-in visitor's `/login` links none), the classic spider signed in and a browser's signed out, the passive rules, the active scan's attacks (default policy, 30 min at most); each rule decided with its reason, FAIL what the site must never answer, a false positive where an alert is false, IGNORE where it is true and decided |
 
 - **Nuclei's options are shared CI's** (`NUCLEI_CONFIG`): the HTTP templates alone, no update check, no interactsh, the dos, fuzz and intrusive tags out, a 20 s timeout; signed out.

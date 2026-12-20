@@ -1,6 +1,6 @@
 //! A lane's name read against the project's table: its top-bar twin, its
-//! number and ports, its device, whether the project's own command runs it,
-//! and the lanes running beside it that refuse it.
+//! number and ports, its device, and the lanes running beside it that
+//! refuse it.
 
 use crate::{AppLane, Device, LanePorts, Lanes};
 
@@ -80,12 +80,6 @@ pub fn device(lanes: &Lanes, lane: &str) -> Option<Given> {
                 port,
             },
         })
-}
-
-/// Whether the project's own command runs the lane: one of its own lanes,
-/// never an app lane, which shared CI runs.
-pub fn own(lanes: &Lanes, lane: &str) -> bool {
-    lanes.own_lanes.contains(&lane) && app(lanes, lane).is_none()
 }
 
 /// The app lane `lane`'s settings; `None` for a lane not in `apps`.
@@ -213,8 +207,6 @@ pub(super) mod tests {
             tests: None,
             release: &[],
         }],
-        own_lanes: &["app-ios-27"],
-        own_command: &["cargo", "lanes"],
     };
 
     #[test]
@@ -278,19 +270,6 @@ pub(super) mod tests {
         assert_eq!(kind_and_system("app-ios-+27"), None);
         assert_eq!(kind_and_system("app-"), None);
         assert_eq!(kind_and_system("app-ipad"), None);
-    }
-
-    #[test]
-    fn an_own_lane_in_the_apps_is_shared_cis() {
-        assert!(own(&LANES, "app-ios-27"));
-        assert!(!own(&LANES, "app-android-17"));
-        assert!(!own(&LANES, "firefox"));
-        static APPS: [AppLane; 1] = [app("app-ios-27")];
-        let lanes = Lanes {
-            apps: &APPS,
-            ..LANES
-        };
-        assert!(!own(&lanes, "app-ios-27"));
     }
 
     #[test]

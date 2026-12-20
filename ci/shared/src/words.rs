@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     Settings, app_for, categories, check, git, lanes, log, merge, nextest, prepare, push, run,
-    running, scan, screens, site, steps, wait, watch,
+    running, scan, screens, sign_in, site, steps, wait, watch,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -20,6 +20,7 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   prepare                            .sqlx/ rewritten from a copy of the development database
   scan                               the site scanned by ZAP and Nuclei in Docker
   scan-site                          the scan's site, built, seeded, served until a TERM
+  sign-in                            the scan's admin signed in on the scan's site: its cookie
   site-build                         the site and the tests, refused beside a lane or the scan
   site-seed <lane>                   a fresh database in the lane's folder, seeded
   site-serve <lane> <smtp> <web>     Mailpit and the server, until a TERM
@@ -30,7 +31,6 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   lanes-running                      the lanes and the scan running here
   lane-ports <lane>                  its ports: site smtp web driver wda
   lane-device <lane>                 its device: simulator <name>, emulator <avd> <port>, or none
-  lane-own <lane>                    0 where the project's own command runs it
   lane-beside <lane>                 0 where it may start beside the lanes running here
   lane-driver <lane>                 its driver's words (tab-separated), then its binary
   lane <lane> [nextest's args]       the lane run: site, device, driver, boot test, tests;
@@ -77,6 +77,7 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         "check" => check::check(settings, args),
         "prepare" => prepare::prepare(settings, args),
         "scan" => scan::scan(settings, args),
+        "sign-in" => Ok(sign_in::word(settings, args)),
         "bin" => match rest {
             [] => {
                 let binary = env::current_exe().context("this binary's path not read")?;

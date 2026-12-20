@@ -23,6 +23,7 @@ mod running;
 mod scan;
 mod screens;
 mod settings;
+mod sign_in;
 mod site;
 mod steps;
 mod wait;
@@ -30,8 +31,8 @@ mod watch;
 mod words;
 
 pub use settings::{
-    AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings, Site,
-    Tauri,
+    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Scan, Screens, Settings,
+    SignIn, Site, Tauri,
 };
 
 use std::{ffi::OsString, process::ExitCode};

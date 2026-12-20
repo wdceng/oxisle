@@ -136,6 +136,31 @@ pub fn quiet(program: &str, args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// curl run quietly within 10 s, `config` on its input (`-K -`: what must
+/// stay off the process list, a password, a cookie): whether it succeeded,
+/// and what it printed.
+pub fn curl(args: &[&str], config: Option<&str>) -> std::io::Result<(bool, String)> {
+    use std::io::Write;
+    let mut curl = command("curl");
+    curl.args(["-s", "--max-time", "10"])
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    match config {
+        Some(_) => curl.args(["-K", "-"]).stdin(Stdio::piped()),
+        None => curl.stdin(Stdio::null()),
+    };
+    let mut child = curl.spawn()?;
+    if let (Some(config), Some(mut input)) = (config, child.stdin.take()) {
+        input.write_all(config.as_bytes())?;
+    }
+    let out = child.wait_with_output()?;
+    Ok((
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    ))
+}
+
 /// Whether a TERM, an INT or a HUP came.
 pub fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)

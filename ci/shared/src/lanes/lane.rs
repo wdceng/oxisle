@@ -75,16 +75,12 @@ struct Lane<'a> {
     safari: Option<&'static str>,
 }
 
-/// The lane `lane` run with nextest's `given` arguments: the project's own
-/// command where it runs the lane, else shared CI's; its exit code.
+/// The lane `lane` run with nextest's `given` arguments; its exit code.
 pub fn run(root: &Path, settings: &Settings, lane: &str, given: &[String]) -> Result<u8, String> {
     let lanes = settings
         .lanes
         .ok_or("no lanes in this project's settings (lanes)")?;
     let named = table::named(&lanes, lane)?;
-    if table::own(&lanes, lane) {
-        return own(root, &lanes, lane, given);
-    }
     let site = settings
         .site
         .ok_or("no site in this project's settings (site)")?;
@@ -227,17 +223,6 @@ fn held_run(
         return Ok(1);
     }
     run.tests(given)
-}
-
-/// The project's own command for its own lane, the lane and `given` after
-/// it.
-fn own(root: &Path, lanes: &Lanes, lane: &str, given: &[String]) -> Result<u8, String> {
-    let mut command = steps::project_command(root, lanes.own_command)
-        .ok_or("the project runs this lane, but no own command in its settings (own_command)")?;
-    command.arg(lane).args(given);
-    steps::run(&mut command, None)
-        .map(|outcome| outcome.code())
-        .map_err(|error| format!("{error:#}"))
 }
 
 /// The Mac's Safari a lane drives through safaridriver, if any.

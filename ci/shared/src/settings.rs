@@ -74,10 +74,6 @@ pub struct Settings {
     /// The command from the project's root that starts the scan's site and
     /// runs it until a TERM (`&["security/site.sh"]`); `&[]` with no scan.
     pub site_command: &'static [&'static str],
-    /// The command from the project's root that signs ZAP in and prints its
-    /// cookie (`&["security/sign-in.sh"]`); `&[]` where the scan is signed
-    /// out alone.
-    pub sign_in_command: &'static [&'static str],
 }
 
 /// The Tauri app, built for a run's site: its start page's SITE, its CSP's
@@ -132,8 +128,7 @@ pub struct Site {
 }
 
 /// The browser lanes, each by its name and number: its ports the first of
-/// each kind plus its number, its device, and whether shared CI runs it or
-/// the project's own command does.
+/// each kind plus its number, and its device.
 #[derive(Debug, Clone, Copy)]
 pub struct Lanes {
     /// Each lane and its number (`("firefox", 2)`); a `-low` or `-beta`
@@ -196,13 +191,6 @@ pub struct Lanes {
     /// (`app-ios-27`); each also in `devices`, an iOS one in `appium`;
     /// `&[]` for none.
     pub apps: &'static [AppLane],
-    /// The lanes the project's own command runs (`own_command`), a device
-    /// only it drives; never one in `apps`, which shared CI runs; `&[]` for
-    /// none.
-    pub own_lanes: &'static [&'static str],
-    /// The project's command for its own lanes, from its root, the lane and
-    /// nextest's arguments appended; `&[]` with no own lanes.
-    pub own_command: &'static [&'static str],
 }
 
 /// An app lane: the Tauri app installed on its device and its own tests.
@@ -281,11 +269,55 @@ pub struct Scan {
     /// Our own forged posts: three from another site refused (403), two
     /// from our own page let through to each target's own answer.
     pub forged: &'static [Forged],
-    /// The page that answers 200 signed in, where the sign-in command
-    /// signs ZAP in; `None` where ZAP scans signed out alone.
-    pub signed_in: Option<&'static str>,
+    /// The admin ZAP is signed in as (`sign-in`); `None` where ZAP scans
+    /// signed out alone.
+    pub sign_in: Option<SignIn>,
     /// Whether `security/probes.sh` adds checks of the project's own.
     pub probes: bool,
+}
+
+/// The scan's admin, signed in as a person is: a fresh password, the
+/// password at `login.0`, then the mailed code at `login.1`; its session
+/// cookie the one ZAP puts on every request. The forms' fields are
+/// `email`, `password`, `repeat`, `name`, `token` and `code`.
+#[derive(Debug, Clone, Copy)]
+pub struct SignIn {
+    /// The page that answers 200 signed in (`/account`).
+    pub page: &'static str,
+    /// The admin's address, every mail read for it.
+    pub email: &'static str,
+    /// How the admin comes to be in the scan's database.
+    pub admin: Admin,
+    /// A fresh password's letters (none a word the site's rules refuse)
+    /// and its length.
+    pub password: (&'static str, usize),
+    /// The form the email and the password go to (`/login`), then the one
+    /// the mailed code goes to (`/login/code`).
+    pub login: (&'static str, &'static str),
+    /// What the code mail's subject holds; its code the first six digits
+    /// in a row of its subject, else of its text.
+    pub code_mail: &'static str,
+    /// The session cookie's name (`session`).
+    pub cookie: &'static str,
+}
+
+/// How the scan's admin comes to be.
+#[derive(Debug, Clone, Copy)]
+pub enum Admin {
+    /// Seeded: its one-time link under `link` in the seed's `lane.env`,
+    /// posted the fresh password as `password` and `repeat`.
+    Seeded { link: &'static str },
+    /// Signed up by the form at `form` (`name`, `email`, `password`), made
+    /// an admin by `sql` in the scan's database (`{email}` the admin's,
+    /// one row changed), its welcome mail (`welcome` in its subject)
+    /// giving the token after `<verify>?token=`, posted to `verify`.
+    SignedUp {
+        form: &'static str,
+        name: &'static str,
+        sql: &'static str,
+        welcome: &'static str,
+        verify: &'static str,
+    },
 }
 
 /// A forged post's target and the answer a post from our own page gets.

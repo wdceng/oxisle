@@ -4,12 +4,15 @@
 use std::{
     fs::{File, OpenOptions, TryLockError},
     path::{Path, PathBuf},
-    thread,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 
-use crate::steps::{self, TICK};
+use crate::{
+    lanes::STOPPED,
+    running::{self, Refused},
+    steps,
+};
 
 /// The CI's own folder in a checkout: its locks, outputs and builds.
 pub fn ci_dir(root: &Path) -> PathBuf {
@@ -55,15 +58,27 @@ impl Lock {
             .write(true)
             .open(path)
             .with_context(|| format!("{} not opened", path.display()))?;
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(Some(Self { _file: file })),
-                Err(TryLockError::WouldBlock) if steps::stopped() => return Ok(None),
-                Err(TryLockError::WouldBlock) => thread::sleep(TICK),
+        let mut failed = None;
+        let taken = running::wait_for(
+            &path.display().to_string(),
+            std::process::id(),
+            || match file.try_lock() {
+                Ok(()) => Ok(()),
+                Err(TryLockError::WouldBlock) => Err(Refused::Held(String::new())),
                 Err(TryLockError::Error(error)) => {
-                    return Err(error).with_context(|| format!("{} not locked", path.display()));
+                    failed = Some(error);
+                    Err(Refused::Failed(String::new()))
                 }
+            },
+            |_| {},
+        );
+        match (taken, failed) {
+            (Ok(()), _) => Ok(Some(Self { _file: file })),
+            (Err(_), Some(error)) => {
+                Err(error).with_context(|| format!("{} not locked", path.display()))
             }
+            (Err(said), None) if said == STOPPED => Ok(None),
+            (Err(said), None) => Err(anyhow!(said)),
         }
     }
 }
