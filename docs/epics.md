@@ -289,7 +289,7 @@ comes with an epic's first task.
 | E3t3s8 | Merged | The chromedriver fetched by hand with shared CI's `cargo xtask fetch-chromedriver`, in place of curl and unzip (`docs/prerequisites.md`) | f9c196ee |
 | E3t3s9 | Merged | A guard: no hand-written script tracked, Gradle's wrapper aside; the server's and the installs' recipes stay shell | b56f0ca6 |
 | E3t3s10 | Merged | Shared CI's new-shell check and the guard side by side: no kept shell here, the guard the stricter | a60ceb54 |
-| E3t3s11 | Testing | The guard deleted: shared CI's check (v1.40.0) takes every script language and every tracked file, Gradle's wrapper allowed, no kept shell | |
+| E3t3s11 | Merged | The guard deleted: shared CI's check (v1.40.0) takes every script language and every tracked file, Gradle's wrapper allowed, no kept shell | b7b68033 |
 
 ## E4: security and the scan
 
@@ -302,6 +302,8 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E5t1 | Merged | http 1.6.0 in the browser tests; @eslint/json 2.1.2, globals 17.15.0, prettier 3.10.2 | 318db373 |
+| E5t2 | Waiting | prettier 3.10.3, two weeks old on 2026-12-28 | |
+| E5t3 | Testing | Gradle 9.9.4 with its sum, a security release (GHSA-586q-8676-p43g critical, GHSA-882j-w269-vr32 high; the maintainer's go, relayed by a sister project, 2026-12-23) | |
 
 ## E6: the apps
 
