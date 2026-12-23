@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{Duration, offset::Local};
+use lettre::message::Mailbox;
 use loco_rs::{auth::jwt, hash, prelude::*};
 use sea_orm::SqlErr;
 use serde::Deserialize;
@@ -81,8 +82,9 @@ pub fn composed(text: &str) -> String {
 /// A name as a paste brings it, made one line: a tab, a line or a
 /// paragraph separator (U+2028, U+2029) a space, the direction marks a
 /// chat or a contacts app wraps a name in (U+202A to U+202E, U+2066 to
-/// U+2069) dropped, so none splits the welcome mail's line or turns the
-/// words beside it around; then [`composed`]. A line break is left for
+/// U+2069) dropped, so none splits a line it stands in or turns the words
+/// beside it around; then [`composed`], the spaces at its ends dropped, so
+/// a name of spaces alone is too short. A line break is left for
 /// [`one_line`] to refuse.
 #[must_use]
 pub fn one_line_text(text: &str) -> String {
@@ -98,17 +100,32 @@ pub fn one_line_text(text: &str) -> String {
         })
         .collect();
     composed(&line)
+        .trim_matches(|c: char| c.is_whitespace() && !c.is_control())
+        .to_owned()
 }
 
 /// A name with no control character: no browser's field sends a line
-/// break, and a forged post could use one to write lines of its own into
-/// the welcome mail's text.
+/// break, and a forged post could use one to write lines of its own where
+/// the name is shown.
 ///
 /// # Errors
 /// A control character in it.
 pub fn one_line(text: &str) -> Result<(), ValidationError> {
     if text.chars().any(char::is_control) {
         return Err(ValidationError::new("one_line"));
+    }
+    Ok(())
+}
+
+/// An address a mail can be built for, read as Loco's mailer reads it
+/// (lettre's `Mailbox`): validator's own rule takes `ana.@example.com`,
+/// which lettre refuses, an account no mail would ever reach.
+///
+/// # Errors
+/// An address lettre refuses.
+pub fn mailable(email: &str) -> Result<(), ValidationError> {
+    if email.parse::<Mailbox>().is_err() {
+        return Err(ValidationError::new("mailable"));
     }
     Ok(())
 }
@@ -201,9 +218,8 @@ pub struct RegisterParams {
 
 #[derive(Debug, Validate, Deserialize)]
 pub struct Validator {
-    // Capped: the name is chosen by whoever registers and goes into the
-    // welcome mail, which is sent to any address they give. One line, so
-    // it can't add lines to that mail's text.
+    // Capped and one line: whoever registers chooses it, and it stands in
+    // the app's own lines. No mail repeats it.
     #[validate(
         length(
             min = NAME_MIN,
@@ -213,7 +229,10 @@ pub struct Validator {
         custom(function = "one_line", message = "Name must be one line.")
     )]
     pub name: String,
-    #[validate(email(message = "invalid email"))]
+    #[validate(
+        email(message = "invalid email"),
+        custom(function = "mailable", message = "invalid email")
+    )]
     pub email: String,
 }
 
@@ -345,12 +364,54 @@ impl Model {
         Ok((renewed > 0).then_some(token))
     }
 
+    /// The link of kind `link` whose `token` went into a mail that was not
+    /// sent, taken back with its time, so a new one can be asked for at
+    /// once, not in [`LINK_MAIL_MINUTES`]. A newer link, or one used
+    /// meanwhile, stays as it is: the row must still hold this token's
+    /// digest.
+    ///
+    /// # Errors
+    /// The database refused the write.
+    pub async fn take_back_link(
+        pool: &SqlitePool,
+        id: i64,
+        link: Link,
+        token: &str,
+    ) -> sqlx::Result<()> {
+        let digest = secret::digest(token);
+        match link {
+            Link::Reset => {
+                sqlx::query!(
+                    "UPDATE users SET reset_token = NULL, reset_sent_at = NULL
+                     WHERE id = ? AND reset_token = ?",
+                    id,
+                    digest,
+                )
+                .execute(pool)
+                .await?
+            }
+            Link::Verification => {
+                sqlx::query!(
+                    "UPDATE users SET email_verification_token = NULL,
+                       email_verification_sent_at = NULL
+                     WHERE id = ? AND email_verification_token = ?",
+                    id,
+                    digest,
+                )
+                .execute(pool)
+                .await?
+            }
+        };
+        Ok(())
+    }
+
     /// finds a user by the provided verification token
     ///
     /// The link works for [`EMAIL_VERIFICATION_EXPIRATION_HOURS`] while the
     /// account is unverified. A verified account's token still answers, so
-    /// its old link says "already verified" (a magic link verifies and keeps
-    /// it, [`ActiveModel::verified_by_magic_link`]).
+    /// its old link says "already verified" (a reset link and a magic link
+    /// verify and keep it, `Session::set_password`,
+    /// [`ActiveModel::verified_by_magic_link`]).
     ///
     /// # Errors
     ///

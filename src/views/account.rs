@@ -260,7 +260,6 @@ pub fn AccountPage(
                     required
                     {..refused_field(new_refused, PASSWORD_PROBLEM)}
                     minlength=PASSWORD_MIN
-                    maxlength=PASSWORD_MAX
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>

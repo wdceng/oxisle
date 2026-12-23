@@ -347,10 +347,11 @@ moves to `tried-and-dropped.md`.
 ## Islands
 
 - 2026-12-05: **A password's length counted two ways, accepted:** the
-  server counts characters (NIST), the browser's `minlength` and
-  `maxlength` UTF-16 units, so four emoji pass the browser and the server
-  refuses them, its line said again on the next post; 128 emoji can't be
-  typed though the server would take them. A `pattern` would count alike
+  server counts characters (NIST), the browser's `minlength` UTF-16
+  units, so four emoji pass the browser and the server refuses them, its
+  line said again on the next post. No `maxlength` since 2026-12-23: it
+  cut a longer password pasted, silently, and the whole one was then
+  refused at every sign-in. A `pattern` would count alike
   but trade the browser's "lengthen this to 8 characters" for "match the
   format". The server decides either way.
 - 2026-12-05: **A picture's shrink holds its form in the busy look:**
@@ -737,6 +738,15 @@ moves to `tried-and-dropped.md`.
   address can't replace a live link or fill the inbox; with digests the
   live link can't be mailed again, so within the 30 minutes nothing goes.
   Links mailed before the deploy stop working.
+- 2026-12-23: **A link whose mail failed is taken back**
+  (`Model::take_back_link`): one slow or refused send held every new link
+  for 30 minutes, a new account's too, while the page said one was on its
+  way. A mail cut at 5 s and delivered all the same carries a dead link;
+  the next ask mails a new one. On a queue the failure is the queue's.
+- 2026-12-23: **A reset link verifies the address:** it is mailed to an
+  account not verified yet on purpose, and the page then said "sign in"
+  to someone the sign-in refused. The token proves the mailbox as the
+  welcome mail's does. The welcome link stays, to say "verified".
 - 2026-12-05: **Indexes for the lookups that scanned a table**
   (`m20261205_120000_lookup_indexes`): `users.avatar`, which every
   avatar's save and an account's deletion ask inside the uploads' one

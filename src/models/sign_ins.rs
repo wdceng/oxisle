@@ -17,7 +17,10 @@ use sqlx::SqlitePool;
 
 use crate::{
     cookies,
-    models::auth_events::{self, Event, FREE_TRIES},
+    models::{
+        auth_events::{self, Event, FREE_TRIES},
+        users,
+    },
     secret, sql,
 };
 
@@ -33,8 +36,13 @@ pub const CODE_TRIES: i64 = 5;
 /// The least time between two codes mailed.
 pub const RESEND_SECONDS: i64 = 60;
 
-/// How many digits a code has: the code field's `maxlength` too.
+/// How many digits a code has.
 pub const DIGITS: usize = 6;
+
+/// The code field's `maxlength`: room for the spaces a paste brings
+/// (`123 456`), which the check drops. Cut at [`DIGITS`], a right code
+/// pasted so would lose its last digit and cost a try.
+pub const CODE_FIELD_MAX: usize = 2 * DIGITS;
 
 /// The step a sign-in waits for: the mailed code.
 pub const BY_MAIL: &str = "email";
@@ -57,8 +65,8 @@ pub enum Checked {
     Waiting(i64),
     Right,
     /// Wrong, `left` tries left; `tell` when it was the account's
-    /// [`FREE_TRIES`]th wrong code in a row, the one the person is mailed
-    /// about.
+    /// [`FREE_TRIES`]th wrong try in a row, a password asked again counted
+    /// too, the one the person is mailed about.
     Wrong {
         left: i64,
         tell: bool,
@@ -75,8 +83,10 @@ pub enum Checked {
 }
 
 impl SignIn {
-    /// A sign-in opened for the user whose row is `user_id`: its secret,
-    /// for the cookie, the code, for the mail, and its row. The user's
+    /// A sign-in opened for `user`, as read when their password was
+    /// checked: its secret, for the cookie, the code, for the mail, and its
+    /// row; none when the password is another by now, as
+    /// [`Session::open`](super::sessions::Session::open) does. The user's
     /// other sign-ins still waiting are closed, as are the ones that ran
     /// out, so the table holds what is live. Not `mailed` (the account
     /// waits after wrong codes), its code is never sent and its pause is
@@ -87,9 +97,9 @@ impl SignIn {
     /// The database refused the write.
     pub async fn open(
         pool: &SqlitePool,
-        user_id: i64,
+        user: &users::Model,
         mailed: bool,
-    ) -> sqlx::Result<(String, String, Self)> {
+    ) -> sqlx::Result<Option<(String, String, Self)>> {
         let secret = secret::fresh();
         let token_hash = secret::digest(&secret);
         let code = fresh_code();
@@ -105,28 +115,32 @@ impl SignIn {
         sqlx::query!(
             "DELETE FROM sign_ins WHERE expires_at <= ? OR user_id = ?",
             now,
-            user_id,
+            user.id,
         )
         .execute(&mut *tx)
         .await?;
         let sign_in = sqlx::query_as!(
             SignIn,
             r#"INSERT INTO sign_ins (user_id, token_hash, code_hash, expires_at, code_sent_at, method)
-               VALUES (?, ?, ?, ?, ?, ?)
+               SELECT id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND password = ?
                RETURNING id AS "id!", user_id,
                          expires_at AS "expires_at: DateTime<Utc>",
                          code_sent_at AS "code_sent_at: DateTime<Utc>""#,
-            user_id,
             token_hash,
             code_hash,
             expires_at,
             sent_at,
             BY_MAIL,
+            user.id,
+            user.password,
         )
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
+        let Some(sign_in) = sign_in else {
+            return Ok(None);
+        };
         tx.commit().await?;
-        Ok((secret, code, sign_in))
+        Ok(Some((secret, code, sign_in)))
     }
 
     /// The live sign-in whose secret is `secret`; none for a secret without

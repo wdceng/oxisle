@@ -132,6 +132,8 @@ async fn an_admin_signs_in_with_the_mailed_code() {
         for wanted in [
             r#"autocomplete="one-time-code""#,
             r#"inputmode="numeric""#,
+            // Room for a pasted code's spaces, which the check drops.
+            r#"maxlength="12""#,
             r#"action="/login/code/again""#,
         ] {
             assert!(body.contains(wanted), "{wanted}: {body}");
@@ -146,10 +148,12 @@ async fn an_admin_signs_in_with_the_mailed_code() {
         assert!(wrong.text().contains("4 tries left"), "{}", wrong.text());
         assert_field_refused(&wrong.text(), "code", "code-problem");
 
+        // As a paste may bring it, in two groups.
+        let (start, end) = code.split_at(3);
         let right = request
             .post("/login/code")
             .add_header("cookie", waiting)
-            .form(&serde_json::json!({ "code": code }))
+            .form(&serde_json::json!({ "code": format!("{start} {end}") }))
             .await;
         assert_eq!(right.status_code(), 303);
         assert_eq!(right.header("location"), "/");

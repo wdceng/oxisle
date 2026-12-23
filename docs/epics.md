@@ -298,6 +298,7 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
+| E4t2 | Testing | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | |
 
 ## E5: dependencies
 

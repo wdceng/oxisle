@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET reset_token = NULL, reset_sent_at = NULL\n                     WHERE id = ? AND reset_token = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1b590cc360b6c93d9eb05b272d9809ee895e52f5e39c42f2af9cebeef9ef45f7"
+}

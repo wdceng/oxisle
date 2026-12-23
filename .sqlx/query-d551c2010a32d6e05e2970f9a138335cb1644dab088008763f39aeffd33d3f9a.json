@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET password = ?, reset_token = NULL, reset_sent_at = NULL,\n               magic_link_token = NULL, magic_link_expiration = NULL,\n               email_verified_at = COALESCE(email_verified_at, ?)\n             WHERE id = ? AND (? IS NULL OR reset_token = ?)\n               AND (? IS NULL OR EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "d551c2010a32d6e05e2970f9a138335cb1644dab088008763f39aeffd33d3f9a"
+}

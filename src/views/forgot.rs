@@ -6,7 +6,7 @@ use leptos::prelude::*;
 
 use crate::{
     controllers::{forgot::PATH, login},
-    models::users::RESET_TOKEN_EXPIRATION_MIN,
+    models::users::{LINK_MAIL_MINUTES, RESET_TOKEN_EXPIRATION_MIN},
     views::{
         layout::{BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, Notice, TITLE},
         pages,
@@ -41,7 +41,7 @@ pub fn ForgotForm() -> impl IntoView {
 #[component]
 pub fn ForgotSent() -> impl IntoView {
     let lead = format!(
-        "If an account uses that address, a link to choose a new password is on its way. It works once, for {RESET_TOKEN_EXPIRATION_MIN} minutes.",
+        "If an account uses that address, the link mailed in the last {LINK_MAIL_MINUTES} minutes still works; if there was none, a new one is on its way. A link works once, for {RESET_TOKEN_EXPIRATION_MIN} minutes.",
     );
     view! { <Notice heading=pages::CHECK_YOUR_MAIL lead /> }
 }

@@ -6,7 +6,8 @@
 //!   password that is empty or still reads `replace_me` (the placeholder
 //!   `docs/production.md` writes into `secrets.production.env`) refuses the
 //!   boot, and so does `settings.security.contact` still at the template's
-//!   `example.com`: `security.txt` would send reports nowhere; so does
+//!   `example.com`: `security.txt` would send reports nowhere; so does the
+//!   mails' sender (`MAILER_FROM`) still on it, and so does
 //!   `server.host` still at it, or not `https://`: the canonicals, the
 //!   sitemap, `robots.txt` and the mails' links would name another site or
 //!   a plain-http one; and so do the app's name, description and tagline
@@ -26,6 +27,7 @@
 
 use lettre::{
     AsyncSmtpTransport, Tokio1Executor,
+    message::Mailbox,
     transport::smtp::{authentication::Credentials, extension::ClientId},
 };
 use loco_rs::{
@@ -40,6 +42,7 @@ use crate::{
     app::stored,
     controllers::home::DESCRIPTION,
     cookies,
+    mailers::auth::SEND_LIMIT,
     settings::{Settings, is_local, site_address},
     views::{
         home::TAGLINE,
@@ -114,6 +117,12 @@ pub fn refuse_placeholders(ctx: &AppContext) -> Result<()> {
             settings.security.contact
         )));
     }
+    if sender_is_the_templates(&settings.mail.from) {
+        return Err(Error::Message(format!(
+            "production won't start: the mails' sender is still `{}`. Put the site's own address in MAILER_FROM (docs/production.md)",
+            settings.mail.from
+        )));
+    }
     let host = site_address(ctx);
     if host_is_the_templates(host) {
         return Err(Error::Message(format!(
@@ -157,6 +166,13 @@ fn contact_is_a_placeholder(contact: &str) -> bool {
             .map_or(address, |(_, domain)| domain)
     });
     host_is_the_templates(domain) || contact.contains(PLACEHOLDER)
+}
+
+/// Whether the mails' sender (`Name <address>`) is still on the template's
+/// domain, which no mail service sends for.
+fn sender_is_the_templates(from: &str) -> bool {
+    from.parse::<Mailbox>()
+        .is_ok_and(|sender| host_is_the_templates(sender.email.domain()))
 }
 
 /// Whether the public origin's host name is still the template's
@@ -227,13 +243,30 @@ pub fn spawn_smtp_login(ctx: &AppContext) {
             return;
         }
     };
+    let port = smtp.port;
+    let tls = match smtp.tls_mode() {
+        MailerTls::Starttls => "starttls",
+        MailerTls::Implicit => "implicit",
+        MailerTls::None => "none",
+    };
     tokio::spawn(async move {
         // Connects, starts TLS and logs in with MAILER_USER and
-        // MAILER_PASSWORD, then sends NOOP. No mail goes out.
-        match transport.test_connection().await {
-            Ok(true) => info!("smtp login check: the mail server accepted the login"),
-            Ok(false) => warn!("smtp login check: logged in, but the server didn't answer NOOP"),
-            Err(err) => warn!(
+        // MAILER_PASSWORD, then sends NOOP. No mail goes out. Within a
+        // mail's own limit: lettre's covers the connect alone, so a server
+        // that waits for TLS where the client waits for its greeting would
+        // hang, and say nothing here.
+        match tokio::time::timeout(SEND_LIMIT, transport.test_connection()).await {
+            Ok(Ok(true)) => info!("smtp login check: the mail server accepted the login"),
+            Ok(Ok(false)) => {
+                warn!("smtp login check: logged in, but the server didn't answer NOOP");
+            }
+            Err(_) => warn!(
+                port,
+                tls,
+                limit = ?SEND_LIMIT,
+                "smtp login check failed: no answer in time, so no mail will go out; the port and the TLS mode may not match"
+            ),
+            Ok(Err(err)) => warn!(
                 error = %err,
                 "smtp login check failed: no mail will go out until MAILER_* in secrets.env is fixed"
             ),
@@ -321,6 +354,15 @@ mod tests {
         assert!(!host_is_the_templates("https://shop.hr"));
         assert!(!host_is_the_templates("https://counterexample.com"));
         assert!(!host_is_the_templates("https://example.com.hr"));
+    }
+
+    #[test]
+    fn the_templates_sender_is_refused() {
+        assert!(sender_is_the_templates("App <noreply@example.com>"));
+        assert!(sender_is_the_templates("App <noreply@prod.example.com>"));
+        assert!(sender_is_the_templates("noreply@example.com"));
+        assert!(!sender_is_the_templates("Shop <noreply@shop.hr>"));
+        assert!(!sender_is_the_templates("Shop <a@counterexample.com>"));
     }
 
     #[test]

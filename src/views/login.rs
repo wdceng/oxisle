@@ -10,7 +10,7 @@ use crate::{
         login::{CODE, CODE_AGAIN, PATH},
         register, verify,
     },
-    models::sign_ins::{CODE_MINUTES, DIGITS},
+    models::sign_ins::{CODE_FIELD_MAX, CODE_MINUTES},
     views::{
         layout::{
             BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, QUIET_BUTTON, RefusedForm, SaidLine,
@@ -136,7 +136,7 @@ fn CodeField(wrong: bool) -> impl IntoView {
                 type="text"
                 inputmode="numeric"
                 autocomplete="one-time-code"
-                maxlength=DIGITS
+                maxlength=CODE_FIELD_MAX
                 autofocus
                 required
                 {..refused_field(wrong, CODE_PROBLEM)}

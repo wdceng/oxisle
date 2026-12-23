@@ -30,7 +30,6 @@ async fn the_form_makes_an_account_and_mails_its_link() {
             r#"autocomplete="email""#,
             r#"autocomplete="new-password""#,
             r#"minlength="8""#,
-            r#"maxlength="128""#,
             r#"hx-sync="this:drop""#,
             r#"x-bind:aria-busy="sending""#,
             r#"href="/login""#,
@@ -38,6 +37,10 @@ async fn the_form_makes_an_account_and_mails_its_link() {
             assert!(body.contains(wanted), "{wanted}: {body}");
         }
         assert!(!body.contains("<title>Error: "), "{body}");
+        assert!(
+            !body.contains("maxlength"),
+            "a longer password pasted would be cut, not refused: {body}"
+        );
 
         let email = "new@example.com";
         let done = request
@@ -120,7 +123,20 @@ async fn a_bad_name_or_email_is_refused_with_its_reason() {
         for (name, email, reason, field) in [
             ("a".repeat(101), "long@example.com", "Name must be", "name"),
             ("a".to_owned(), "short@example.com", "Name must be", "name"),
+            (
+                "  ".to_owned(),
+                "spaces@example.com",
+                "Name must be",
+                "name",
+            ),
             ("loco".to_owned(), "not-an-email", "invalid email", "email"),
+            // validator takes it, lettre can't mail it.
+            (
+                "loco".to_owned(),
+                "ana.@example.com",
+                "invalid email",
+                "email",
+            ),
         ] {
             let res = request
                 .post("/register")
@@ -150,9 +166,9 @@ async fn a_bad_name_or_email_is_refused_with_its_reason() {
     .await;
 }
 
-/// The name goes into the welcome mail's text, to any address: a line
-/// break in it, which no browser's field sends and a forged post could, is
-/// refused with its reason, and nobody is signed up or mailed. A pasted
+/// A line break in the name, which no browser's field sends and a forged
+/// post could, is refused with its reason, and nobody is signed up or
+/// mailed. A pasted
 /// name's separators become spaces and its direction marks are dropped.
 #[tokio::test]
 #[serial]

@@ -1429,8 +1429,8 @@ With the catcher stopped (`brew services stop mailpit`), sign up as above.
 Expected: the same `200` at once, and one WARN line in the server's log,
 "auth mailer: a mail was not sent". The lost mail is not sent again by
 itself. Start the catcher again: a new sign-up's mail arrives at once, and
-the first address gets its mail from `/verify`'s "Send it again" once
-`LINK_MAIL_MINUTES` (30) have passed, its link the fresh one.
+the first address gets its mail from `/verify`'s "Send it again" at once
+too: a failed send takes its link back (`Model::take_back_link`).
 
 A mail server that takes the connection and then says nothing is the
 other failure. Run a second copy on 5152 with the mailer pointed at an

@@ -2,7 +2,7 @@ use app::{
     app::App,
     models::{
         avatars,
-        sessions::{BROWSERS_LISTED, NewPassword, Session},
+        sessions::{BROWSERS_LISTED, NewPassword, SEEN_EVERY_MINUTES, Session},
         users::{self, RegisterParams},
     },
     secret, sql,
@@ -106,6 +106,43 @@ async fn a_session_that_ran_out_is_not_found_and_swept() {
         1,
         "the run-out row is gone, the new one stays"
     );
+}
+
+/// A session's last use is written once `SEEN_EVERY_MINUTES` have passed
+/// since the last write, not at every request.
+#[tokio::test]
+#[serial]
+async fn a_sessions_last_use_is_written_once_in_its_minutes() {
+    let boot = boot_test::<App>().await.expect("the app boots");
+    let ctx = &boot.app_context;
+    let pool = sql::pool(ctx);
+    let user = user(ctx, "seen@example.com").await;
+    let (secret, opened) = open(pool, &user, BROWSER).await;
+
+    for (minutes, written) in [
+        (SEEN_EVERY_MINUTES - 1, false),
+        (SEEN_EVERY_MINUTES + 1, true),
+    ] {
+        let before = Utc::now() - Duration::minutes(minutes);
+        sqlx::query!(
+            "UPDATE sessions SET seen_at = ? WHERE id = ?",
+            before,
+            opened.id
+        )
+        .execute(pool)
+        .await
+        .expect("moved back");
+        let read = || async {
+            Session::find(pool, &secret)
+                .await
+                .expect("read")
+                .expect("live")
+        };
+        let session = read().await;
+        session.seen(pool).await.expect("asked");
+        let moved = read().await.seen_at > session.seen_at;
+        assert_eq!(moved, written, "last used {minutes} minutes ago");
+    }
 }
 
 /// A sign-in checked against the old password opens nothing once a new one

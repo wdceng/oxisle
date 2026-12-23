@@ -123,8 +123,9 @@ async fn submit(
         Err(ModelError::EntityAlreadyExists) => {
             tracing::info!("sign-up for a taken address");
         }
-        // Anything else failed: a 500, which keeps the form to try again,
-        // never "check your mail" for a mail that won't come.
+        // The account not made: a 500, which keeps the form to try again.
+        // Only its link's write failing after it leaves the account there,
+        // its link then mailed from `/verify`.
         Err(e) => return Err(e.into()),
     }
     let meta = meta().named(pages::CHECK_YOUR_MAIL);

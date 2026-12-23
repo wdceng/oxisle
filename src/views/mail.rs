@@ -1,8 +1,8 @@
 //! The HTML part of the auth mails, as Leptos components. Loco's starter
 //! shipped them as Tera templates (`html.t`); here a misspelled value is a
 //! compile error instead of a failed send, and every value is escaped by
-//! Leptos, the name a visitor typed at registration included. The subject
-//! and the text part are plain `format!` in `mailers/auth.rs`: no markup.
+//! Leptos. The subject and the text part are plain `format!` in
+//! `mailers/auth.rs`: no markup.
 //!
 //! The app is named by `APP_NAME`, never Loco's, and a mail says what the
 //! site says ("sign in"). Mail clients ignore stylesheets, so these carry
@@ -75,7 +75,7 @@ pub fn SignInCodeMail(code: String, minutes: i64) -> impl IntoView {
     }
 }
 
-/// Wrong sign-in codes in a row after a right password
+/// Wrong tries in a row, the last a sign-in code after a right password
 /// (`AuthMailer::code_failures`): how many, in which browser, and what to do
 /// if it wasn't the person.
 #[component]
@@ -83,7 +83,7 @@ pub fn CodeFailuresMail(tries: i64, browser: String) -> impl IntoView {
     view! {
         <p>
             {format!(
-                "{tries} wrong sign-in codes in a row were typed for your account, in {browser}. The password was right each time.",
+                "{tries} wrong tries in a row were typed for your account, the last a sign-in code in {browser}, after the right password.",
             )}
         </p>
         <p>"If that wasn't you, someone has your password: change it on your account page."</p>

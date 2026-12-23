@@ -125,9 +125,17 @@ async fn submit(
             .await
             .map_err(Error::wrap)?
             .is_none();
-        let (secret, code, _) = SignIn::open(pool, user.id, mailed)
+        let opened = SignIn::open(pool, &user, mailed)
             .await
             .map_err(Error::wrap)?;
+        // A new password since the check, as in `open_session`.
+        let Some((secret, code, _)) = opened else {
+            tracing::info!(
+                pid = user.pid.to_string(),
+                "sign-in outrun by a new password"
+            );
+            return to_password(&ctx);
+        };
         if mailed {
             AuthMailer::sign_in_code(&ctx, &user, &code).await?;
             tracing::info!(pid = user.pid.to_string(), "sign-in code mailed");

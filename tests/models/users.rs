@@ -1,5 +1,6 @@
 use app::{
     app::App,
+    mailers::auth::AuthMailer,
     models::users::{self, Model, RegisterParams},
 };
 use chrono::{Duration, offset::Local};
@@ -315,6 +316,48 @@ async fn a_new_link_goes_once_in_its_minutes() {
             .expect("asked"),
         None
     );
+}
+
+/// A link whose mail failed is taken back, so the next ask gets a new one
+/// at once; a failed mail's token takes no newer link with it.
+#[tokio::test]
+#[serial]
+async fn a_link_whose_mail_failed_is_taken_back() {
+    let boot = boot_test::<App>()
+        .await
+        .expect("Failed to boot test application");
+    seed::<App>(&boot.app_context)
+        .await
+        .expect("Failed to seed database");
+    let mut ctx = boot.app_context.clone();
+    // No sender: every send fails.
+    ctx.mailer = None;
+    let pool = app::sql::pool(&ctx);
+    let user = Model::find_by_pid(&ctx.db, "11111111-1111-1111-1111-111111111111")
+        .await
+        .expect("the user");
+
+    for link in [users::Link::Reset, users::Link::Verification] {
+        let token = Model::renew_link(pool, user.id, link)
+            .await
+            .expect("written")
+            .expect("a link");
+        let sent = match link {
+            users::Link::Reset => AuthMailer::forgot_password(&ctx, &user, &token).await,
+            users::Link::Verification => AuthMailer::send_welcome(&ctx, &user, &token).await,
+        };
+        assert!(sent.is_err(), "{link:?}: the mail failed");
+        let next = Model::renew_link(pool, user.id, link)
+            .await
+            .expect("written");
+        assert!(next.is_some(), "{link:?}: a new link at once");
+
+        Model::take_back_link(pool, user.id, link, &token)
+            .await
+            .expect("asked");
+        let again = Model::renew_link(pool, user.id, link).await.expect("asked");
+        assert_eq!(again, None, "{link:?}: the newer link stays");
+    }
 }
 
 #[tokio::test]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sign_ins SET expires_at = ?, code_sent_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "5d86a07bdb82aaad8529365bcc8396dee0273a72394de2bea0adb6bc75f17b45"
+}

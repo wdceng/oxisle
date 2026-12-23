@@ -23,8 +23,9 @@ const PASSWORD_PROBLEM: &str = "password-problem";
 /// `autofocus` field alone instead of focusing `<main>`.
 ///
 /// Refused, the field is marked and points at its line (`refused_field`),
-/// both cleared once it passes the browser's own check (`minlength`,
-/// `maxlength`); a first visit marks nothing.
+/// both cleared once it passes the browser's own check (`minlength`); a
+/// first visit marks nothing. No new password's field has a `maxlength`:
+/// it would cut a longer one pasted, silently; the server refuses it.
 ///
 /// Sent as every form is (`BusyForm`): a second press sends nothing, where
 /// it would find the token used up and swap "expired" over "changed".
@@ -49,7 +50,6 @@ pub fn ResetForm(token: String, problem: Option<String>) -> impl IntoView {
                     required
                     {..refused_field(refused, PASSWORD_PROBLEM)}
                     minlength=PASSWORD_MIN
-                    maxlength=PASSWORD_MAX
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>
