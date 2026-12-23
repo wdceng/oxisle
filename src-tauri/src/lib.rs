@@ -1133,13 +1133,14 @@ mod tests {
     /// The iPhone's app says why it opens the camera: the account's picture
     /// field offers "Take Photo", and iOS ends an app that opens the camera
     /// without the sentence. The same one in `Info.ios.plist` and in the
-    /// `Info.plist` an iOS build merges it into.
+    /// `Info.plist` an iOS build merges it into, with no character the
+    /// build writes another way (`'` as `&apos;`).
     #[test]
     fn the_iphones_app_says_why_it_opens_the_camera() {
         let key = "NSCameraUsageDescription";
         let said = plist_string(include_str!("../Info.ios.plist"), key);
         assert!(
-            said.is_some_and(|said| !said.trim().is_empty()),
+            said.is_some_and(|said| !said.trim().is_empty() && !said.contains(['\'', '"', '&'])),
             "Info.ios.plist: {key}"
         );
         assert_eq!(
