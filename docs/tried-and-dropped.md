@@ -4,6 +4,10 @@ What was tried and reverted, and why, and a changed decision's old line
 from `decisions.md`. Nothing here is suggested again without a new
 reason.
 
+- **The apps' icons from the PNG wrapped in SVGs** (2026-12-23, dropped
+  the same day, never merged). Tauri's icon tool scales a plain PNG
+  smoothly but only samples one inside an SVG, so the small icons came
+  out jagged. The mark was traced into a real drawing (`decisions.md`).
 - **The advisories line blocked no merge** (2026-12-09, replaced
   2026-12-10, the maintainer's call): it was read the same day, not
   waited on. The run's mark went red on it anyway, and `ci/merge.sh`

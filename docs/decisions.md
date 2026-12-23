@@ -151,6 +151,11 @@ moves to `tried-and-dropped.md`.
 - 2026-12-20: **The iPhone's icons lose their alpha by `cargo xtask
   opaque`** (the `png` crate), in place of a Swift script: one language
   for the project's own tools, as the other projects did.
+- 2026-12-23: **The apps' icons are drawn from four SVGs**
+  (`src-tauri/icons/source/`) by `cargo xtask icons`, the maintainer's
+  call, in place of the site's 512 PNG: Android cut the mark's edges, the
+  iPhone showed it larger than the rest, and the Mac's square is not
+  Apple's shape. The mark is traced from that PNG, which had no drawing.
 - 2026-12-20: **A deploy's Mac half is shared CI's** (v1.36.0: `green`,
   `dist`, `release-try`, `wasm-size`, `watcher`), the maintainer's call
   for every project: one recipe in place of a pasted chain in each doc.

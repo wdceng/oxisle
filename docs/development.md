@@ -624,16 +624,12 @@ staging's asset links only (below):
 keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | awk '/SHA256:/ {print $2}'
 ```
 
-The desktop icons again, after the site's icon changes, into a folder of
-their own (Icons, below):
+Every app icon again, after a drawing in `src-tauri/icons/source/`
+changes (Icons, below), a line a set with its number of files:
 
 ```bash
-cd src-tauri && cargo tauri icon ../public/favicon/android-chrome-512x512.png -o ../target/desktop-icons
+cargo xtask icons
 ```
-
-- **Not `cargo xtask icons` yet:** shared CI's word draws each set from
-  its own drawing in `src-tauri/icons/source/`, and the template has none
-  as files.
 
 The desktops and the phones run the same app: `run` in `src-tauri/src/lib.rs`.
 
@@ -665,8 +661,8 @@ The desktops and the phones run the same app: `run` in `src-tauri/src/lib.rs`.
 - Each build is the program alone, nothing to install. Windows gets no
   installer: the `.exe` is the app, a few MB that open the site.
 - **Keep only the icons the builds read:** `icon.ico`, `icon.icns`,
-  `icon.png` and the three PNGs in `tauri.conf.json`. `cargo tauri icon`
-  writes phones' and the Store's too.
+  `icon.png` and the three PNGs in `tauri.conf.json`. `cargo xtask icons`
+  writes no other; `cargo tauri icon` by hand adds the Store's too.
 - **macOS 26 shrinks a square icon into a gray tile.** A Mac icon of its
   own follows Apple's template: a 1024 canvas, an 824 rounded square.
 - **Finder can keep showing an old icon** from its cache: move the app, or
@@ -829,18 +825,24 @@ The phones:
   bars"). Not yet seen in the app, which shows its start page until `SITE`
   is a real site; the foot and Android's navigation bar are untested.
 
-Icons, one look on every home screen: the mark at about 73% of a white
-tile. Each platform shows an icon its own way, so one logo takes four
-drawings, as an islands app on this stack found on a Galaxy S22 and an
-iPhone:
+Icons, one look on every home screen: the mark at about 73% of its tile.
+Each platform shows an icon its own way, so one logo takes four drawings
+in `src-tauri/icons/source/`, as an islands app on this stack found on a
+Galaxy S22 and an iPhone:
 
 | Drawing | The mark | For |
 |---|---|---|
-| The site's | 73%, on nothing | the site's `any` icons (`android-chrome-512x512.png`, `-192x192.png`), the desktop icons |
-| The iPhone's | 73%, on white | `gen/apple/Assets.xcassets/AppIcon.appiconset/` |
-| Android's | **48%**, on white | the adaptive foreground in `gen/android/.../mipmap-*/`, background white |
-| The Mac's | Apple's template | `icon.icns` |
+| `app.svg` | as in the site's icon (`android-chrome-512x512.png`) | Windows and Linux: `icon.ico` and the PNGs in `src-tauri/icons/` |
+| `phones.svg` | 73%, the colour to every edge | the iPhone's and iPad's, `gen/apple/Assets.xcassets/AppIcon.appiconset/` |
+| `android.svg` | **48%**, the colour to every edge | the adaptive foreground and the older icons in `gen/android/.../mipmap-*/` |
+| `macos.svg` | 73% of the square in Apple's template | `icon.icns` |
 
+- **Real drawings, never a PNG inside an SVG:** the small icons come out
+  jagged.
+- **The site's own icons are not drawn here:** they stay in
+  `public/favicon/`.
+- **`icon.icns` shows as changed after every run:** Tauri's tool writes the
+  same pictures in another order. Commit it only when `macos.svg` changed.
 - **Never the site's icon for the phones:** generated from it, Android cut
   the mark's edges and the iPhone showed it larger than the site's.
   Android shows only the middle two thirds of an adaptive foreground: a
@@ -849,15 +851,11 @@ iPhone:
   pads it smaller, "Create shortcut" lays it whole and larger. With `any`
   icons alone, Chrome puts them on its own white tile both times.
 - **Never `cargo tauri icon` in place:** it writes into `icons/` and `gen/`
-  itself. Run each drawing into `target/<name>-icons` with `-o`, and copy
-  only that drawing's files over.
+  itself. `cargo xtask icons` runs each drawing into
+  `src-tauri/target/<kind>-icons` and copies only that kind's files over.
 - **The iPhone's icons without an alpha channel,** which App Store Connect
-  asks of the App Store icon: Tauri's icon tool keeps the channel, so
-  redraw them after each copy (a test holds it):
-
-```bash
-cargo xtask opaque src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/*.png
-```
+  asks of the App Store icon: `cargo xtask icons` takes it out (a test
+  holds it); `cargo xtask opaque <files>` does it for icons made by hand.
 - **An installed Chrome site keeps its icon,** baked in at install:
   uninstall it, then Install again, to see a change.
 - **A gated host lets the icon and the manifest past its challenge**
@@ -980,7 +978,7 @@ names.
 | The security contact | `contact:` under `security:` in `config/production.yaml`; production won't boot on `example.com` |
 | The domain | `host:` under `server:` in `config/production.yaml`; production won't boot on `example.com` |
 | The tagline, under the home page's heading and before the app's name in its title | `TAGLINE` in `src/views/home.rs` |
-| Favicon and the apps' icons | `public/favicon/`, `src-tauri/icons/`, the phones' in `gen/`: four drawings of one logo ("The app", Icons), never the site's icon run through `cargo tauri icon` |
+| Favicon and the apps' icons | `public/favicon/` for the site; for the apps the four drawings in `src-tauri/icons/source/`, then `cargo xtask icons` ("The app", Icons) |
 | Colours | `style/tailwind.css`: `primary`, `surface`, `ink`, `ink-muted`, `danger`; `surface` and `primary` as hex too, in `SURFACE_HEX` and `BRAND_HEX` (`src/views/layout.rs`) and their pairs in `tests/one_job.rs`; all four but `danger` as hex in the app's start page, `src-tauri/offline/index.html`, held by `the_start_pages_colours_are_the_sites` |
 | The app's name, id and address | `src-tauri/tauri.conf.json` (`productName`, `mainBinaryName`, `title`, `identifier`, `connect-src`; the identifier letters, digits and dots only, not ending in `.app`); `<title>` in `src-tauri/offline/index.html` and `SITE` in its `start.js`; then the phones' projects again ("The app") |
 
