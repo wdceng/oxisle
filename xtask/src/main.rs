@@ -428,5 +428,14 @@ fn main() -> ExitCode {
             probes: false,
         }),
         site_command: &["cargo", "xtask", "scan-site"],
+        // Gradle's own wrapper, generated; no shell kept here (the
+        // maintainer's call, 2026-12-23).
+        scripts: shared_ci::Scripts {
+            allowed: &[
+                "src-tauri/gen/android/gradlew",
+                "src-tauri/gen/android/gradlew.bat",
+            ],
+            kept: false,
+        },
     })
 }
