@@ -738,6 +738,31 @@ mod tests {
         );
     }
 
+    /// Back in an activity Android remade goes to the page before, by the
+    /// app's own callback (Tauri's is the first activity's alone): added
+    /// after `toBackground`, so it goes before it, and before the activity's
+    /// own start, so Tauri's goes first where there is one; on only while
+    /// the page can go back.
+    #[test]
+    fn a_remade_activitys_back_goes_to_the_page_before() {
+        let start = activity_override("onCreate");
+        let at = |line: &str| {
+            start
+                .find(line)
+                .unwrap_or_else(|| panic!("no {line}: {start}"))
+        };
+        let own = at("onBackPressedDispatcher.addCallback(this, pageBack)");
+        assert!(at("onBackPressedDispatcher.addCallback(this, toBackground)") < own);
+        assert!(own < at("super.onCreate(savedInstanceState)"));
+        let history = activity_override("onWebViewHistoryChanged");
+        for line in [
+            "super.onWebViewHistoryChanged(webView)",
+            "pageBack.isEnabled = webView.canGoBack()",
+        ] {
+            assert!(history.contains(line), "no {line}: {history}");
+        }
+    }
+
     /// A remade activity (the display size) takes its old webview off and
     /// destroys it, whatever ended it: Tauri leaves it running, hidden, its
     /// page loaded (tauri #16668, open; the probe of 2026-12-07).
@@ -1109,6 +1134,39 @@ mod tests {
                 .unwrap_or_default();
             assert!(after.starts_with("<false/>"), "{file}: {key} false");
         }
+    }
+
+    /// The iPhone's app says why it opens the camera: the account's picture
+    /// field offers "Take Photo", and iOS ends an app that opens the camera
+    /// without the sentence. The same one in `Info.ios.plist` and in the
+    /// `Info.plist` an iOS build merges it into.
+    #[test]
+    fn the_iphones_app_says_why_it_opens_the_camera() {
+        let key = "NSCameraUsageDescription";
+        let said = plist_string(include_str!("../Info.ios.plist"), key);
+        assert!(
+            said.is_some_and(|said| !said.trim().is_empty()),
+            "Info.ios.plist: {key}"
+        );
+        assert_eq!(
+            plist_string(include_str!("../gen/apple/app-native_iOS/Info.plist"), key),
+            said,
+            "the committed Info.plist says another"
+        );
+    }
+
+    /// The Linux app is bundled by the Mac's own Tauri CLI: the build box
+    /// installs the version docs/prerequisites.md names.
+    #[test]
+    fn the_linux_boxs_cli_is_the_macs() {
+        let install = "cargo install --locked tauri-cli --version ";
+        let version = |text: &'static str| {
+            text.split_once(install)
+                .and_then(|(_, rest)| rest.split_whitespace().next())
+        };
+        let mac = version(include_str!("../../docs/prerequisites.md"));
+        assert!(mac.is_some(), "docs/prerequisites.md: no `{install}…`");
+        assert_eq!(version(include_str!("../linux/Dockerfile")), mac);
     }
 
     /// The iPhone's app tells App Store Connect why it uses the APIs Apple
@@ -1636,9 +1694,10 @@ mod tests {
         );
     }
 
-    /// The name under the icon is the app's, and the app is an iPhone's
-    /// alone, asking only the arm64 and Metal every iPhone iOS 26 runs on
-    /// has (a sister project's, `/alignment` guards 134, 2026-12-14).
+    /// The name under the icon is the app's, and the app is for iOS and
+    /// iPadOS alone (`LSRequiresIPhoneOS`), asking only the arm64 and Metal
+    /// every device on iOS 26 has (a sister project's, `/alignment` guards
+    /// 134, 2026-12-14).
     #[test]
     fn the_iphones_app_carries_its_name_and_asks_only_what_every_iphone_has() {
         let app = include_str!("../gen/apple/app-native_iOS/Info.plist");

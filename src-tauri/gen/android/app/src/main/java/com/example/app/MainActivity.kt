@@ -50,6 +50,7 @@ class MainActivity : TauriActivity() {
       )
     }
     onBackPressedDispatcher.addCallback(this, toBackground)
+    onBackPressedDispatcher.addCallback(this, pageBack)
     super.onCreate(savedInstanceState)
   }
 
@@ -76,6 +77,22 @@ class MainActivity : TauriActivity() {
     override fun handleOnBackPressed() {
       moveTaskToBack(true)
     }
+  }
+
+  // Back to the page before in an activity Android remade (the display
+  // size): Tauri's own callback is the first activity's, made once and gone
+  // with it. In the first, Tauri's, added after this one, goes first, so
+  // the page goes back once. On only while there is a page to go back to,
+  // so the system still draws its own way out.
+  private val pageBack = object : OnBackPressedCallback(false) {
+    override fun handleOnBackPressed() {
+      webView?.goBack()
+    }
+  }
+
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    super.onWebViewHistoryChanged(webView)
+    pageBack.isEnabled = webView.canGoBack()
   }
 
   // The same for the Back Tauri's `AppPlugin` passes on as its own

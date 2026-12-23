@@ -1290,6 +1290,14 @@ moves to `tried-and-dropped.md`.
   hidden and still loaded, at every change, a navigation-mode switch too.
   `onDestroy` takes it off and destroys it, as that app does; the app
   lane's `a_display_size_change_leaves_one_page` holds it.
+- 2026-12-23: **Back in an activity Android remade is the app's own**
+  (`MainActivity.pageBack`): Tauri's callback is made once, for the first
+  activity, and Back then left the app from any page. In the first
+  activity Tauri's still goes first.
+- 2026-12-23: **On Android a page that fails to load gives way to the
+  start page,** which says why and tries again by itself; Android's own
+  error page has no way on, and only swiping the app away helped. It goes
+  on to the home page, not the page that failed.
 - 2026-12-07: **Android's text size and Bold text are followed in place,**
   the page kept: `fontScale` and `fontWeightAdjustment` in
   `configChanges`, and `onConfigurationChanged` sets the webview's text

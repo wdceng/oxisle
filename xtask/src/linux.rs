@@ -42,10 +42,12 @@ fn commands(app: &Path, arch: &str, platform: &str) -> [(String, Vec<String>); 2
     // AppImage copied out at the end. Root inside the box: the bundler
     // keeps its downloaded tools under root's cache, where the box's
     // unpacked AppImage plugin goes first under the name the bundler looks
-    // for (linux/Dockerfile). Ctrl-C stops the build: tini as the box's
+    // for, in a folder an architecture since its 2.11 (linux/Dockerfile).
+    // The last build's AppImage goes first: a new version or name is a file
+    // of its own beside it. Ctrl-C stops the build: tini as the box's
     // first process hands it to the whole group, sh, cargo and rustc.
     let inside = format!(
-        "mkdir -p /root/.cache/tauri && cp /opt/linuxdeploy-plugin-appimage.sh /root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage && cargo tauri build --bundles appimage && mkdir -p /app/target/linux/{arch} && cp /target/release/bundle/appimage/*.AppImage /app/target/linux/{arch}/"
+        "mkdir -p /root/.cache/tauri/linuxdeploy-plugin-appimage-{arch} && cp /opt/linuxdeploy-plugin-appimage.sh /root/.cache/tauri/linuxdeploy-plugin-appimage-{arch}/linuxdeploy-plugin-appimage.AppImage && cargo tauri build --bundles appimage && mkdir -p /app/target/linux/{arch} && rm -f /app/target/linux/{arch}/*.AppImage && cp /target/release/bundle/appimage/*.AppImage /app/target/linux/{arch}/"
     );
     let build_app = [
         "run",
@@ -182,6 +184,10 @@ mod tests {
         }
         let inside = build_app.last().expect("the box's command");
         assert!(inside.contains("cargo tauri build --bundles appimage"));
+        assert!(inside.contains(
+            "/root/.cache/tauri/linuxdeploy-plugin-appimage-aarch64/linuxdeploy-plugin-appimage.AppImage"
+        ));
+        assert!(inside.contains("rm -f /app/target/linux/aarch64/*.AppImage && cp "));
         assert!(inside.ends_with("/app/target/linux/aarch64/"));
     }
 

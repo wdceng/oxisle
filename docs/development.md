@@ -647,7 +647,9 @@ The desktops and the phones run the same app: `run` in `src-tauri/src/lib.rs`.
 - **A gated host lets `/up` past its challenge** (`dev-server.md`,
   `staging.md`), or the start page waits for good.
 - **A connection lost later is the webview's:** on a Mac the page stays
-  until it's back, on Windows F5 reloads. A move in the page says it
+  until it's back, on Windows F5 reloads, on Android a page that failed to
+  load gives way to the start page (`RenderGuard.kt`), which goes on to
+  the home page. A move in the page says it
   didn't load and stays where it was. A server down later shows the
   proxy's error page, not the start page.
 - A crate and lock of its own: the site's builds never compile Tauri. No
@@ -696,14 +698,17 @@ The phones:
   generated. Their names and ids come from `tauri.conf.json` at that
   moment: after a rename, generate them again.
 - **Android files not as generated:** `MainActivity.kt` (the status
-  bar's colour, Back, the cookies, the process's end), the libraries in
-  `app/build.gradle.kts` (`core-ktx`, `webkit`, `appcompat`,
-  `activity-ktx`, `material`, the two test ones), the Android and Kotlin plugins in
-  `build.gradle.kts`, the Gradle wrapper's version,
-  `AndroidManifest.xml` (`taskAffinity`, backups off, `ACCESS_NETWORK_STATE`
-  for the webview's `navigator.onLine`) and
-  `res/xml/data_extraction_rules.xml`. A new `android init` overwrites
-  all but the last: bring them back. The tests
+  bar's colour, Back, the cookies, the process's end); `RenderGuard.kt`,
+  ours, moved to the new package; `app/build.gradle.kts` (the libraries,
+  `lifecycle-process` among them and the template's test ones left out,
+  the release signing, the app lanes' build); `app/proguard-rules.pro`
+  (`pageLoaded` kept); the Android and Kotlin plugins in
+  `build.gradle.kts` and `buildSrc/build.gradle.kts`; the Gradle
+  wrapper's version; `AndroidManifest.xml` (`taskAffinity`, backups off,
+  `ACCESS_NETWORK_STATE` for the webview's `navigator.onLine`); the launch
+  colour in `res/values/colors.xml` and both `themes.xml`; and
+  `res/xml/data_extraction_rules.xml`. After a new `android init`, read
+  `git diff` over `gen/android` and bring them back. The tests
   in `src-tauri/src/lib.rs` hold the manifest's.
 - **The identifier: letters, digits and dots only.** Tauri turns a `-`
   into `_` for Android and a `_` into `-` for iOS, so either gives the app
@@ -822,8 +827,8 @@ The phones:
 - **The app's webview lies under the status bar** on iOS, iPadOS and
   Android (`viewport-fit=cover`; `enableEdgeToEdge` in `MainActivity.kt`):
   the page's top adds `--safe-area-top` ("Phones: safe areas and browser
-  bars"). Not yet seen in the app, which shows its start page until `SITE`
-  is a real site; the foot and Android's navigation bar are untested.
+  bars"). The app lanes test the top (`the_page_stays_clear_of_the_bars`);
+  the foot is untested.
 
 Icons, one look on every home screen: the mark at about 73% of its tile.
 Each platform shows an icon its own way, so one logo takes four drawings
@@ -971,6 +976,7 @@ names.
 |---|---|
 | The app's name in titles, header, footer and on home screens | `APP_NAME` in `src/views/layout.rs` |
 | A short name, where a home screen has room for a word or two | `SHORT_NAME` in `src/views/layout.rs` (the site's, Android's home screen); the iPhone app's `CFBundleDisplayName` in `src-tauri/gen/apple/app-native_iOS/Info.plist`, which `tauri ios build` keeps; the Android app's `app_name` and `main_activity_title` in `src-tauri/gen/android/app/src/main/res/values/strings.xml`, both, the home screen showing the second |
+| Why the iPhone app opens the camera, in the site's language | `NSCameraUsageDescription` in `src-tauri/Info.ios.plist` and `src-tauri/gen/apple/app-native_iOS/Info.plist`, the same sentence in both |
 | The description, for search, link previews and `/llms.txt` | `DESCRIPTION` in `src/controllers/home.rs` |
 | The link preview's picture, 1200×630 (optional) | `OG_IMAGE` in `src/views/layout.rs` |
 | The site's language, if not English | `LANG` and `OG_LOCALE` in `src/views/layout.rs`; `<html lang>` in `src-tauri/offline/index.html`, its words in `start.js` |

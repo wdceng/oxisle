@@ -66,6 +66,7 @@ Each out of `.cargo/audit.toml`, the day and why, so a returning id is known:
 - **htmx #4147 and #4182** (`parseHTMLUnsafe` dropping Leptos's comments, then refused by older Chrome): `delete Document.parseHTMLUnsafe` in `public/js/htmx-islands.js`. #4182 fixed in htmx 4.0.2, taken 2026-12-01; ends once Chrome 156 is below the low bar.
 - **leptos-rs/leptos#5024** (a lazy island whose chunk fails to load hung the islands script, every island after it asleep): fixed in Leptos 0.9.0-rc2 (#5027), taken 2026-12-18, the vendored copy gone. Its tests stay: `without_a_lazy_islands_chunk_the_islands_after_it_wake` (`e2e/tests/blocked.rs`) and `the_islands_loader_goes_on_past_an_island_that_fails` (`tests/requests/home.rs`).
 - **tauri #16668** (Android's activity remade, its old webview and page left running): `onDestroy` destroys it (`MainActivity.kt` in `src-tauri/gen/android`). Its test: `a_display_size_change_leaves_one_page` (`e2e/tests/app.rs`). Ends with a Tauri release that destroys it itself (its notes read; the test passes either way).
+- **tauri 2.13.0's Back** (`AppPlugin` adds its callback to the first activity alone, so a remade one has none; read in its source 2026-12-23, no issue filed): `pageBack` in `MainActivity.kt`. Its test: the end of `a_display_size_change_leaves_one_page`. Ends with a Tauri release that adds it for each activity.
 - **htmx #4193** (the history state wiped): `keep_scroll` merges `htmx: true` (`HTMX_KEY`, `src/islands/scroll.rs`); `e2e/tests/moves.rs` checks it. Ends with a release that has #4198.
 
 ## Last run

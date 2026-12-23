@@ -55,7 +55,7 @@ pub(crate) async fn before_offline_session(run: &Run) -> Result<CutOff, String> 
         let paused = SitePaused::start(&run.dir)?;
         return Ok(CutOff::Ios { _guard: paused });
     }
-    let offline = Offline::start(run)?;
+    let offline = Offline::start(&run.device, &run.base)?;
     launch(run).await?;
     Ok(CutOff::Android { _guard: offline })
 }
@@ -148,23 +148,23 @@ fn airplane_args(on: bool) -> [&'static str; 5] {
     ["shell", "cmd", "connectivity", "airplane-mode", mode]
 }
 
-/// The lane's device cut off from the site for a test that starts the app
-/// offline: airplane mode on and the site's `adb reverse` taken away, which
+/// The lane's device cut off from the site, before the app starts or while
+/// it runs ([`Page::app_cut_off`]): airplane mode on and the site's `adb reverse` taken away, which
 /// airplane mode leaves up. Both are put back when it is dropped, whatever
 /// the test did or how it ended.
-pub(crate) struct Offline {
+pub struct Offline {
     tool: String,
     device: String,
     rule: String,
 }
 
 impl Offline {
-    /// The device cut off, blocking: called before the app starts.
-    pub(crate) fn start(run: &Run) -> Result<Self, String> {
+    /// `device` cut off from the site at `base`, blocking.
+    pub(crate) fn start(device: &str, base: &str) -> Result<Self, String> {
         let offline = Self {
             tool: adb_tool(),
-            device: run.device.clone(),
-            rule: site_rule(&run.base),
+            device: device.to_owned(),
+            rule: site_rule(base),
         };
         adb(&offline.tool, &offline.device, &airplane_args(true))?;
         adb(
@@ -575,6 +575,17 @@ impl Page {
         }
         self.site_forwarded(true).await?;
         self.airplane(false).await
+    }
+
+    /// Android's app, running, cut off from the site until
+    /// [`Page::app_online`]; the guard kept to the test's end, which puts
+    /// the network back whatever happened.
+    pub async fn app_cut_off(&self) -> WebDriverResult<Offline> {
+        let (device, base) = (self.device.clone(), self.url(""));
+        tokio::task::spawn_blocking(move || Offline::start(&device, &base))
+            .await
+            .map_err(|e| WebDriverError::FatalError(e.to_string()))?
+            .map_err(WebDriverError::FatalError)
     }
 
     /// The site's page at `path` in the app, its islands awake, within a
