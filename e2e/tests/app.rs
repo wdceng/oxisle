@@ -81,8 +81,7 @@ async fn a_load_lost_to_the_network_comes_back_through_the_start_page() {
     browse_app(|page| async move {
         page.app_arrives("/").await?;
         let _back = page.app_cut_off().await?;
-        page.eval("setTimeout(() => location.reload(), 100)")
-            .await?;
+        page.app_follows_out("location.href = '/login'").await?;
         page.until_within(
             "the start page saying no internet",
             "const problem = document.getElementById('problem');
