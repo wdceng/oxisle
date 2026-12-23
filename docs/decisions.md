@@ -161,6 +161,11 @@ moves to `tried-and-dropped.md`.
   fails on a tracked script, Gradle's generated wrapper aside. The docs'
   recipes that run on a server or install a tool stay shell: Rust isn't
   there to run them.
+- 2026-12-23: **No kept shell here,** the maintainer's call. Shared CI's
+  `cargo xtask check` (v1.39.0) lets a new shell script in with a
+  `# shell kept: <why>` line; this project's guard refuses it anyway, and
+  every other script language too. The guard goes once shared CI's check
+  covers both.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

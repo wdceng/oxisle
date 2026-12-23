@@ -277,7 +277,7 @@ comes with an epic's first task.
 | E3t2s6 | Merged | `serde_json` dropped from the xtask: nothing uses it since the sign-in moved to shared CI | 718d7bcc |
 | E3t2s7 | Merged | Shared CI re-pinned to `v1.24.1` (by ci, the maintainer's go, 2026-12-20): `cargo xtask check` runs the xtask's fmt where `xtask/` changed | 3d24e458 |
 | E3t2s8 | Merged | Shared CI re-pinned to `v1.36.0` (the maintainer's "go all", relayed by ci, 2026-12-20): the docs' pasted recipes swapped for its words (`green`, `dist`, `release-try`, `wasm-size`, `watcher`), `ci/watch.plist` deleted; the icons stay a line, no drawings as files | ab1a6095 |
-| E3t2s9 | Testing | Shared CI re-pinned to `v1.39.0` (by ci, the maintainer's go, 2026-12-20): `native: None`; a new shell script refused by `cargo xtask check` | |
+| E3t2s9 | Merged | Shared CI re-pinned to `v1.39.0` (by ci, the maintainer's go, 2026-12-20): `native: None`; a new shell script refused by `cargo xtask check` | 911950c4 |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
@@ -286,7 +286,9 @@ comes with an epic's first task.
 | E3t3s6 | Merged | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | d5a86122 |
 | E3t3s7 | Merged | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
 | E3t3s8 | Merged | The chromedriver fetched by hand with shared CI's `cargo xtask fetch-chromedriver`, in place of curl and unzip (`docs/prerequisites.md`) | f9c196ee |
-| E3t3s9 | Testing | A guard: no hand-written script tracked, Gradle's wrapper aside; the server's and the installs' recipes stay shell | |
+| E3t3s9 | Merged | A guard: no hand-written script tracked, Gradle's wrapper aside; the server's and the installs' recipes stay shell | b56f0ca6 |
+| E3t3s10 | Testing | Shared CI's new-shell check and the guard side by side: no kept shell here, the guard the stricter | |
+| E3t3s11 | Waiting | The guard deleted once shared CI's check takes every script language and every tracked file, a project's list of exceptions (ci's tag, the maintainer's go 2026-12-23) | |
 
 ## E4: security and the scan
 
