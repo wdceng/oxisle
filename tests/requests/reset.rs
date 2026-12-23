@@ -114,10 +114,10 @@ async fn the_reset_page_changes_the_password_once() {
         // A failure a second try may cure keeps the form, and says so
         // under it until the next try.
         for wanted in [
-            r#"hx-status:408="swap:none push:false""#,
-            r#"hx-status:429="swap:none push:false""#,
-            r#"hx-status:500="swap:none push:false""#,
-            r#"hx-status:50x="swap:none push:false""#,
+            r#"hx-status:408="swap:none""#,
+            r#"hx-status:429="swap:none""#,
+            r#"hx-status:500="swap:none""#,
+            r#"hx-status:50x="swap:none""#,
             r#"x-on:htmx:config:request="failed = false""#,
             r#"x-on:htmx:response:error="failed = true""#,
             r#"x-on:htmx:error="failed = true""#,

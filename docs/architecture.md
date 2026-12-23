@@ -128,7 +128,11 @@ stack with:
 
 - the focus on `<main>` and the new title read out by a live region (htmx
   sets the title only after `htmx:after:swap`, so it's read a tick later);
-- the scroll on Back and Forward, kept in each history entry;
+- the scroll on Back and Forward, kept in each history entry, and a
+  refused field below the window's foot brought into sight
+  (`src/islands/scroll.rs`);
+- of several moves at once the last one asked for, Back too
+  (`src/islands/latest.rs`);
 - a newer build (`X-Build` against the page's `<meta name="build">`)
   loads the page plainly, so an old wasm never meets a new page's islands;
 - a status the app never sends as a page (a gateway's 502, the 429)

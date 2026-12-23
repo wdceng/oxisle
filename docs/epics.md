@@ -291,7 +291,7 @@ comes with an epic's first task.
 | E3t3s9 | Merged | A guard: no hand-written script tracked, Gradle's wrapper aside; the server's and the installs' recipes stay shell | b56f0ca6 |
 | E3t3s10 | Merged | Shared CI's new-shell check and the guard side by side: no kept shell here, the guard the stricter | a60ceb54 |
 | E3t3s11 | Merged | The guard deleted: shared CI's check (v1.40.0) takes every script language and every tracked file, Gradle's wrapper allowed, no kept shell | b7b68033 |
-| E3t4 | Testing | The apps' icons from four drawings in `src-tauri/icons/source/` by `cargo xtask icons`: Android's mark whole, the iPhone's at 73%, the Mac's on Apple's template | |
+| E3t4 | Merged | The apps' icons from four drawings in `src-tauri/icons/source/` by `cargo xtask icons`: Android's mark whole, the iPhone's at 73%, the Mac's on Apple's template | 03a6c9f4 |
 
 ## E4: security and the scan
 
@@ -323,6 +323,7 @@ comes with an epic's first task.
 | E7t2 | Merged | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | e26d6e57 |
 | E7t3 | Merged | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | 22149c0c |
 | E7t3s2 | Merged | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | 94a8811c |
+| E7t4 | Testing | The whole review of 2026-12-23, page moves: the last move asked for wins, a refused field in sight, the address kept with the page, Back across a deploy | |
 
 ## E8: docs, skills and guards
 

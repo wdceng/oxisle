@@ -412,7 +412,7 @@ moves to `tried-and-dropped.md`.
   and Back to that page came back at its top in Firefox and Safari (their
   Back goes through the state, Chrome's and Edge's through the Navigation
   API). `keep_scroll` now writes htmx's mark with the scroll (`HTMX_KEY`,
-  `src/islands.rs`). Upstream: issue #4193, the fix in PR #4198 (merge the
+  `src/islands/scroll.rs`). Upstream: issue #4193, the fix in PR #4198 (merge the
   mark into the state); once a release has it, the mark in `keep_scroll`
   can go, the browser test in `e2e/tests/moves.rs` proving it. And its Back marks no element `htmx-request`, so a
   browser test waits for the page Back brings, not for htmx's requests.
@@ -503,9 +503,15 @@ moves to `tried-and-dropped.md`.
   waits the same and is called off the same (`restore_lost`): on iOS it
   took the visitor back from an address typed while Back's page was on
   its way (probed, 2026-12-08); a slow typed page can still lose to it.
+- 2026-12-23: **Of several moves at once, the last one asked for wins,**
+  Back among them (`src/islands/latest.rs`). htmx runs two links' requests
+  side by side and puts in whichever answers first; a page coming after
+  Back took its place. A number a move, in the order asked, and an older
+  one's page stays out.
 - 2026-11-12: **A form that didn't go through stays as it was and says
-  so.** A 408, 429 or 5xx (`swap:none push:false` on the form, `500` and
-  `50x`, as htmx looks a status up) or no answer at all keeps the form,
+  so.** A 408, 429 or 5xx (`swap:none` on the form, `500` and
+  `50x`, as htmx looks a status up; the address kept by `Navigation` for
+  every swap of nothing, a proxy's 52x too, since 2026-12-23) or no answer at all keeps the form,
   what was typed and the address, and puts `NOT_SENT` under its button,
   the next try clearing it. Before, a 502 to a post showed nothing and
   pushed the post's address, losing the reset link's token; a 500

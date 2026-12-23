@@ -141,6 +141,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | htmx's settings | `HTMX_CONFIG` | `src/views/layout.rs` |
 | A status shown as a page in the region | `PAGE_STATUSES` | `src/islands.rs` |
 | What a move needs beyond htmx: focus, announcement, Back's scroll, a newer build, a gateway's error, a move that never loaded said | `Navigation` | `src/islands.rs` |
+| Which of several moves at once wins: the last asked for | `latest`: `asked`, `sent`, `outdated` | `src/islands/latest.rs` |
+| The page's scroll through moves: kept in its history entry, put back, a new page at its top, a refused field in sight | `scroll` | `src/islands/scroll.rs` |
 | A move waiting, shown | the loading bar `#page-loading` (`PAGE_LOADING`), drawn by the stylesheet on htmx's request class, Back's through `<body>`'s `hx-indicator`; no island, no htmx indicator styles | `style/tailwind.css`, `src/views/layout.rs` |
 | Which request is a move: none of htmx's request attributes on its sender. Guarded | `OWN_REQUEST`, named again in the loading bar's selectors | `src/islands.rs`, `style/tailwind.css` |
 | A move that never loaded (no answer), said | the line `PAGE_NOT_LOADED` in `PROBLEM`'s look, under the header, drawn hidden by the shell, shown and read out by `Navigation`'s `waiting`, hidden at the next move or a move's page | `src/views/layout.rs`, `src/islands/waiting.rs` |

@@ -57,12 +57,11 @@ use leptos::{
     prelude::*,
     wasm_bindgen::{JsCast, JsValue, closure::Closure},
 };
-use web_sys::{
-    ScrollBehavior, ScrollRestoration, ScrollToOptions,
-    js_sys::{Function, Object, Reflect},
-};
+use web_sys::js_sys::{Function, Reflect};
 
 mod dialogs;
+mod latest;
+mod scroll;
 mod shrink;
 mod waiting;
 
@@ -115,15 +114,6 @@ pub const BUILD_META: &str = "build";
 /// halves.
 pub const BUILD_HEADER: &str = "x-build";
 
-/// The key a history entry's state keeps its page's scroll under, beside
-/// htmx's own keys.
-const SCROLL_KEY: &str = "pageScroll";
-
-/// htmx's mark on an entry it restores in place, written with the scroll:
-/// htmx 4.0.1 replaces a state without it, the scroll with it
-/// (docs/decisions.md, 2026-11-03).
-const HTMX_KEY: &str = "htmx";
-
 /// How long the page rests after a scroll before its entry keeps it: one
 /// write when the scrolling stops, not one a frame (Safari refuses more
 /// than a hundred history writes in thirty seconds).
@@ -138,9 +128,6 @@ const SCROLL_REST: Duration = Duration::from_millis(150);
 const LEAVING_WAIT: Duration = Duration::from_millis(250);
 
 thread_local! {
-    /// Where the page Back or Forward is bringing back was scrolled, until
-    /// htmx has swapped it in, or its request failed.
-    static RESTORING: RefCell<Option<f64>> = const { RefCell::new(None) };
     /// The page's region as the last look found it: a different element
     /// after a swap is a move between pages.
     static REGION: RefCell<Option<web_sys::Element>> = const { RefCell::new(None) };
@@ -264,6 +251,8 @@ fn with_jobs(schedule: impl FnOnce(&Jobs)) {
 ///   with no scroll of its own, and the browser's restoration ran on the
 ///   page still showing. So the browser's is off, each history entry keeps
 ///   its page's scroll, and the page Back brings is scrolled there.
+/// - **Several moves at once.** The last one asked for wins, Back among
+///   them; a page that comes late stays out ([`latest`]).
 /// - **A deploy while a tab is open.** A move whose answer names a newer
 ///   build ([`BUILD_HEADER`]) loads plainly instead of swapping, so the next
 ///   page runs the new build's htmx, Alpine and islands, never an old wasm
@@ -287,7 +276,7 @@ fn with_jobs(schedule: impl FnOnce(&Jobs)) {
 pub fn Navigation() -> impl IntoView {
     // Effects run in the browser only, after hydration.
     Effect::new(move |_| {
-        take_scroll_over();
+        scroll::take_scroll_over();
         REGION.set(document().get_element_by_id(PAGE_REGION));
         BUILD.set(
             document()
@@ -297,8 +286,8 @@ pub fn Navigation() -> impl IntoView {
                 .and_then(|meta| meta.get_attribute("content")),
         );
         JOBS.set(Some(Jobs {
-            rest: Job::new(keep_scroll),
-            top: Job::new(to_the_top),
+            rest: Job::new(scroll::keep_scroll),
+            top: Job::new(scroll::to_the_top),
             announce: Job::new(announce_title),
             not_loaded: Job::new(waiting::shown),
             reload: Job::new(reload),
@@ -306,11 +295,22 @@ pub fn Navigation() -> impl IntoView {
         ON_LEAVE.set(Some(Closure::new(|| LEFT.set(true))));
         dialogs::reopen();
     });
+    // Back's page of a newer build is loaded at the entry's own address,
+    // so the entry keeps its scroll; an outdated move's loads nothing.
     let fresher = window_event_listener_untyped("htmx:before:response", |ev| {
-        if let Some(page) = newer_build(&ev) {
-            ev.prevent_default();
-            let _ = window().location().assign(&page);
+        let ctx = htmx_ctx(&ev);
+        if latest::outdated(&ctx) {
+            return;
         }
+        if let Some(page) = newer_build(&ctx) {
+            ev.prevent_default();
+            if !(latest::is_restore(&ctx) && restore_failed()) {
+                let _ = window().location().assign(&page);
+            }
+        }
+    });
+    let numbered = window_event_listener_untyped("htmx:config:request", |ev| {
+        latest::asked(&htmx_ctx(&ev));
     });
     let swapped = window_event_listener_untyped("htmx:after:swap", |_| {
         if moved() {
@@ -325,20 +325,27 @@ pub fn Navigation() -> impl IntoView {
     // The entry Back or Forward brings back is the current one by now:
     // its scroll is read before htmx asks for its page.
     let restoring = window_event_listener_untyped("htmx:before:history:restore", |_| {
-        RESTORING.set(Some(kept_scroll().unwrap_or(0.0)));
+        scroll::restore_begins();
     });
     // The entry a move leaves keeps where its page stood, before the
     // move pushes the next one; not while a page is being brought back.
     // A failed move's line goes as the next one starts.
     let leaving = window_event_listener_untyped("htmx:before:request", |ev| {
         // A form whose picture still shrinks sends nothing (shrink.rs).
-        if shrink::holds(&htmx_ctx(&ev)) {
+        let ctx = htmx_ctx(&ev);
+        if shrink::holds(&ctx) {
             ev.prevent_default();
             return;
         }
-        waiting::asked(&htmx_ctx(&ev));
-        if RESTORING.with_borrow(Option::is_none) {
-            keep_scroll();
+        waiting::asked(&ctx);
+        if !scroll::restoring() {
+            scroll::keep_scroll();
+        }
+        latest::sent(&ctx);
+        // A link pressed while Back's page is on its way: that page won't
+        // come, so nothing is scrolled for it.
+        if into_region(&ctx) && !latest::is_restore(&ctx) {
+            scroll::let_restore_go();
         }
     });
     let scrolled = window_event_listener_untyped("scroll", |_| {
@@ -359,10 +366,23 @@ pub fn Navigation() -> impl IntoView {
     // over the new page. Nothing is focused before a swap that replaces
     // the region; a field the new page marks `autofocus` still gets the
     // focus. A swap of nothing (a form kept after a failure) leaves the
-    // focus where the visitor had it.
+    // focus where the visitor had it, and the address with the page: htmx
+    // would push the request's. An outdated move's page stays out.
     let unfocused = window_event_listener_untyped("htmx:before:swap", |ev| {
         let ctx = htmx_ctx(&ev);
-        if !into_region(&ctx) || swaps_nothing(&ctx) {
+        if !into_region(&ctx) {
+            return;
+        }
+        if swaps_nothing(&ctx) {
+            let _ = Reflect::set(
+                &ctx,
+                &JsValue::from_str("push"),
+                &JsValue::from_str("false"),
+            );
+            return;
+        }
+        if latest::outdated(&ctx) {
+            ev.prevent_default();
             return;
         }
         if answer_build(&ctx).is_none() {
@@ -409,6 +429,7 @@ pub fn Navigation() -> impl IntoView {
         press_began.remove();
         pressed.remove();
         fresher.remove();
+        numbered.remove();
         swapped.remove();
         settled.remove();
         restoring.remove();
@@ -442,60 +463,13 @@ fn moved() -> bool {
     !same && region.is_some()
 }
 
-/// The page's scroll the page's own: the browser's restoration off, so
-/// Back never scrolls the page still showing; and a page loaded whole on an
-/// entry that kept its scroll (a reload) scrolled there, unless the visitor
-/// has scrolled already.
-fn take_scroll_over() {
-    if let Ok(history) = window().history() {
-        let _ = history.set_scroll_restoration(ScrollRestoration::Manual);
-    }
-    if let Some(top) = kept_scroll()
-        && window().scroll_y().is_ok_and(|y| y == 0.0)
-    {
-        scroll_to(top);
-    }
-}
-
-/// Where the current history entry's page was scrolled, if it kept it.
-fn kept_scroll() -> Option<f64> {
-    let state = window().history().ok()?.state().ok()?;
-    Reflect::get(&state, &JsValue::from_str(SCROLL_KEY))
-        .ok()?
-        .as_f64()
-}
-
-/// The current entry keeps the page's scroll in its state, htmx's own keys
-/// and its mark ([`HTMX_KEY`]) kept beside it (Back restores only the
-/// entries htmx marked). Best effort: a browser that refuses the write
-/// keeps the entry as it was.
-fn keep_scroll() {
-    let (Ok(history), Ok(y)) = (window().history(), window().scroll_y()) else {
-        return;
-    };
-    let kept = Object::new();
-    if let Some(state) = history
-        .state()
-        .ok()
-        .and_then(|state| state.dyn_into::<Object>().ok())
-    {
-        Object::assign(&kept, &state);
-    }
-    if Reflect::set(&kept, &JsValue::from_str(SCROLL_KEY), &JsValue::from_f64(y)).is_ok()
-        && Reflect::set(&kept, &JsValue::from_str(HTMX_KEY), &JsValue::TRUE).is_ok()
-    {
-        let _ = history.replace_state(&kept, "");
-    }
-}
-
 /// After a move, the page Back or Forward brought scrolled where its entry
 /// kept it, then arrived as a link's page does: the focus on `<main>`, its
 /// title read out. Back's swap keeps the region's element, so `moved` never
 /// sees it, and the focus went with the page it replaced. A move by a link
 /// starts at the top, as its swap put it.
 fn restored() {
-    if let Some(top) = RESTORING.take() {
-        scroll_to(top);
+    if scroll::put_back() {
         arrive();
     }
 }
@@ -506,54 +480,27 @@ fn restored() {
 /// already, so the page is loaded plainly there and the browser shows what
 /// answered; the scroll kept for it is let go. Whether it was such a move.
 fn restore_failed() -> bool {
-    if RESTORING.take().is_none() {
-        return false;
+    let restoring = scroll::let_restore_go();
+    if restoring {
+        reload();
     }
-    reload();
-    true
+    restoring
 }
 
 /// Back or Forward with no answer at all: [`restore_failed`]'s plain load
 /// after [`LEAVING_WAIT`], which `pagehide` calls off. iOS calls Back's
 /// request off as a typed address starts loading, and the reload at once
 /// took the visitor back from it (a probe, the iPhone Simulator,
-/// 2026-12-08). Whether it was such a move.
-fn restore_lost() -> bool {
-    if RESTORING.take().is_none() {
-        return false;
+/// 2026-12-08).
+fn restore_lost() {
+    if scroll::let_restore_go() {
+        with_jobs(|jobs| jobs.reload.after(LEAVING_WAIT));
     }
-    with_jobs(|jobs| jobs.reload.after(LEAVING_WAIT));
-    true
 }
 
 /// The page loaded plainly at the address it has.
 fn reload() {
     let _ = window().location().reload();
-}
-
-/// A move's new page, which htmx's swap puts at its top (`show:top`, the
-/// shell's `hx-boost`), asked there again a frame later where it isn't
-/// ([`Jobs::top`]): iOS's WebKit drops a scroll right after the swap now
-/// and then, and the new page showed at its foot; the second always takes
-/// (an islands app on this stack, a probe on the iPhone, 2026-11-03). An
-/// address with a `#` is left where it went.
-fn to_the_top() {
-    let anchored = window()
-        .location()
-        .hash()
-        .is_ok_and(|hash| !hash.is_empty());
-    if !anchored && window().scroll_y().is_ok_and(|y| y != 0.0) {
-        scroll_to(0.0);
-    }
-}
-
-/// The page scrolled to `top` at once, never a smooth glide from wherever
-/// the swap left it.
-fn scroll_to(top: f64) {
-    let options = ScrollToOptions::new();
-    options.set_top(top);
-    options.set_behavior(ScrollBehavior::Instant);
-    window().scroll_to_with_scroll_to_options(&options);
 }
 
 /// The focus and the screen reader's line after a move: on a field the new
@@ -595,27 +542,37 @@ fn announce_title() {
 
 /// A link's answer that htmx left unswapped, a status not among
 /// [`PAGE_STATUSES`], loaded plainly ([`link_plainly`]). Back's answer with
-/// any error loads plainly too ([`restore_failed`]).
+/// any error loads plainly too ([`restore_failed`]); an outdated move's
+/// loads nothing ([`latest`]).
 fn load_plainly(ev: web_sys::Event) {
-    if restore_failed() {
+    let ctx = htmx_ctx(&ev);
+    if latest::outdated(&ctx) {
         return;
     }
-    let ctx = htmx_ctx(&ev);
+    if latest::is_restore(&ctx) {
+        restore_failed();
+        return;
+    }
     link_plainly(&ctx, response_status(&ctx));
 }
 
 /// A request whose page never arrived, the network gone before or during
 /// it, or htmx's time run out (a touch's or a key's press; a mouse press
-/// preloaded at mousedown has no such end): a move stays on the page and
-/// says so ([`waiting::move_failed`]), Back's page is loaded plainly
-/// ([`restore_lost`]). htmx fires `htmx:error` for none of its own
-/// call-offs (`hx-sync`, Back), and a swap that threw had its page
+/// preloaded at mousedown has no such end, nor has Back's, whose request
+/// htmx 4.0.2 can't abort: the browser alone ends one that hangs): a move
+/// stays on the page and says so ([`waiting::move_failed`]), Back's page is
+/// loaded plainly ([`restore_lost`]). htmx fires `htmx:error` for none of
+/// its own call-offs (`hx-sync`, Back), and a swap that threw had its page
 /// (`ctx.text`), which this leaves alone.
 fn no_answer(ev: web_sys::Event) {
-    if LEFT.get() || restore_lost() {
+    let ctx = htmx_ctx(&ev);
+    if LEFT.get() {
         return;
     }
-    let ctx = htmx_ctx(&ev);
+    if latest::is_restore(&ctx) {
+        restore_lost();
+        return;
+    }
     let arrived =
         Reflect::get(&ctx, &JsValue::from_str("text")).is_ok_and(|text| text.as_string().is_some());
     if !arrived {
@@ -709,20 +666,27 @@ fn link_plainly(ctx: &JsValue, status: Option<f64>) {
 /// link's or Back's (a GET) or a form's whose post led on to a page (a
 /// redirect followed, its GET safe to load again); never a post answered in
 /// place, which would be sent twice. Nothing where the answer names no
-/// build or this page has none.
-fn newer_build(ev: &web_sys::Event) -> Option<String> {
-    let ctx = htmx_ctx(ev);
-    let theirs = answer_build(&ctx)?;
+/// build or this page has none. The address with the link's `#`, which an
+/// answer's own never carries.
+fn newer_build(ctx: &JsValue) -> Option<String> {
+    let theirs = answer_build(ctx)?;
     let ours = BUILD.with_borrow(Clone::clone)?;
     if theirs == ours {
         return None;
     }
-    let response = Reflect::get(&ctx, &JsValue::from_str("response")).ok()?;
+    let response = Reflect::get(ctx, &JsValue::from_str("response")).ok()?;
     let raw: web_sys::Response = Reflect::get(&response, &JsValue::from_str("raw"))
         .ok()?
         .dyn_into()
         .ok()?;
-    (into_region(&ctx) && (is_get(&ctx) || raw.redirected())).then(|| raw.url())
+    let anchor = Reflect::get(ctx, &JsValue::from_str("request"))
+        .and_then(|request| Reflect::get(&request, &JsValue::from_str("anchor")))
+        .ok()
+        .and_then(|anchor| anchor.as_string())
+        .map(|anchor| format!("#{anchor}"))
+        .unwrap_or_default();
+    (into_region(ctx) && (is_get(ctx) || raw.redirected()))
+        .then(|| format!("{}{anchor}", raw.url()))
 }
 
 /// The build the answer of htmx's request `ctx` names ([`BUILD_HEADER`]):

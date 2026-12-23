@@ -299,12 +299,12 @@ pub fn BusyForm(
 }
 
 /// What [`BusyForm`] does with an answer a second try may cure: nothing,
-/// so the form stays as it was, and its address too (htmx would push the
-/// post's). htmx looks a status up whole, then as `50x`, then `5xx`, each
+/// so the form stays as it was, and its address too (`Navigation`, for
+/// every swap of nothing: htmx would push the post's). htmx looks a status up whole, then as `50x`, then `5xx`, each
 /// on the form and above it: `500` itself, or the region's would win;
 /// `50x` for a gateway's, since `noSwap` takes every `5xx` first
 /// (`HTMX_CONFIG`).
-const KEEP_FORM: &str = "swap:none push:false";
+const KEEP_FORM: &str = "swap:none";
 
 /// What [`BusyForm`] says under its button when it didn't go through,
 /// drawn hidden by the server.
