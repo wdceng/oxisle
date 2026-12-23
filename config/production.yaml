@@ -262,8 +262,7 @@ database:
   idle_timeout: <%= get_env(name="DB_IDLE_TIMEOUT", default="600000") %>
   # Minimum number of connections for a pool.
   min_connections: <%= get_env(name="DB_MIN_CONNECTIONS", default="1") %>
-  # Maximum number of connections for a pool. Serving real traffic on the
-  # development default of 1 serializes every request behind one connection.
+  # Maximum number of connections for a pool.
   max_connections: <%= get_env(name="DB_MAX_CONNECTIONS", default="10") %>
   # Run migration up when application loaded.
   # Convenient for single-instance deploys. Turn it off if you run more than

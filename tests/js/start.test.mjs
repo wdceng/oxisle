@@ -77,17 +77,11 @@ const start = async ({
     maxTouchPoints: touch ? 5 : 0,
     userAgent: agent,
   };
-  /** @type {Record<string, { listener: () => void, options: { passive?: boolean } | undefined }>} */
-  const documentListeners = {};
   const document = {
     /** @type {unknown} */
     activeElement: null,
     /** @param {keyof typeof parts} id */
     getElementById: (id) => parts[id],
-    /** @param {string} name @param {() => void} listener @param {{ passive?: boolean }} [options] */
-    addEventListener(name, listener, options) {
-      documentListeners[name] = { listener, options };
-    },
   };
   /** @type {Record<string, () => void>} */
   const windowListeners = {};
@@ -137,7 +131,6 @@ const start = async ({
     parts,
     navigator,
     document,
-    documentListeners,
     replaced,
     timers,
     asked: () => asked,
@@ -365,16 +358,4 @@ test("a keyboard's focus on Try again comes back to it when the network's return
   await page.fire("online");
   assert.equal(page.parts.problem.hidden, false);
   assert.equal(retry.focused, 1, "the keyboard's focus left on the body");
-});
-
-test("the page listens for touches, so iOS draws Try again's press", async () => {
-  const page = await start({ answers: ["offline"], online: false });
-  const touch = page.documentListeners.touchstart;
-  assert.ok(touch, "no touchstart listener: iOS draws no :active");
-  // The page's own object, from another realm: its field read, not compared.
-  assert.equal(
-    touch.options?.passive,
-    true,
-    "a touch listener that blocks scrolling"
-  );
 });

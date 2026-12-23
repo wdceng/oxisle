@@ -841,6 +841,11 @@ fn a_stop_waits_for_the_work_after_the_answer(#[case] env: Environment, #[case] 
         stop > needed,
         "{doc}: TimeoutStopSec={stop}, not above the longest upload and the wait after ({needed} s)"
     );
+    assert_eq!(
+        stop,
+        app::maintenance::STOP_WITHIN.as_secs(),
+        "{doc}: TimeoutStopSec and the nightly restart's own limit"
+    );
 }
 
 #[rstest]
@@ -863,15 +868,6 @@ fn deployed_environments_key_on_the_proxy_header(#[case] env: Environment) {
     let settings = Settings::from_config(&config).expect("settings");
     assert_eq!(settings.rate_limit.burst, 120, "{env}: agreed burst");
     assert_eq!(settings.rate_limit.per_second, 1, "{env}: agreed refill");
-    // The auth forms' own bucket: ten posts at once, then one every 30 s.
-    assert_eq!(
-        settings.rate_limit.auth.burst, 10,
-        "{env}: agreed auth burst"
-    );
-    assert_eq!(
-        settings.rate_limit.auth.per_second, 30,
-        "{env}: agreed auth refill"
-    );
     assert!(
         !settings.security.content_security_policy.contains("ws://"),
         "{env}: the live-reload socket is local only"
@@ -1381,23 +1377,20 @@ fn every_environment_names_the_mail_sender(#[case] env: Environment, #[case] add
 
 /// The request tests count on this: twenty requests pass, the next is a 429.
 /// Large enough that the auth tests (sign up, verify, sign in, then the
-/// post under test) never trip it. The auth forms' own bucket takes
-/// production's numbers: ten posts pass, the eleventh is a 429 while the
-/// site-wide bucket still has tokens.
+/// post under test) never trip it.
 #[test]
 fn test_environment_has_the_burst_the_request_tests_expect() {
     let settings = Settings::from_config(&load(&Environment::Test)).expect("settings");
     assert_eq!(settings.rate_limit.burst, 20);
     assert_eq!(settings.rate_limit.per_second, 1);
-    assert_eq!(settings.rate_limit.auth.burst, 10);
-    assert_eq!(settings.rate_limit.auth.per_second, 30);
 }
 
 /// The sign-in's bucket (the auth forms', `rate_limit.auth`) and its
 /// second step's code's (`rate_limit.second_step`), each its own, by value in
 /// every env: ten passwords at once, then one every 30 s; ten codes at
-/// once, two sign-ins' tries, then one a minute. Development and the
-/// browser tests are generous (as an islands app on this stack pins them,
+/// once, two sign-ins' tries, then one a minute. The request tests take
+/// production's: the eleventh post is a 429 while the site-wide bucket
+/// still has tokens. Development and the browser tests are generous (as an islands app on this stack pins them,
 /// 2026-12-09).
 #[rstest]
 #[case::development(Environment::Development, (30, 1), (30, 1))]

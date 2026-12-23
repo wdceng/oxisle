@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use app_e2e::{
-    HOME_LINK, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, Page, RESET, WebDriverResult, browse,
+    GET_FORM, HOME_LINK, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, Page, RESET, WebDriverResult, browse,
 };
 use serde_json::Value;
 
@@ -229,17 +229,6 @@ async fn under_reduce_motion_the_loading_bar_shows_whole_at_once() {
     })
     .await;
 }
-
-/// A GET form to [`RESET`] put in `<main>` as `#e2e-form`, its button the
-/// press: boosted as the page's own forms are (public/js/htmx-islands.js).
-const GET_FORM: &str = "const form = document.createElement('form');
-     form.action = '/reset'; form.method = 'get'; form.id = 'e2e-form';
-     const token = document.createElement('input');
-     token.type = 'hidden'; token.name = 'token'; token.value = 'e2e';
-     const send = document.createElement('button');
-     send.type = 'submit'; send.textContent = 'e2e';
-     form.append(token, send);
-     document.querySelector('main').append(form)";
 
 /// A move the network loses stays on the page and says so, a link's and a
 /// GET form's: the page and its address as they were, the line on the

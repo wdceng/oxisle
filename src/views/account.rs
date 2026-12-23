@@ -127,7 +127,7 @@ pub fn AccountPage(
                     />
                 }
             })}
-        // A photo shrunk in the browser before it goes (`data-shrink`, the
+        // A photo shrunk in the browser before it goes (`data-shrink`,
         // src/islands/shrink.rs), so a phone's photo doesn't go up whole
         // over mobile data; the server makes the avatar either way.
         <RefusedForm id=AVATAR_PROBLEM problem=avatar_problem>

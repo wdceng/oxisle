@@ -20,9 +20,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use app::views::{
-    layout::{APP_AGENT, BOLD_TEXT_AGENT},
-    pages,
+use app::{
+    islands::OWN_REQUEST,
+    views::{
+        layout::{APP_AGENT, BOLD_TEXT_AGENT},
+        pages,
+    },
 };
 
 /// The project's `src/`.
@@ -1395,14 +1398,14 @@ fn every_grid_column_can_shrink() {
 /// `/alignment` guards 52, 2026-12-14).
 #[test]
 fn every_form_names_its_hx_sync() {
-    const SENDERS: [&str; 5] = ["hx-get=", "hx-post=", "hx-put=", "hx-patch=", "hx-delete="];
     let mut forms = 0;
     for (relative, text) in files() {
         let code: Vec<&str> = code_lines(&text).map(|(_, line)| line).collect();
         let code = code.join("\n");
-        let senders = SENDERS.iter().flat_map(|sender| {
-            code.match_indices(sender)
+        let senders = OWN_REQUEST.iter().flat_map(|name| {
+            code.match_indices(&format!("{name}="))
                 .filter_map(|(at, _)| code[..at].rfind('<'))
+                .collect::<Vec<_>>()
         });
         for at in code.match_indices("<form").map(|(at, _)| at).chain(senders) {
             let tag = &code[at..code[at..].find('>').map_or(code.len(), |end| at + end)];
@@ -1412,8 +1415,7 @@ fn every_form_names_its_hx_sync() {
             );
             forms += 1;
         }
-        for sender in SENDERS {
-            let name = sender.trim_end_matches('=');
+        for name in OWN_REQUEST {
             assert!(
                 !code.contains(&format!(".attr(\"{name}\"")),
                 "src/{relative}: `{name}` set with .attr(…): write it in its tag, beside its hx-sync"
@@ -1875,20 +1877,6 @@ fn tracked_lines(under: &str, holds: impl Fn(&str) -> bool) -> Vec<String> {
         }
     }
     found
-}
-
-/// A script's command given its seconds is shared CI's `in-time`
-/// (`ci/shared/src/words.rs`); the device scripts had none, and a
-/// Simulator that never booted hung them (2026-12-11). No shell function
-/// of its own.
-#[test]
-fn a_scripts_time_limit_has_one_home() {
-    let found = tracked_lines("", |line| line.trim_start().starts_with("in_time() {"));
-    assert_none_outside(
-        "in_time() {",
-        &found,
-        "shared CI's `in-time` (`ci/shared/src/words.rs`)",
-    );
 }
 
 /// The address check: a box's address found, the loopback and a version

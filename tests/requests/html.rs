@@ -74,26 +74,17 @@ pub(super) fn attributes(tag: &str) -> Vec<(&str, String)> {
 
 /// The value of `tag`'s attribute `name` (`""` for a bare one), the name
 /// whole: `aria-invalid` is not `x-bind:aria-invalid`.
-fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    tag.match_indices(name).find_map(|(at, _)| {
-        let before = tag[..at].chars().next_back()?;
-        if !before.is_whitespace() {
-            return None;
-        }
-        let after = &tag[at + name.len()..];
-        match after.chars().next() {
-            None | Some(' ' | '/') => Some(""),
-            Some('=') => after[1..].strip_prefix('"')?.split('"').next(),
-            Some(_) => None,
-        }
-    })
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    attributes(tag)
+        .into_iter()
+        .find_map(|(named, value)| (named == name).then_some(value))
 }
 
 /// The ids of the fields `body` marks refused (`aria-invalid="true"`).
 fn marked_refused(body: &str) -> BTreeSet<String> {
     start_tags(body)
-        .filter(|tag| attribute(tag, "aria-invalid") == Some("true"))
-        .filter_map(|tag| attribute(tag, "id").map(str::to_owned))
+        .filter(|tag| attribute(tag, "aria-invalid").as_deref() == Some("true"))
+        .filter_map(|tag| attribute(tag, "id"))
         .collect()
 }
 
@@ -106,7 +97,7 @@ pub fn assert_field_refused(body: &str, id: &str, line: &str) {
         "the fields marked refused: {body}"
     );
     let field = start_tags(body)
-        .find(|tag| attribute(tag, "id") == Some(id))
+        .find(|tag| attribute(tag, "id").as_deref() == Some(id))
         .unwrap_or_else(|| panic!("no field #{id}: {body}"));
     assert!(
         attribute(field, "autofocus").is_some(),
@@ -118,7 +109,7 @@ pub fn assert_field_refused(body: &str, id: &str, line: &str) {
     );
     // Cleared with its line once it passes, as every refused field is.
     assert_eq!(
-        attribute(field, "x-bind:aria-invalid"),
+        attribute(field, "x-bind:aria-invalid").as_deref(),
         Some("invalid"),
         "#{id}: {field}"
     );
@@ -127,11 +118,15 @@ pub fn assert_field_refused(body: &str, id: &str, line: &str) {
         "#{id} not cleared on change: {field}"
     );
     let shown = start_tags(body)
-        .find(|tag| attribute(tag, "id") == Some(line))
+        .find(|tag| attribute(tag, "id").as_deref() == Some(line))
         .unwrap_or_else(|| panic!("no line #{line}: {body}"));
-    assert_eq!(attribute(shown, "role"), Some("alert"), "#{line}: {shown}");
     assert_eq!(
-        attribute(shown, "x-bind:class"),
+        attribute(shown, "role").as_deref(),
+        Some("alert"),
+        "#{line}: {shown}"
+    );
+    assert_eq!(
+        attribute(shown, "x-bind:class").as_deref(),
         Some("{ invisible: !invalid }"),
         "#{line}: {shown}"
     );
@@ -158,6 +153,15 @@ pub fn assert_none_refused(body: &str) {
 
 /// A page refusing `email`, `name` left alone.
 const REFUSED_PAGE: &str = r#"<p id="sign-up-problem" role="alert" x-bind:class="{ invisible: !invalid }">Invalid email</p><form x-data="{ a: 1 > 0 }"><input id="name" name="name"><input id="email" name="email" autofocus aria-invalid="true" aria-describedby="sign-up-problem" x-on:change="invalid = !$el.checkValidity()" x-bind:aria-invalid="invalid"></form>"#;
+
+/// An attribute is read by its name, never by its word in another's value.
+#[test]
+fn a_word_in_a_value_is_no_attribute() {
+    let field = r#"input placeholder="Your id here" id="email" required"#;
+    assert_eq!(attribute(field, "id").as_deref(), Some("email"));
+    assert_eq!(attribute(field, "required").as_deref(), Some(""));
+    assert_eq!(attribute(field, "here"), None);
+}
 
 #[test]
 fn the_refusal_is_read_from_the_page() {

@@ -181,6 +181,21 @@ async fn a_refused_deletion_opens_its_dialog_again() {
     .await;
 }
 
+/// `picture(width, height, type)` for a script: a promise of a drawn
+/// picture of noise, which no format makes small.
+const PICTURE: &str = "const picture = (width, height, type) => new Promise((done) => {
+         const canvas = document.createElement('canvas');
+         canvas.width = width; canvas.height = height;
+         const drawing = canvas.getContext('2d');
+         const noise = drawing.createImageData(width, height);
+         for (let i = 0; i < noise.data.length; i++) {
+             noise.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
+         }
+         drawing.putImageData(noise, 0, 0);
+         canvas.toBlob(done, type, 0.8);
+     });
+     ";
+
 /// A large picture chosen for the avatar is shrunk in the browser before it
 /// goes (src/islands/shrink.rs): the field then holds a JPEG under the
 /// bytes it is brought under, and the server makes the avatar from it.
@@ -193,24 +208,14 @@ async fn a_chosen_photo_is_shrunk_before_it_goes() {
         page.open("/account").await?;
         // A drawn picture of noise, 2400 by 1600, a PNG of several MB, put
         // in the field as a person's choice is, and its change sent.
-        page.eval(
-            "const canvas = document.createElement('canvas');
-             canvas.width = 2400; canvas.height = 1600;
-             const drawing = canvas.getContext('2d');
-             const noise = drawing.createImageData(2400, 1600);
-             for (let i = 0; i < noise.data.length; i++) {
-               noise.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
-             }
-             drawing.putImageData(noise, 0, 0);
-             canvas.toBlob((blob) => {
+        let chosen = "picture(2400, 1600, 'image/png').then((blob) => {
                const chosen = new DataTransfer();
                chosen.items.add(new File([blob], 'big.png', { type: 'image/png' }));
                const field = document.getElementById('avatar');
                field.files = chosen.files;
                field.dispatchEvent(new Event('change', { bubbles: true }));
-             }, 'image/png');",
-        )
-        .await?;
+             });";
+        page.eval(&[PICTURE, chosen].concat()).await?;
         page.until(
             "the photo shrunk to a JPEG under 1 MB",
             "const file = document.getElementById('avatar').files[0];
@@ -246,8 +251,8 @@ async fn a_picture_the_shrink_cant_better_goes_as_it_was_and_the_last_chosen_goe
         page.open("/account").await?;
         // Each time the buttons go out of use and back, counted; a picture
         // put in the field as a person's choice is, its change sent.
-        page.eval(
-            "window.__held = 0; window.__freed = 0;
+        let watched = "window.__held = 0; window.__freed = 0;
+             window.__picture = picture;
              const button = document.querySelector(\"form[action='/account/avatar'] button[type=submit]\");
              // A change of state, not of the attribute: a second picture
              // sets `aria-disabled` again on a button already out of use.
@@ -266,20 +271,8 @@ async fn a_picture_the_shrink_cant_better_goes_as_it_was_and_the_last_chosen_goe
                      field.files = chosen.files;
                      field.dispatchEvent(new Event('change', { bubbles: true }));
                  }
-             };
-             window.__picture = (width, height, type) => new Promise((done) => {
-                 const canvas = document.createElement('canvas');
-                 canvas.width = width; canvas.height = height;
-                 const drawing = canvas.getContext('2d');
-                 const noise = drawing.createImageData(width, height);
-                 for (let i = 0; i < noise.data.length; i++) {
-                     noise.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
-                 }
-                 drawing.putImageData(noise, 0, 0);
-                 canvas.toBlob(done, type, 0.8);
-             })",
-        )
-        .await?;
+             }";
+        page.eval(&[PICTURE, watched].concat()).await?;
         let field = "document.getElementById('avatar').files[0]";
         let button = "document.querySelector(\"form[action='/account/avatar'] button[type=submit]\")";
         // Released: the buttons back in use, the form's mark gone, so the
@@ -356,9 +349,7 @@ async fn two_forms_shrink_and_are_released_apart() {
         page.sign_up("Ana", &email).await?;
         page.sign_in(&email, PASSWORD).await?;
         page.open("/account").await?;
-        let held = page
-            .eval(
-                "const avatar = document.getElementById('avatar');
+        let both = "const avatar = document.getElementById('avatar');
                  const form = document.createElement('form');
                  form.id = 'e2e-second';
                  const field = document.createElement('input');
@@ -370,17 +361,6 @@ async fn two_forms_shrink_and_are_released_apart() {
                  form.append(field, button);
                  form.addEventListener('submit', (event) => event.preventDefault());
                  document.querySelector('main').append(form);
-                 const picture = (width, height, type) => new Promise((done) => {
-                     const canvas = document.createElement('canvas');
-                     canvas.width = width; canvas.height = height;
-                     const drawing = canvas.getContext('2d');
-                     const noise = drawing.createImageData(width, height);
-                     for (let i = 0; i < noise.data.length; i++) {
-                         noise.data[i] = i % 4 === 3 ? 255 : (Math.random() * 256) | 0;
-                     }
-                     drawing.putImageData(noise, 0, 0);
-                     canvas.toBlob(done, type, 0.8);
-                 });
                  const choose = (field, file) => {
                      const chosen = new DataTransfer();
                      chosen.items.add(file);
@@ -395,9 +375,8 @@ async fn two_forms_shrink_and_are_released_apart() {
                          const marks = [form, avatar.form].map((held) => held.getAttribute('data-shrinking'));
                          return { marks, disabled: [button, avatar.form.querySelector('button[type=submit]')]
                              .map((button) => button.getAttribute('aria-disabled') === 'true') };
-                     })",
-            )
-            .await?;
+                     })";
+        let held = page.eval(&[PICTURE, both].concat()).await?;
         page.until(
             "both forms released, each with its own picture",
             "const second = document.getElementById('e2e-second');

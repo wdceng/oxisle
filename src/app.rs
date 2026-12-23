@@ -64,6 +64,8 @@ impl Hooks for App {
     /// the answers waited for at most `after::WITHIN`: a stop, the nightly
     /// restart's or a deploy's, lets the requests in flight finish first,
     /// since they too may start such work, and ends the process only then.
+    /// Since 1.4.0 Loco's default also ends a stored Turbo `Broadcaster`'s
+    /// streams; none is stored here, and an app that adds one ends it here.
     async fn serve(app: Router, ctx: &AppContext, serve_params: &ServeParams) -> Result<()> {
         let hook = ctx.clone();
         serve_router(

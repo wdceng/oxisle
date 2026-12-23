@@ -189,15 +189,6 @@ unit tests and Prettier's check (`npm install` once, Node 24+):
 npm run lint
 ```
 
-The hand-written scripts by shellcheck (`docs/prerequisites.md`), as
-`cargo xtask check` runs it where a script changed: every script, tracked or
-new (`xtask/src/main.rs`'s `shellcheck_skip` names none); prints
-nothing when clean:
-
-```bash
-git ls-files --cached --others --exclude-standard '*.sh' | xargs shellcheck -x -S warning -P ci
-```
-
 The wasm32 clippy checks the browser half. It's the only one that sees
 island code, and it fails if a server-only dependency leaks out of the
 `ssr` gate: the normal build and tests compile the server alone.
@@ -984,7 +975,7 @@ names.
 | The security contact | `contact:` under `security:` in `config/production.yaml`; production won't boot on `example.com` |
 | The domain | `host:` under `server:` in `config/production.yaml`; production won't boot on `example.com` |
 | The tagline, under the home page's heading and before the app's name in its title | `TAGLINE` in `src/views/home.rs` |
-| Favicon and the apps' icons | `public/favicon/` for the site; for the apps the four drawings in `src-tauri/icons/source/`, then `cargo xtask icons` ("The app", Icons) |
+| Favicon and the apps' icons | `public/favicon/` for the site, its `favicon.ico` once more at `public/favicon.ico`; for the apps the four drawings in `src-tauri/icons/source/`, then `cargo xtask icons` ("The app", Icons) |
 | Colours | `style/tailwind.css`: `primary`, `surface`, `ink`, `ink-muted`, `danger`; `surface` and `primary` as hex too, in `SURFACE_HEX` and `BRAND_HEX` (`src/views/layout.rs`) and their pairs in `tests/one_job.rs`; all four but `danger` as hex in the app's start page, `src-tauri/offline/index.html`, held by `the_start_pages_colours_are_the_sites` |
 | The app's name, id and address | `src-tauri/tauri.conf.json` (`productName`, `mainBinaryName`, `title`, `identifier`, `connect-src`; the identifier letters, digits and dots only, not ending in `.app`); `<title>` in `src-tauri/offline/index.html` and `SITE` in its `start.js`; then the phones' projects again ("The app") |
 

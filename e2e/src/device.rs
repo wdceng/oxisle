@@ -608,6 +608,23 @@ impl Page {
         self.ready().await
     }
 
+    /// The home page's header clear of the status bar the app draws under,
+    /// whose room the page has as `--safe-area-top`: the room more than
+    /// none, the header's sign-in link below it. Both apps' test.
+    pub async fn app_clear_of_the_bars(&self) -> WebDriverResult<()> {
+        const ROOM: &str = "const room = parseFloat(getComputedStyle(document.documentElement)
+                 .getPropertyValue('--safe-area-top')) || 0;
+             const top = document.querySelector('header a').getBoundingClientRect().top;";
+        self.app_arrives("/").await?;
+        self.until_saying(
+            "the header's link below the status bar's room",
+            &format!("{ROOM} return room > 0 && top >= room - 1"),
+            Some(&format!("{ROOM} return {{ room, top }}")),
+            Duration::from_secs(5),
+        )
+        .await
+    }
+
     /// `follow`, a script that moves the page out of the app (a link's
     /// click, `location.href` set), run a moment after the script has
     /// answered: a driver waits for the load a script starts, which the app

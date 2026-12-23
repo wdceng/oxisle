@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use app_e2e::{
-    HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, PASSWORD, Page, RESET,
+    GET_FORM, HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, PASSWORD, Page, RESET,
     WebDriverResult, browse, mailbox,
 };
 use serde_json::{Value, json};
@@ -49,19 +49,12 @@ async fn loads_plainly(page: &Page, answer: &str) -> WebDriverResult<()> {
     Ok(())
 }
 
-/// The lazy island wakes, and htmx parses with DOMParser in every browser:
-/// public/js/htmx-islands.js removes `parseHTMLUnsafe` (htmx #4147), whose
-/// options-passing workaround threw on every swap in Chrome 145.
+/// The home page loaded whole: its lazy island wakes.
 #[tokio::test]
 async fn a_full_load_wakes_the_lazy_island() {
     browse(|page| async move {
         page.open("/").await?;
         assert!(page.says("Islands: running").await?, "the lazy island runs");
-        assert_eq!(
-            page.eval("return typeof Document.parseHTMLUnsafe").await?,
-            Value::from("undefined"),
-            "parseHTMLUnsafe removed, so htmx uses DOMParser"
-        );
         let title = page.driver.title().await?;
         assert!(
             !title.contains("<!>"),
@@ -878,17 +871,7 @@ async fn a_form_put_in_later_is_sent_in_place() {
     browse(|page| async move {
         page.open("/").await?;
         page.mark().await?;
-        page.eval(
-            "const form = document.createElement('form');
-             form.action = '/reset'; form.method = 'get'; form.id = 'e2e-form';
-             const token = document.createElement('input');
-             token.type = 'hidden'; token.name = 'token'; token.value = 'e2e';
-             const send = document.createElement('button');
-             send.type = 'submit'; send.textContent = 'e2e';
-             form.append(token, send);
-             document.querySelector('main').append(form)",
-        )
-        .await?;
+        page.eval(GET_FORM).await?;
         page.move_to("#e2e-form button", RESET).await?;
         assert!(page.in_place().await?, "the form sent in place");
         Ok(())

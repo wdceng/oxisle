@@ -86,7 +86,7 @@ pub const PAGE_NOT_LOADED: &str = "page-not-loaded";
 /// (its `[hx-action],[hx-get],…` selector): such an element's request is no
 /// move. The loading bar's selector names the same list
 /// (style/tailwind.css), a guard keeping the two alike (tests/one_job.rs).
-const OWN_REQUEST: [&str; 7] = [
+pub const OWN_REQUEST: [&str; 7] = [
     "hx-action",
     "hx-get",
     "hx-post",

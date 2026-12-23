@@ -1,10 +1,8 @@
-use app::{
-    app::App,
-    models::users::{self, RegisterParams},
-    sql,
-};
+use app::{app::App, sql};
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
+
+use crate::requests::prepare_data::user;
 
 /// SQLx runs on the pool Sea-ORM opened (`src/sql.rs`): a row Sea-ORM writes
 /// is one SQLx reads. `query_scalar!` on purpose, so the compile-time check
@@ -17,18 +15,9 @@ async fn sqlx_reads_what_sea_orm_wrote() {
         .expect("Failed to boot test application");
     let ctx = &boot.app_context;
 
-    users::Model::create_with_password(
-        &ctx.db,
-        &RegisterParams {
-            email: "pool@example.com".into(),
-            password: "12341234".into(),
-            name: "Pool".into(),
-        },
-    )
-    .await
-    .expect("Sea-ORM writes the user");
-
     let email = "pool@example.com";
+    user(ctx, email, false).await;
+
     let count = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!: i64" FROM users WHERE email = ?"#,
         email

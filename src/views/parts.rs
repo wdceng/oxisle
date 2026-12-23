@@ -120,8 +120,7 @@ pub fn Fold(#[prop(into)] summary: String, children: Children) -> impl IntoView 
 
 /// Every part on one page, for the browser tests (`/e2e/parts`,
 /// controllers/parts.rs): a badge, a dialog with its opening button, a
-/// fold. The dialog's Cancel inside a form, as a real dialog's is; the
-/// form is never sent.
+/// fold.
 #[component]
 pub fn PartsPage() -> impl IntoView {
     const DIALOG_ID: &str = "parts-dialog";

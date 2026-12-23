@@ -98,6 +98,18 @@ mod tests {
         }
     }
 
+    /// The favicon at the root is the linked one: a new project's icon put
+    /// in `public/favicon/` alone would leave the template's at
+    /// `/favicon.ico`.
+    #[test]
+    fn the_favicon_at_the_root_is_the_linked_one() {
+        let read = |path: &str| fs::read(root().join(path)).expect(path);
+        assert!(
+            read("public/favicon.ico") == read("public/favicon/favicon.ico"),
+            "public/favicon.ico and public/favicon/favicon.ico differ: put the same file in both"
+        );
+    }
+
     /// No JavaScript of the project's own: the libraries in `public/vendor/`,
     /// each with its version in its name, and two helpers with no page
     /// logic, the glue between htmx and the islands and the safe-area side's

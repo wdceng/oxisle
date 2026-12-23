@@ -3,7 +3,7 @@ use app::{
     models::{
         avatars,
         sessions::{BROWSERS_LISTED, NewPassword, SEEN_EVERY_MINUTES, Session},
-        users::{self, RegisterParams},
+        users,
     },
     secret, sql,
 };
@@ -12,21 +12,14 @@ use loco_rs::{app::AppContext, testing::prelude::*};
 use serial_test::serial;
 use sqlx::SqlitePool;
 
+use crate::requests::prepare_data;
+
 /// The browser every test session is opened in.
 const BROWSER: &str = "Firefox on a Mac";
 
 /// A user to open sessions for, by `email`: their row.
 async fn user(ctx: &AppContext, email: &str) -> users::Model {
-    users::Model::create_with_password(
-        &ctx.db,
-        &RegisterParams {
-            email: email.into(),
-            password: "12341234".into(),
-            name: "Session".into(),
-        },
-    )
-    .await
-    .expect("the user is created")
+    prepare_data::user(ctx, email, false).await
 }
 
 /// A session opened for `user` in `browser`: its secret and its row.

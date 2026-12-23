@@ -5,29 +5,18 @@
 
 use app::{
     app::App,
-    models::{
-        auth_events::{self, Event, FREE_TRIES, KEEP_DAYS, PasswordTry},
-        users::{self, RegisterParams},
-    },
+    models::auth_events::{self, Event, FREE_TRIES, KEEP_DAYS, PasswordTry},
     sql,
 };
 use chrono::{Duration, Utc};
 use loco_rs::{app::AppContext, testing::prelude::*};
 use serial_test::serial;
 
+use crate::requests::prepare_data;
+
 /// A user, by `email`: their row's id.
 async fn user(ctx: &AppContext, email: &str) -> i64 {
-    users::Model::create_with_password(
-        &ctx.db,
-        &RegisterParams {
-            email: email.into(),
-            password: "12341234".into(),
-            name: "Events".into(),
-        },
-    )
-    .await
-    .expect("the user is created")
-    .id
+    prepare_data::user(ctx, email, false).await.id
 }
 
 /// Five wrong codes make a streak and a wait; a complete sign-in, a

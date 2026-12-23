@@ -5,10 +5,8 @@
 //! inside keeping it, the focus handed back to its button; a fold opens
 //! from its heading.
 
-use app_e2e::{Key, browse, dialog_open, opener};
+use app_e2e::{Key, PARTS, browse, dialog_open, opener};
 use serde_json::Value;
-
-const PARTS: &str = "/e2e/parts";
 
 /// The parts page's dialog.
 const DIALOG: &str = "parts-dialog";
