@@ -261,7 +261,8 @@ async fn back_to_a_newer_build_comes_back_where_it_was_scrolled() {
 /// Two links pressed one after the other: the last one's page stays, though
 /// the first one's comes first; the first one's address is never the
 /// page's (src/islands/latest.rs). The second is pressed once the first is
-/// on its way.
+/// on its way, and the first answers only once the second is sent: its
+/// fetch starts at the press (hx-preload), before its click.
 #[tokio::test]
 async fn of_two_moves_the_last_link_pressed_wins() {
     browse(|page| async move {
@@ -270,6 +271,9 @@ async fn of_two_moves_the_last_link_pressed_wins() {
         page.eval(
             "window.__e2eAnswered = false;
              window.__e2ePushed = [];
+             addEventListener('htmx:before:request', event => {
+                 if (event.detail?.ctx?.request?.action?.endsWith('token=e2e')) window.__e2eSecond = true;
+             });
              addEventListener('htmx:finally:request', event => {
                  if (event.detail?.ctx?.request?.action?.includes('e2e-first')) window.__e2eAnswered = true;
              });
@@ -295,8 +299,7 @@ async fn of_two_moves_the_last_link_pressed_wins() {
         .await?;
         page.answer_with(
             RESET,
-            "window.__e2eSecond = true;
-             await new Promise(done => {
+            "await new Promise(done => {
                  const started = Date.now();
                  const wait = () => window.__e2eAnswered || Date.now() - started > 10000
                      ? done() : setTimeout(wait, 20);
