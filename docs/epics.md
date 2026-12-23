@@ -298,7 +298,7 @@ comes with an epic's first task.
 | Task | Stage | What | Merged |
 |---|---|---|---|
 | E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
-| E4t2 | Testing | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | |
+| E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
 
 ## E5: dependencies
 
@@ -315,7 +315,7 @@ comes with an epic's first task.
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
 | E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
 | E6t2 | Merged | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | 4b91c544 |
-| E6t3 | Testing | The whole review of 2026-12-23, the apps: the iPhone's camera sentence, Back after Android remakes the activity, a failed page back to the start page, the Linux box's CLI | |
+| E6t3 | Merged | The whole review of 2026-12-23, the apps: the iPhone's camera sentence, Back after Android remakes the activity, a failed page back to the start page, the Linux box's CLI | 1e5234d6 |
 
 ## E7: the site
 
@@ -325,7 +325,7 @@ comes with an epic's first task.
 | E7t2 | Merged | A post's outcome page named by its heading, both from `pages` (`PageMeta::named`), guarded | e26d6e57 |
 | E7t3 | Merged | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | 22149c0c |
 | E7t3s2 | Merged | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | 94a8811c |
-| E7t4 | Testing | The whole review of 2026-12-23, page moves: the last move asked for wins, a refused field in sight, the address kept with the page, Back across a deploy | |
+| E7t4 | Merged | The whole review of 2026-12-23, page moves: the last move asked for wins, a refused field in sight, the address kept with the page, Back across a deploy | 2596f4c7 |
 | E7t5 | Testing | The whole review of 2026-12-23, the deploy docs: Rollback after a cut upload, a restore command of its own, the backup past a changing picture, the origin key once per server, staging's mail lines | |
 
 ## E8: docs, skills and guards
@@ -334,4 +334,5 @@ comes with an epic's first task.
 |---|---|---|---|
 | E8t1 | Merged | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | 23423680 |
 | E8t2 | Merged | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | 23423680 |
-| E8t3 | Testing | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | |
+| E8t3 | Merged | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | 6fbaa34f |
+| E8t4 | Testing | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | |

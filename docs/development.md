@@ -142,7 +142,8 @@ cargo xtask check
   browser tests' crate's fmt and clippy where `e2e/` changed; the app's
   (`src-tauri/`, its whole workspace) where it changed; `npm run lint`
   where JS, a `jsconfig`, `package.json` or a stylesheet changed.
-  Changed since the branch left main, committed or not.
+  Changed since the branch left main, committed or not. A hand-written
+  script, tracked or new, is refused first.
 - **Its builds go to `target/claude`,** whatever `CARGO_TARGET_DIR`
   says, apart from the watch loop's `target/`. The runs and the lanes
   (`cargo xtask run`, its watcher, `cargo xtask lane`, `cargo xtask
@@ -1141,7 +1142,7 @@ Inspector), then this line in its console:
   script checks no `minlength`.
 - **An empty live region is truly empty,** no space, or some readers
   announce it.
-- **Leptos is pinned exactly at 0.9's release candidate** (`=0.9.0-rc1`
+- **Leptos is pinned exactly at 0.9's release candidate** (`=0.9.0-rc2`
   in `Cargo.toml`): a newer rc is a choice, not a `cargo update`.
   `the_islands_loader_waits_for_idle_two_seconds_at_most` checks the
   loader's idle timeout on every upgrade.

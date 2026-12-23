@@ -77,8 +77,7 @@ open the folder.
 
 The browser tests (`cargo xtask lane`, `docs/testing.md`) drive Chrome, Edge,
 Firefox and Safari through their drivers, Safari on the iOS Simulators and
-Chrome on Android emulators, with cargo-nextest (2.6) and bash 4.3 or
-newer (`brew install bash`; macOS's own is 3.2).
+Chrome on Android emulators, with cargo-nextest (2.6).
 
 The desktop lanes' browsers, kept current by `brew upgrade`:
 
@@ -511,8 +510,8 @@ The cargo tools (2.4), cargo-leptos among them:
 cargo install-update -a
 ```
 
-What brew installed (zig, Mailpit, bash, geckodriver, the browsers and
-their betas):
+What brew installed (zig, Mailpit, geckodriver, the browsers and their
+betas):
 
 ```bash
 brew update && brew upgrade

@@ -100,8 +100,8 @@ ways (`development.md`, "Lazy islands"). The home page's `IslandsCheck`
 keeps the split path in use, so every build and browser test builds it. A lazy island
 whose chunk fails to load (a bad network, a blocker) stays asleep alone,
 its failure said in the console, the islands after it waking: Leptos's own
-loader panicked and hung its islands script, fixed in the vendored `leptos`
-and `leptos_macro` (`decisions.md`, 2026-11-25).
+loader panicked and hung its islands script, fixed in Leptos 0.9.0-rc2
+(`decisions.md`, 2026-12-18).
 
 **Moves in place (htmx 4, Alpine)** - A move swaps the region alone, the
 header, `<main>` and the footer; what is outside it (the head's scripts,
@@ -339,7 +339,7 @@ mapping.
 | Layer | Implementation | Provided by | Status |
 |-------|----------------|-------------|--------|
 | Security headers | `secure_headers` with the `github` preset and overrides, plus a per-page nonce CSP (below) | Loco + this project | on |
-| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` (`uploads::upload_route`) takes 10 MB. API calls are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
+| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` (`uploads::upload_route`) takes 10 MB. The site's forms are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
 | Request timeout | `timeout_request`, 15 s everywhere, an upload its own 110 s (`TimeLimit`, `src/middleware/timeout.rs`, in Loco's place under its name and config; the upload form waits 115 s in the browser). A hung handler gets a 408 instead of holding a connection. Under the reference CDN's 125 s origin limit (Cloudflare's 524 page, 2026-12-05) | This template, on Loco's | on |
 | Panic isolation | `catch_panic` middleware | Loco | on (Loco default) |
 | Static files, ETag | The app's own fallback, inside the whole middleware stack, plus Loco's `etag` | Loco + this project | on |
@@ -388,7 +388,7 @@ fetches. Anything new stays blocked until its directive is added on purpose.
 
 Loco's middleware only adds a header the response lacks, so the page CSP
 wins on pages, the not-found and error pages included. Everything else
-(the JSON API, files, `robots.txt`, `llms.txt`, the not-found line, the
+(files, `robots.txt`, `llms.txt`, the not-found line, the
 429 page) gets the
 `Content-Security-Policy` override under `secure_headers`:
 `default-src 'none'`, only the app's own stylesheet, images and fonts, no
@@ -496,8 +496,8 @@ the CLI for `loco new`, which is done.
   manifest, `theme-color` and the home-screen tags. The viewport has
   `viewport-fit=cover`: the page reaches the glass, and what stands at a
   side keeps clear of a phone's camera by the safe-area insets
-  (development.md, "Phones: safe areas and browser bars"). Open Graph tags wait for a
-  1200×630 image.
+  (development.md, "Phones: safe areas and browser bars"). Every page has its
+  Open Graph tags; only the picture's wait for a 1200×630 image (`OG_IMAGE`).
 - Everything in `public/` is copied into `site/` and served, in production
   with a one-year cache. Every file is versioned for you (`?v=<hash>`,
   "Hashed asset names"): link it from Rust through `src/paths.rs`, never as

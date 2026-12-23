@@ -134,7 +134,8 @@ moves to `tried-and-dropped.md`.
   runner had drifted in three. This project keeps its settings
   (`xtask/src/main.rs`) and its app lanes' own command, `e2e/apps.sh`, on
   shared CI's words; `e2e/run.sh`, `e2e/full.sh`, `e2e/lib/site.sh` and
-  `security/site.sh` are gone.
+  `security/site.sh` are gone. A full run's halves are named `m1` and `m5`
+  since, in place of the roles of 2026-12-02.
 - 2026-12-20: **The app lanes side by side in one checkout** (shared CI
   v1.14.0, `beside`, `lane-turn`), the maintainer's call (option B):
   Android's beside the iPhone's, then the iPad's, one app build at a
@@ -176,8 +177,7 @@ moves to `tried-and-dropped.md`.
   islands script going on past an island that fails, so the islands after
   it wake (`Navigation`, after the home page's `IslandsCheck`). The same
   copy as an islands app on this stack's, proven there first; reported
-  upstream (leptos-rs/leptos#5024). Dropped, `vendor/` with it, once a
-  Leptos release has the fix.
+  upstream (leptos-rs/leptos#5024). Gone 2026-12-18, with 0.9.0-rc2.
 - 2026-10-21: **One Reduce Motion rule, the scrollbar's room kept, no
   scroll anchoring, controls 44px tall.** Not a look but how pages behave:
   an islands app on this stack saw each go wrong (a move flashing the
@@ -383,6 +383,7 @@ moves to `tried-and-dropped.md`.
   merged upstream on 2026-10-16 (#79 as `cc582f1`, the same code as our
   patch). #79's fix is released in `wasm_split_cli_support` 0.2.4; #691
   is not, cargo-leptos 0.3.11 is still the newest (checked 2026-10-30).
+  Gone 2026-10-30, for the line below.
 - 2026-10-30: **cargo-leptos from #691's commit, no patch, no local copy**
   (`tools/cargo-leptos/install.sh`): `cargo install --git … --rev
   0fb3de86`, without `--locked`, so `wasm_split_cli_support` resolves to
@@ -394,7 +395,8 @@ moves to `tried-and-dropped.md`.
   release and the cargo-leptos test passes,
   `cargo install --locked cargo-leptos@<version>` in the README,
   `prerequisites.md` and CI, delete `tools/cargo-leptos/` and the
-  `check.sh` gates in the deploy chains, and add a line here.
+  `check.sh` gates in the deploy chains, and add a line here. Gone
+  2026-11-10, with cargo-leptos 0.3.12.
 - 2026-10-18: **Moves in place with htmx 4 and Alpine's CSP build**, as
   the apps built on the template already did on their own: one tested
   version here instead of one per app. htmx for what needs the server,
@@ -445,7 +447,7 @@ moves to `tried-and-dropped.md`.
   `the_islands_loader_waits_for_idle_two_seconds_at_most` checks the
   loader. **Way back:** once a Leptos release's loader passes a timeout
   (`/deps-check`), drop the block; a newer Leptos makes Cargo warn
-  the patch went unused.
+  the patch went unused. Gone 2026-11-10, with Leptos 0.9.0-rc1.
 - 2026-10-28: **The fork's way back is leptos PR #4978,** the maintainer's
   own fix, the same line as ours. Issue #4959 was closed before it merged,
   so `.claude/deps.md`'s Workarounds watch the PR (`/deps-check`). It
@@ -508,6 +510,9 @@ moves to `tried-and-dropped.md`.
   waits the same and is called off the same (`restore_lost`): on iOS it
   took the visitor back from an address typed while Back's page was on
   its way (probed, 2026-12-08); a slow typed page can still lose to it.
+- 2026-12-24: **Any method to an address that isn't there is the not-found
+  page,** a POST too, where the file service answered a bare 405; an
+  address no file can have (a null byte) is the same miss, not a 500.
 - 2026-12-23: **Of several moves at once, the last one asked for wins,**
   Back among them (`src/islands/latest.rs`). htmx runs two links' requests
   side by side and puts in whichever answers first; a page coming after

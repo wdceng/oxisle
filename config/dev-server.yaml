@@ -43,14 +43,14 @@ server:
       source: CfConnectingIp
     # Cancels a request that has not produced response headers in time and
     # answers 408, so a hung handler cannot hold a connection open forever.
-    # Milliseconds. Sized to the slowest legitimate path (a mail send) with
-    # margin; an upload has its own, settings.uploads.upload_seconds
+    # Milliseconds. Sized to the longest wait for the database (10 s,
+    # connect_timeout below) with margin; an upload has its own, settings.uploads.upload_seconds
     # (src/middleware/timeout.rs). Below a CDN's origin limit (Cloudflare:
     # 125 s).
     timeout_request:
       enable: true
       timeout: 15000
-    # The largest request body a handler reads. The JSON API's calls are a
+    # The largest request body a handler reads. The site's forms are a
     # few hundred bytes; Loco's default is 2 MB.
     limit_payload:
       body_limit: 64kb
@@ -58,7 +58,7 @@ server:
     # lacks. Only added to responses that do not already carry the header:
     # pages set their own nonce-based CSP (settings.security below), so the
     # CSP override is the one for everything else: the files, robots.txt,
-    # the JSON API, the not-found line and the 429 page.
+    # the not-found line and the 429 page.
     secure_headers:
       enable: true
       preset: github

@@ -15,11 +15,10 @@ export default defineConfig([
     // Generated or not ours: the build output, the query cache SQLx
     // writes, Tauri's projects, npm's lock; htmx and Alpine in
     // public/vendor/ and axe-core in e2e/vendor/, their makers' minified
-    // files; vendor/ the Leptos crates as published.
+    // files.
     ignores: [
       "public/vendor/**",
       "e2e/vendor/**",
-      "vendor/**",
       "target/**",
       "src-tauri/target/**",
       "e2e/target/**",

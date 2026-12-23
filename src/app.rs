@@ -93,7 +93,7 @@ impl Hooks for App {
     /// 3. Parses the `settings:` block of the config into `Settings` and
     ///    parks it in the shared store too. A missing or malformed block
     ///    fails the boot here, before any middleware is built from it.
-    /// 4. Builds the auth API's own token bucket from those settings and
+    /// 4. Builds the auth forms' own token bucket from those settings and
     ///    parks it as well: `Hooks::routes` cannot fail, so the one step
     ///    that can (bad numbers, a key source that is unsafe when deployed)
     ///    happens here, where it refuses the boot.

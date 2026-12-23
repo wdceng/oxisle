@@ -15,7 +15,7 @@ target/
 # before upload.
 dist/
 
-# Secrets per environment (JWT_SECRET, MAILER_*): secrets.dev-server.env,
+# Secrets per environment (MAILER_*): secrets.dev-server.env,
 # secrets.staging.env and secrets.production.env in the repo root, uploaded
 # by every deploy as secrets.env (docs/dev-server.md, docs/staging.md,
 # docs/production.md). Never in git; their .example files are.

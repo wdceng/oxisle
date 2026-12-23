@@ -47,7 +47,7 @@ const PLACEHOLDERS: &[(&str, &str)] = &[
 ];
 
 /// The CSP of everything that is not a page (pages send their own): the
-/// files, robots.txt, the JSON API, the not-found line and the 429 page.
+/// files, robots.txt, the not-found line and the 429 page.
 const FALLBACK_CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /// A page's CSP, whole, as every deployed config and the browser tests'
@@ -687,7 +687,7 @@ fn every_environment_keeps_the_security_baseline(#[case] env: Environment) {
     assert!(timeout.enable, "{env}: timeout_request disabled");
     assert_eq!(timeout.timeout, 15_000, "{env}: timeout_request.timeout ms");
 
-    // Without the block Loco allows 2 MB; the JSON API needs a few hundred
+    // Without the block Loco allows 2 MB; the site's forms need a few hundred
     // bytes.
     let payload = mw
         .limit_payload

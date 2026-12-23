@@ -1,6 +1,6 @@
 # Dependency check: the starter's own list
 
-Read by `/deps-check`. Three workspaces, each with its own lock: the root (`Cargo.lock`), the app (`src-tauri/Cargo.lock`), the browser tests (`e2e/Cargo.lock`). The update rules: `docs/prerequisites.md`, "Updates".
+Read by `/deps-check`. Four workspaces, each with its own lock: the root (`Cargo.lock`), the app (`src-tauri/Cargo.lock`), the browser tests (`e2e/Cargo.lock`), the project's own commands (`xtask/Cargo.lock`). The update rules: `docs/prerequisites.md`, "Updates".
 
 ## Stacks
 

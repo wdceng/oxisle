@@ -92,15 +92,20 @@ fn limited_miss(ctx: &AppContext) -> Result<Router> {
     Ok(miss.with_state(ctx.clone()))
 }
 
-/// `dir`'s files, a name with no file `miss`'s. `ServeDir` hands its
-/// fallback a name with no file, but answers 500 for one the system
-/// refuses as too long (ENAMETOOLONG, `io::ErrorKind::InvalidFilename`):
-/// tower-http 0.7.1 knows NotFound, PermissionDenied and NotADirectory
-/// alone. A scanner's long probe meets it, so it is the same miss, through
-/// `try_call`, tower-http's way to choose; any other error is still a 500,
-/// logged. As an islands app on this stack answers it (2026-12-01).
+/// `dir`'s files, a name with no file `miss`'s, and any method but GET and
+/// HEAD too: a file takes no other, and `ServeDir` alone would answer 405
+/// for a name that isn't there. `ServeDir` hands its fallback a name with
+/// no file, but answers 500 for one the system refuses as too long
+/// (ENAMETOOLONG, `io::ErrorKind::InvalidFilename`), and to a HEAD for one
+/// with a null byte (`InvalidInput`; a GET's is the miss): tower-http 0.7.1
+/// knows NotFound, PermissionDenied and NotADirectory alone. A scanner's
+/// probe meets both, so they are the same miss, through `try_call`,
+/// tower-http's way to choose; any other error is still a 500, logged. As
+/// an islands app on this stack answers it (2026-12-01).
 fn files(dir: ServeDir, miss: Router) -> Router {
-    let dir = dir.fallback(miss.clone());
+    let dir = dir
+        .call_fallback_on_method_not_allowed(true)
+        .fallback(miss.clone());
     Router::new().fallback(move |req: Request| {
         let mut dir = dir.clone();
         let miss = miss.clone();
@@ -109,7 +114,12 @@ fn files(dir: ServeDir, miss: Router) -> Router {
             let again = Request::from_parts(parts.clone(), Body::empty());
             match dir.try_call(Request::from_parts(parts, body)).await {
                 Ok(res) => res.map(Body::new),
-                Err(err) if err.kind() == io::ErrorKind::InvalidFilename => {
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::InvalidFilename | io::ErrorKind::InvalidInput
+                    ) =>
+                {
                     match miss.oneshot(again).await {
                         Ok(res) => res,
                         Err(never) => match never {},
@@ -171,9 +181,8 @@ fn site(ctx: &AppContext) -> Result<Router> {
         })?;
         // `if_not_present`: a file carries no Cache-Control of its own and
         // gets the configured one; the miss handler sets `no-store` itself.
-        // Only a file's own answers: a wrong method's 405, a folder's
-        // redirect or an error kept a year by a cache between would outlive
-        // the fix of what caused it.
+        // Only a file's own answers: a folder's redirect or an error kept a
+        // year by a cache between would outlive the fix of what caused it.
         site = site.layer(SetResponseHeaderLayer::if_not_present(
             CACHE_CONTROL,
             move |res: &Response| {
@@ -237,10 +246,17 @@ mod tests {
 
     /// `files` over a folder of its own, its miss a plain 404 "miss".
     async fn answer(folder: &std::path::Path, path: &str) -> (StatusCode, String) {
+        answer_to("GET", folder, path).await
+    }
+
+    /// [`answer`] to a request of `method`.
+    async fn answer_to(method: &str, folder: &std::path::Path, path: &str) -> (StatusCode, String) {
         let miss = Router::new().fallback(|| async { (StatusCode::NOT_FOUND, "miss") });
         let res = files(ServeDir::new(folder), miss)
             .oneshot(
-                HttpRequest::get(path)
+                HttpRequest::builder()
+                    .method(method)
+                    .uri(path)
                     .body(Body::empty())
                     .expect("a request"),
             )
@@ -271,6 +287,28 @@ mod tests {
             answer(&folder, &format!("/{}", "A".repeat(300))).await,
             (StatusCode::NOT_FOUND, "miss".to_string())
         );
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// A name with a null byte is the miss to a HEAD as to a GET, and a
+    /// post is the miss whether the file is there or not.
+    #[tokio::test]
+    async fn a_null_byte_and_a_post_are_the_miss() {
+        let folder = std::env::temp_dir().join(format!("starter-methods-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("the folder");
+        fs::write(folder.join("hello.txt"), "hello").expect("hello.txt");
+        for (method, path) in [
+            ("GET", "/x%00"),
+            ("HEAD", "/x%00"),
+            ("POST", "/hello.txt"),
+            ("POST", "/nothing.txt"),
+        ] {
+            assert_eq!(
+                answer_to(method, &folder, path).await.0,
+                StatusCode::NOT_FOUND,
+                "{method} {path}"
+            );
+        }
         let _ = fs::remove_dir_all(&folder);
     }
 

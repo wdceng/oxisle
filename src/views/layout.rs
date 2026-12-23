@@ -251,8 +251,7 @@ pub fn SaidLine(said: Option<&'static str>) -> impl IntoView {
 /// `disabled`, which drops the button's name and value from the post.
 /// Alpine's CSP build takes one expression per attribute. `class` its
 /// place on the page; `enctype` for a file; `config` htmx's settings for
-/// its request ([`UPLOAD_CONFIG`] for a file); `described_by` a line about
-/// the whole form.
+/// its request ([`UPLOAD_CONFIG`] for a file).
 ///
 /// A failure a second try may cure (a timeout, the rate limit, the
 /// server's error, a gateway's, no answer at all) keeps the form as it
@@ -265,7 +264,6 @@ pub fn BusyForm(
     #[prop(default = "mt-8 max-w-sm")] class: &'static str,
     #[prop(optional)] enctype: Option<&'static str>,
     #[prop(optional)] config: Option<&'static str>,
-    #[prop(optional_no_strip)] described_by: Option<&'static str>,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -275,7 +273,6 @@ pub fn BusyForm(
             enctype=enctype
             hx-config=config
             class=class
-            aria-describedby=described_by
             hx-sync="this:drop"
             hx-status:408=KEEP_FORM
             hx-status:429=KEEP_FORM

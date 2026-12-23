@@ -16,7 +16,7 @@ pub fn wording(status: StatusCode) -> (&'static str, &'static str) {
         ),
         StatusCode::FORBIDDEN => (
             "Not allowed here",
-            "Your account can't open this page or do this. Sign in with one that can.",
+            "This can't be done from here. Open the site and try again, or sign in with an account that can.",
         ),
         StatusCode::REQUEST_TIMEOUT => (
             "That took too long",
