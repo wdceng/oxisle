@@ -88,6 +88,9 @@ ssh <server> "journalctl -u app-dev -f"
 ```
 
 - A failing step stops the chain. A failed build never touches the server.
+- **A chain cut during the uploads is rolled back first** (Rollback, its
+  second line), then run again. Run again straight away, it would keep the
+  half-sent binary as the way back.
 - **No `secrets.dev-server.env`, no deploy.** The first line stops the
   chain before anything is built; without it the upload near the end would
   fail with the unit already stopped.
@@ -128,7 +131,7 @@ ssh <server> 'cd /var/lib/app-dev && if [ -s db.prev/app_dev-server.sqlite ]; th
 The binary, `hash.txt` and `site/` back; it prints the unit's status:
 
 ```bash
-ssh <server> 'cd /srv/app/dev && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-dev && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && mv site site.bad && mv site.prev site && systemctl start app-dev && systemctl status app-dev --no-pager; else echo "rollback: nothing changed"; fi'
+ssh <server> 'cd /srv/app/dev && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-dev && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && { [ ! -d site ] || mv site site.bad; } && mv site.prev site && systemctl start app-dev && systemctl status app-dev --no-pager; else echo "rollback: nothing changed"; fi'
 ```
 
 - The binary, `hash.txt` and `site/` always move together.

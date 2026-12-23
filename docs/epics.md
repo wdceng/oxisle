@@ -326,6 +326,7 @@ comes with an epic's first task.
 | E7t3 | Merged | The error page's request through `RequestHead` (guard widened), `Role::ALL`, the failed post's line drawn by the server | 22149c0c |
 | E7t3s2 | Merged | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | 94a8811c |
 | E7t4 | Testing | The whole review of 2026-12-23, page moves: the last move asked for wins, a refused field in sight, the address kept with the page, Back across a deploy | |
+| E7t5 | Testing | The whole review of 2026-12-23, the deploy docs: Rollback after a cut upload, a restore command of its own, the backup past a changing picture, the origin key once per server, staging's mail lines | |
 
 ## E8: docs, skills and guards
 

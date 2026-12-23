@@ -82,6 +82,9 @@ ssh <server> "journalctl -u app-stg -f"
 ```
 
 - A failing step stops the chain. A failed build never touches the server.
+- **A chain cut during the uploads is rolled back first** (Rollback, its
+  second line), then run again. Run again straight away, it would keep the
+  half-sent binary as the way back.
 - **`cargo xtask dist staging` is the Mac's half:** it refuses without
   `secrets.staging.env`, before anything is built, then builds the release
   front end and the Linux binary into a fresh `dist/` (`app`, `hash.txt`,
@@ -113,7 +116,7 @@ ssh <server> 'cd /var/lib/app-stg && if [ -s db.prev/app_staging.sqlite ]; then 
 The binary, `hash.txt` and `site/` back; it prints the unit's status:
 
 ```bash
-ssh <server> 'cd /srv/app/stg && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-stg && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && mv site site.bad && mv site.prev site && systemctl start app-stg && systemctl status app-stg --no-pager; else echo "rollback: nothing changed"; fi'
+ssh <server> 'cd /srv/app/stg && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-stg && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && { [ ! -d site ] || mv site site.bad; } && mv site.prev site && systemctl start app-stg && systemctl status app-stg --no-pager; else echo "rollback: nothing changed"; fi'
 ```
 
 - The binary, `hash.txt` and `site/` always move together.
@@ -253,8 +256,9 @@ ssh <server> "systemctl daemon-reload && systemctl restart app-stg"
 - Secrets live in `secrets.staging.env` in the repo root on your machine.
   It's git-ignored and every deploy uploads it as `secrets.env`. Never use
   production's file here.
-- Nothing in it is required: without a real mail account the app boots,
-  and mail fails to send. A missing file stops the unit.
+- **The four `MAILER_*` lines are required:** a missing one stops the
+  boot. A wrong account boots, and mail fails to send. A missing file
+  stops the unit.
 
 Create it once from its example, then put the mail account in place of
 each `replace_me` when staging should send real mail (details in
@@ -422,6 +426,7 @@ ssh <server> "systemd-analyze security app-stg --no-pager | tail -1"
 | `two site folders` | `LEPTOS_SITE_ROOT=` in the unit and the config's `static.folder.path` name different folders |
 | `a hashed build must be deployed together with its hash file` | `hash.txt` missing |
 | `the hash file is stale` | `hash.txt` and `site/` from different builds |
+| a `get_env` error naming `MAILER_*` | `secrets.env` missing or incomplete |
 | `settings.mail.from is not a sender` | `MAILER_FROM` must read `Name <address>` |
 | `invalid settings: block: failed to parse timezone` | `nightly_restart.zone` isn't an IANA name (`UTC`, `Europe/Zagreb`) |
 | `unable to open database file` | `StateDirectory=` or `DATABASE_URL=` missing |
