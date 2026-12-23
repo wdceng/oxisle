@@ -244,9 +244,10 @@ impl FromRequestParts<AppContext> for Admin {
 }
 
 /// Where a request with nobody signed in goes: a page asked for, a move
-/// between pages in place too (`HX-Boosted`, and Back's
-/// `HX-History-Restore-Request`: htmx follows the redirect and puts the
-/// sign-in's page in place of the page), is sent to the sign-in. htmx's
+/// between pages in place too (`HX-Boosted`: htmx follows the redirect and
+/// puts the sign-in's page in place of the page), is sent to the sign-in.
+/// Back's request names no HTML (htmx 4.0.2), so it gets the one line's
+/// 401, and `Navigation` loads the page plainly, which is sent there. htmx's
 /// other requests (a form inside a page, the session run out) get a 401
 /// naming the sign-in in `HX-Redirect`, which htmx follows as a page load:
 /// followed as a redirect, the sign-in's page would have been swapped into
@@ -255,10 +256,7 @@ impl FromRequestParts<AppContext> for Admin {
 /// (src/return_to.rs); a post's address is not a page to come back to.
 fn to_sign_in(parts: &Parts, secure: bool) -> Response {
     let headers = &parts.headers;
-    let moves = ["hx-boosted", "hx-history-restore-request"]
-        .iter()
-        .any(|name| headers.contains_key(*name));
-    if headers.contains_key("hx-request") && !moves {
+    if headers.contains_key("hx-request") && !headers.contains_key("hx-boosted") {
         return (
             StatusCode::UNAUTHORIZED,
             [("hx-redirect", login::PATH)],
@@ -311,19 +309,35 @@ mod tests {
 
     #[test]
     fn a_move_in_place_is_sent_there_too() {
-        for flag in ["hx-boosted", "hx-history-restore-request"] {
-            let asked = parts(
-                Method::GET,
-                "/account",
-                &[
-                    ("accept", "text/html"),
-                    ("hx-request", "true"),
-                    (flag, "true"),
-                ],
-            );
-            let res = to_sign_in(&asked, false);
-            assert_eq!(res.status(), StatusCode::SEE_OTHER, "{flag}");
-        }
+        let asked = parts(
+            Method::GET,
+            "/account",
+            &[
+                ("accept", "text/html"),
+                ("hx-request", "true"),
+                ("hx-boosted", "true"),
+            ],
+        );
+        let res = to_sign_in(&asked, false);
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    }
+
+    /// Back's own headers, as htmx 4.0.2 sends them: the sign-in's page
+    /// would otherwise show under the account's address.
+    #[test]
+    fn backs_request_gets_the_401_a_plain_load_follows() {
+        let asked = parts(
+            Method::GET,
+            "/account",
+            &[
+                ("accept", "*/*"),
+                ("hx-history-restore-request", "true"),
+                ("hx-request-type", "partial"),
+            ],
+        );
+        let res = to_sign_in(&asked, false);
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert!(!res.headers().contains_key(LOCATION));
     }
 
     #[test]

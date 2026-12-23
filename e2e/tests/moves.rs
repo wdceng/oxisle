@@ -12,8 +12,8 @@
 use std::time::Duration;
 
 use app_e2e::{
-    HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, Page, RESET, WebDriverResult,
-    browse,
+    HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, PASSWORD, Page, RESET,
+    WebDriverResult, browse, mailbox,
 };
 use serde_json::{Value, json};
 
@@ -26,10 +26,12 @@ async fn home_title(page: &Page) -> WebDriverResult<String> {
 /// From the reset page, the header's link home with htmx's answer made by
 /// `answer` ([`Page::answer_with`]): the home page must load whole, not
 /// swap in. The browser asks the link's address itself then, which the
-/// real server answers.
+/// real server answers. One step in the history for one page: htmx pushing
+/// the address beside the load would leave Back on the page just left.
 async fn loads_plainly(page: &Page, answer: &str) -> WebDriverResult<()> {
     page.open(RESET).await?;
     page.mark().await?;
+    let steps = page.eval("return history.length").await?;
     page.answer_with("/", answer).await?;
     page.press(HOME_LINK).await?;
     page.until(
@@ -38,7 +40,13 @@ async fn loads_plainly(page: &Page, answer: &str) -> WebDriverResult<()> {
              && document.readyState === 'complete'",
     )
     .await?;
-    page.ready().await
+    page.ready().await?;
+    assert_eq!(
+        page.eval("return history.length").await?.as_u64(),
+        steps.as_u64().map(|steps| steps + 1),
+        "one step more in the history"
+    );
+    Ok(())
 }
 
 /// The lazy island wakes, and htmx parses with DOMParser in every browser:
@@ -197,6 +205,229 @@ async fn back_comes_back_in_place_where_it_was_scrolled() {
             Value::from("number"),
             "the reset page's scroll kept in its entry"
         );
+        Ok(())
+    })
+    .await;
+}
+
+/// Back across a deploy: the page loads plainly at its own entry, which
+/// keeps its scroll, so the newer build's page comes back where it was.
+#[tokio::test]
+async fn back_to_a_newer_build_comes_back_where_it_was_scrolled() {
+    browse(|page| async move {
+        page.viewport(800, 300).await?;
+        page.open(RESET).await?;
+        page.mark().await?;
+        page.add_link("/").await?;
+        // Halfway, a place the page has without the link the test added.
+        page.eval(
+            "scrollTo(0, Math.floor((document.documentElement.scrollHeight - innerHeight) / 2))",
+        )
+        .await?;
+        let before = page.eval("return window.scrollY").await?;
+        let before = before.as_f64().unwrap_or_default();
+        if before == 0.0 && page.browser.screen().is_some() {
+            page.skip("the reset page fits this device's screen: no scroll to put back");
+            return Ok(());
+        }
+        assert!(before > 0.0, "the reset page scrolls in 300 pixels");
+        // Pressed by script, so nothing scrolls the page to the link.
+        page.eval("document.getElementById('e2e-link').click()")
+            .await?;
+        page.until("the home page", "return location.pathname === '/'")
+            .await?;
+        page.settled().await?;
+        assert!(page.in_place().await?, "the move in place");
+        page.answer_with(RESET, NEWER_BUILD).await?;
+        page.eval("history.back()").await?;
+        page.until(
+            "the reset page loaded plainly",
+            &format!(
+                "return window.__e2eMark !== true && document.readyState === 'complete'
+                     && location.pathname + location.search === {RESET:?}"
+            ),
+        )
+        .await?;
+        page.ready().await?;
+        page.until(
+            "the scroll put back",
+            &format!("return Math.abs(window.scrollY - {before}) < 2"),
+        )
+        .await
+    })
+    .await;
+}
+
+/// Two links pressed one after the other: the last one's page stays, though
+/// the first one's comes first; the first one's address is never the
+/// page's (src/islands/latest.rs). The second is pressed once the first is
+/// on its way, and the first answers only once the second is sent: its
+/// fetch starts at the press (hx-preload), before its click.
+#[tokio::test]
+async fn of_two_moves_the_last_link_pressed_wins() {
+    browse(|page| async move {
+        page.open("/").await?;
+        page.mark().await?;
+        page.eval(
+            "window.__e2eAnswered = false;
+             window.__e2ePushed = [];
+             addEventListener('htmx:before:request', event => {
+                 if (event.detail?.ctx?.request?.action?.endsWith('token=e2e')) window.__e2eSecond = true;
+             });
+             addEventListener('htmx:finally:request', event => {
+                 if (event.detail?.ctx?.request?.action?.includes('e2e-first')) window.__e2eAnswered = true;
+             });
+             document.addEventListener('htmx:after:history:push', event => {
+                 window.__e2ePushed.push(event.detail.path);
+             });
+             const a = document.createElement('a');
+             a.href = '/reset?token=e2e-first'; a.id = 'e2e-first'; a.textContent = 'e2e first';
+             document.querySelector('main').append(a)",
+        )
+        .await?;
+        page.answer_with(
+            "/reset?token=e2e-first",
+            "window.__e2eAsked = true;
+             await new Promise(done => {
+                 const started = Date.now();
+                 const wait = () => window.__e2eSecond || Date.now() - started > 10000
+                     ? done() : setTimeout(wait, 20);
+                 wait();
+             });
+             return original(...args);",
+        )
+        .await?;
+        page.answer_with(
+            RESET,
+            "await new Promise(done => {
+                 const started = Date.now();
+                 const wait = () => window.__e2eAnswered || Date.now() - started > 10000
+                     ? done() : setTimeout(wait, 20);
+                 wait();
+             });
+             return original(...args);",
+        )
+        .await?;
+        page.add_link(RESET).await?;
+        page.press("#e2e-first").await?;
+        page.until(
+            "the first link's request on its way",
+            "return window.__e2eAsked === true",
+        )
+        .await?;
+        page.press("#e2e-link").await?;
+        page.until(
+            "the last link's page",
+            &format!("return location.pathname + location.search === {RESET:?}"),
+        )
+        .await?;
+        page.settled().await?;
+        assert!(page.in_place().await?, "in place");
+        assert_eq!(
+            page.eval("return [window.__e2eAnswered, window.__e2ePushed]")
+                .await?,
+            json!([true, [RESET]]),
+            "the first link answered first, and its address was never the page's"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// Back pressed while a link's page is on its way: the page Back brings
+/// stays, and the link's, coming late, is left out (src/islands/latest.rs).
+#[tokio::test]
+async fn a_late_page_of_moves_before_back_stays_out() {
+    browse(|page| async move {
+        page.open("/").await?;
+        page.mark().await?;
+        page.add_link(RESET).await?;
+        page.move_to("#e2e-link", RESET).await?;
+        page.eval(
+            "window.__e2eLate = false;
+             addEventListener('htmx:finally:request', event => {
+                 if (event.detail?.ctx?.request?.action?.includes('e2e-late')) window.__e2eLate = true;
+             })",
+        )
+        .await?;
+        page.answer_with(
+            "/reset?token=e2e-late",
+            "window.__e2eAsked = true;
+             await new Promise(done => {
+                 const started = Date.now();
+                 const wait = () => window.__e2eBack || Date.now() - started > 10000
+                     ? done() : setTimeout(wait, 20);
+                 wait();
+             });
+             return original(...args);",
+        )
+        .await?;
+        page.add_link("/reset?token=e2e-late").await?;
+        page.press("#e2e-link").await?;
+        page.until(
+            "the link's request on its way",
+            "return window.__e2eAsked === true",
+        )
+        .await?;
+        page.eval("history.back()").await?;
+        page.until(
+            "the home page back",
+            "return location.pathname === '/' && !document.querySelector('form[action=\"/reset\"]')",
+        )
+        .await?;
+        page.eval("window.__e2eBack = true").await?;
+        page.until(
+            "the late answer come",
+            "return window.__e2eLate === true",
+        )
+        .await?;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(page.in_place().await?, "no full load");
+        assert_eq!(page.path().await?, "/", "the address Back's");
+        assert_eq!(
+            page.eval("return !!document.querySelector('form[action=\"/reset\"]')")
+                .await?,
+            Value::Bool(false),
+            "the page Back's"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// A form refused low on a long page: its line and its field are on the
+/// screen, not left under the window's foot with the page at its top
+/// (`focused_field_below`, src/islands/scroll.rs).
+#[tokio::test]
+async fn a_refusal_low_on_the_page_moves_it_into_sight() {
+    browse(|page| async move {
+        page.viewport(800, 500).await?;
+        let email = mailbox("refusal");
+        page.sign_up("Ana", &email).await?;
+        page.sign_in(&email, PASSWORD).await?;
+        page.open("/account").await?;
+        page.mark().await?;
+        page.allow_failed_load(400, "/account/password");
+        page.type_into("#current", "not the password").await?;
+        page.type_into("#password", "another long password").await?;
+        page.press("form[action='/account/password'] button[type=submit]")
+            .await?;
+        page.until_saying(
+            "the refusal's line and field in sight",
+            "const seen = id => {
+                 const place = document.getElementById(id)?.getBoundingClientRect();
+                 return !!place && place.top >= 0 && place.bottom <= innerHeight;
+             };
+             return document.activeElement?.id === 'current'
+                 && seen('current') && seen('password-problem')",
+            Some(
+                "return { y: scrollY, height: innerHeight, focus: document.activeElement?.id,
+                          line: document.getElementById('password-problem')?.getBoundingClientRect().top }",
+            ),
+            Duration::from_secs(10),
+        )
+        .await?;
+        assert!(page.in_place().await?, "refused in place");
         Ok(())
     })
     .await;
@@ -425,6 +656,11 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
                 "a gateway's error",
                 "return new Response('<!doctype html><title>502</title><h1>Bad gateway</h1>',
                      { status: 502, headers: { 'Content-Type': 'text/html' } });",
+            ),
+            (
+                "the proxy's own error, a status the form doesn't name",
+                "return new Response('<!doctype html><title>522</title><h1>Timed out</h1>',
+                     { status: 522, headers: { 'Content-Type': 'text/html' } });",
             ),
             ("no answer", "throw new TypeError('Failed to fetch');"),
         ] {
@@ -859,7 +1095,7 @@ async fn a_reload_comes_back_where_it_was_scrolled() {
 
 /// A move to an address with a `#` is left where it went: `Navigation`'s
 /// second "to the top", a frame after the swap, is for a move without one
-/// (`to_the_top`, src/islands.rs). A scroll made in the frame the swap
+/// (`to_the_top`, src/islands/scroll.rs). A scroll made in the frame the swap
 /// lands stands with the `#`, and goes back to the top without it.
 #[tokio::test]
 async fn a_move_to_an_anchor_is_left_where_it_went() {

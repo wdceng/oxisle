@@ -5,7 +5,7 @@
 //! app on this stack keeps its photos.
 //!
 //! - The browser shrinks a large photo before it goes ([`SHRINK_SIDE`],
-//!   [`SHRINK_UNDER`], the `shrink` in src/islands.rs), so a phone's 4 to 8
+//!   [`SHRINK_UNDER`], src/islands/shrink.rs), so a phone's 4 to 8
 //!   MB photo doesn't go up over mobile data. Where no WASM runs, the
 //!   original goes, up to [`MAX_BYTES`].
 //! - The server decodes whatever comes, that being its check: a JPEG, a
