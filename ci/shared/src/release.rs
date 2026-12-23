@@ -23,11 +23,16 @@ const TRY_DATABASE: &str = "target/release-try.sqlite";
 /// The release build into its own site folder, files hashed, the front
 /// end alone where `front_only`: its exit.
 pub fn built(root: &Path, release: &Release, front_only: bool) -> Result<u8> {
+    built_into(root, release, release.site_root, front_only)
+}
+
+/// The same build into the site folder `site_root`.
+pub fn built_into(root: &Path, release: &Release, site_root: &str, front_only: bool) -> Result<u8> {
     let mut build = steps::command("cargo");
     build
         .current_dir(root)
         .env("LEPTOS_HASH_FILES", "true")
-        .env("LEPTOS_SITE_ROOT", release.site_root)
+        .env("LEPTOS_SITE_ROOT", site_root)
         .args(["leptos", "build", "--release"]);
     if release.split {
         build.arg("--split");

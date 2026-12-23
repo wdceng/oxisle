@@ -4,9 +4,11 @@
 
 mod advisories;
 mod app_for;
+mod bundle;
 mod carry;
 mod categories;
 mod check;
+mod dev;
 mod dist;
 mod git;
 mod glob;
@@ -22,6 +24,7 @@ mod notes;
 mod opaque;
 mod placeholder;
 mod prepare;
+mod probe;
 mod push;
 mod release;
 mod run;
@@ -31,6 +34,7 @@ mod screens;
 mod settings;
 mod sign_in;
 mod site;
+mod split;
 mod steps;
 mod units;
 mod wait;
@@ -40,8 +44,8 @@ mod watcher;
 mod words;
 
 pub use settings::{
-    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Prepare, Release, Scan, Screens,
-    Settings, SignIn, Site, Tauri, Units,
+    Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Native, Prepare, Release, Scan,
+    Screens, Settings, SignIn, Site, Tauri, Units,
 };
 
 use std::{ffi::OsString, process::ExitCode};

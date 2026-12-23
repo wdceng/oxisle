@@ -874,12 +874,9 @@ pub(crate) fn boot_emulator(
     };
     let mut chrome = version()?;
     if let Some(low_chrome) = low_chrome {
-        // The low bar's Chrome is the image's own, the Play Store off.
-        if chrome != low_chrome {
-            return Err(format!(
-                "the low bar's Chrome is {chrome} on {avd}, not {low_chrome} (docs/prerequisites.md, the low bar)"
-            ));
-        }
+        chrome = low_chrome_ready(avd, &chrome, low_chrome, version, |args| {
+            adb_must(dir, &device, args).map(|_| ())
+        })?;
     } else {
         // The engine as new as the Play Store makes it, then held: an
         // update mid-lane left the lane's driver behind. Watched until its
@@ -913,6 +910,51 @@ pub(crate) fn boot_emulator(
         booted.driver = chromedriver(&chrome, engine)?;
     }
     Ok(booted)
+}
+
+/// The low bar's Chrome made the image's own: the Play Store turned off
+/// first, so no update comes back; where Chrome is newer than the floor,
+/// its updates uninstalled and its version read again; refused unless it
+/// is then the floor. Its major on success.
+fn low_chrome_ready(
+    avd: &str,
+    chrome: &str,
+    low_chrome: &str,
+    version: impl Fn() -> Result<String, String>,
+    on_device: impl Fn(&[&str]) -> Result<(), String>,
+) -> Result<String, String> {
+    on_device(&[
+        "shell",
+        "pm",
+        "disable-user",
+        "--user",
+        "0",
+        "com.android.vending",
+    ])?;
+    let newer = matches!(
+        (chrome.parse::<u32>(), low_chrome.parse::<u32>()),
+        (Ok(chrome), Ok(floor)) if chrome > floor
+    );
+    let chrome = if newer {
+        eprintln!(
+            "{avd}'s Chrome is {chrome}, above the floor's {low_chrome}: its updates uninstalled"
+        );
+        on_device(&[
+            "shell",
+            "pm",
+            "uninstall-system-updates",
+            "com.android.chrome",
+        ])?;
+        version()?
+    } else {
+        chrome.to_owned()
+    };
+    if chrome != low_chrome {
+        return Err(format!(
+            "the low bar's Chrome is {chrome} on {avd}, not {low_chrome} (docs/prerequisites.md, the low bar)"
+        ));
+    }
+    Ok(chrome)
 }
 
 /// The chromedriver of Android's Chrome or webview (`engine`) at major
@@ -1030,6 +1072,56 @@ mod tests {
         ));
         assert!(!an_emulator_listed("emulator-5560\tbootloader\n"));
         assert!(!an_emulator_listed(""));
+    }
+
+    /// The low bar's Chrome with these versions read after any uninstall:
+    /// what it ended as, and the adb calls made.
+    fn low_ready(chrome: &str, after: &str) -> (Result<String, String>, Vec<String>) {
+        let calls = std::cell::RefCell::new(Vec::new());
+        let ready = low_chrome_ready(
+            "android-low",
+            chrome,
+            "124",
+            || Ok(after.to_owned()),
+            |args| {
+                calls.borrow_mut().push(args.join(" "));
+                Ok(())
+            },
+        );
+        (ready, calls.into_inner())
+    }
+
+    #[test]
+    fn the_low_bars_chrome_is_brought_down_to_its_floor() {
+        let off = "shell pm disable-user --user 0 com.android.vending";
+        let down = "shell pm uninstall-system-updates com.android.chrome";
+        assert_eq!(
+            low_ready("124", "-"),
+            (Ok("124".to_owned()), vec![off.to_owned()])
+        );
+        assert_eq!(
+            low_ready("147", "124"),
+            (Ok("124".to_owned()), vec![off.to_owned(), down.to_owned()])
+        );
+        let (stuck, calls) = low_ready("147", "131");
+        assert_eq!(
+            stuck,
+            Err("the low bar's Chrome is 131 on android-low, not 124 (docs/prerequisites.md, the low bar)".to_owned())
+        );
+        assert_eq!(calls, [off, down]);
+        let (below, calls) = low_ready("120", "-");
+        assert!(below.is_err_and(|said| said.contains("is 120 on android-low")));
+        assert_eq!(calls, [off]);
+
+        // A refused adb call stops the lane before the version is read.
+        let refused = low_chrome_ready(
+            "android-low",
+            "147",
+            "124",
+            || Ok("124".to_owned()),
+            |args| Err(format!("adb {}: refused", args.join(" "))),
+        );
+        assert_eq!(refused, Err(format!("adb {off}: refused")));
     }
 
     #[test]

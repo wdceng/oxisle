@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Lanes, Settings, app_for, nextest, running, site, steps};
+use crate::{Lanes, Native, Settings, app_for, nextest, running, site, steps};
 
 use super::{
     devices::{self, Booted, Ran, last_lines, pause, reports_since, run},
@@ -50,7 +50,15 @@ pub struct Start<'a> {
     grants: &'static [&'static str],
 }
 
-/// The lane `lane`'s start, its files in `dir`; refused where the project
+/// The native apps' settings where `lane` is one of their lanes.
+pub fn native_of(settings: &Settings, lane: &str) -> Option<Native> {
+    settings
+        .native
+        .filter(|native| native.lanes.contains(&lane))
+}
+
+/// The lane `lane`'s start, its files in `dir`: the native apps' where it
+/// is one of their lanes, else the Tauri app's; refused where the project
 /// has no Tauri app or its config names no id.
 pub fn start<'a>(
     root: &Path,
@@ -59,8 +67,17 @@ pub fn start<'a>(
     lane: &str,
     dir: &'a Path,
 ) -> Result<Start<'a>, String> {
-    let (Some(folder), Some(tauri)) = (settings.app, settings.tauri) else {
-        return Err("no Tauri app in the settings (app, tauri)".to_owned());
+    let (app_id, activity, grants) = if let Some(native) = native_of(settings, lane) {
+        (native.app_id.to_owned(), native.activity, &[][..])
+    } else {
+        let (Some(folder), Some(tauri)) = (settings.app, settings.tauri) else {
+            return Err("no Tauri app in the settings (app, tauri)".to_owned());
+        };
+        (
+            app_for::identifier(&root.join(folder))?,
+            tauri.activity,
+            tauri.grants,
+        )
     };
     Ok(Start {
         dir,
@@ -68,10 +85,101 @@ pub fn start<'a>(
             .join(site::TARGET)
             .join("kept")
             .join(kept_kind(lanes, lane)),
-        app_id: app_for::identifier(&root.join(folder))?,
-        activity: tauri.activity,
-        grants: tauri.grants,
+        app_id,
+        activity,
+        grants,
     })
+}
+
+/// A native app's debug build for the lane's device, its output in the
+/// lane's folder `dir`: the `.app` for the Simulator, or the `.apk`.
+pub fn native_built(
+    root: &Path,
+    native: &Native,
+    device: &Given,
+    dir: &Path,
+) -> Result<PathBuf, String> {
+    match device {
+        Given::Simulator(_) => {
+            let (project, scheme, _) = native
+                .ios
+                .ok_or("a native iOS lane with no Xcode project (native.ios)")?;
+            let derived = dir.join("derived");
+            let project = root.join(project).display().to_string();
+            let derived_path = derived.display().to_string();
+            let built = run(
+                dir,
+                "xcodebuild",
+                &[
+                    "build",
+                    "-project",
+                    &project,
+                    "-scheme",
+                    scheme,
+                    "-configuration",
+                    "Debug",
+                    "-sdk",
+                    "iphonesimulator",
+                    "-derivedDataPath",
+                    &derived_path,
+                ],
+                None,
+            )?;
+            let _ = fs::write(dir.join("build.txt"), built.said());
+            if !built.ok {
+                return Err(format!(
+                    "the native iPhone app's build failed: {} ({}/build.txt)",
+                    last_lines(&built.said(), 1),
+                    dir.display()
+                ));
+            }
+            kept(&derived.join("Build/Products/Debug-iphonesimulator"), "app").ok_or_else(|| {
+                format!("the native iPhone app's build left no .app in {derived_path}")
+            })
+        }
+        Given::Emulator { .. } => {
+            let (gradle, _, java) = native
+                .android
+                .ok_or("a native Android lane with no Gradle project (native.android)")?;
+            let gradle = root.join(gradle);
+            let java = table::set("JAVA_HOME").unwrap_or_else(|| app_for::java_home(java));
+            let mut build = steps::command(gradle.join("gradlew"));
+            build
+                .arg("-p")
+                .arg(&gradle)
+                .arg("assembleDebug")
+                .env("ANDROID_HOME", devices::android_sdk())
+                .env("JAVA_HOME", java);
+            let out = dir.join("build.txt");
+            let file =
+                fs::File::create(&out).map_err(|error| format!("{}: {error}", out.display()))?;
+            let err = file.try_clone().map_err(|error| error.to_string())?;
+            build
+                .stdout(file)
+                .stderr(err)
+                .stdin(std::process::Stdio::null());
+            match steps::run(&mut build, None).map_err(|error| format!("{error:#}"))? {
+                steps::Outcome::Exited(status) if status.success() => {}
+                steps::Outcome::Stopped => return Err(devices::STOPPED.to_owned()),
+                _ => {
+                    return Err(format!(
+                        "the native Android app's build failed: {} ({})",
+                        last_lines(&nextest::read(&out), 1),
+                        out.display()
+                    ));
+                }
+            }
+            let apk = gradle.join("app/build/outputs/apk/debug/app-debug.apk");
+            if apk.is_file() {
+                Ok(apk)
+            } else {
+                Err(format!(
+                    "the native Android app's build left no {}",
+                    apk.display()
+                ))
+            }
+        }
+    }
 }
 
 impl Start<'_> {

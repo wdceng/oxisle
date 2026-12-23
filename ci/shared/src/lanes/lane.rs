@@ -115,6 +115,8 @@ struct AppRun<'a> {
     start: app::Start<'a>,
     /// The app built for the lane's site, copied into the lane's built/.
     built: Option<PathBuf>,
+    /// The native apps' settings where the lane runs them, not the Tauri app.
+    native: Option<crate::Native>,
 }
 
 /// The lane's folder under target/e2e: its name, or `<lane>-release` for
@@ -159,6 +161,7 @@ fn held_run(
             release,
             start: app::start(root, settings, lanes, lane, &dir)?,
             built: None,
+            native: app::native_of(settings, lane),
         }),
         None => None,
     };
@@ -329,7 +332,16 @@ impl Lane<'_> {
     /// copied into the lane's built/ before the turn is let go; or the
     /// refusal with app-for's last word.
     fn build_app(&mut self) -> Result<(), String> {
-        if self.app.is_none() {
+        let Some(app) = &self.app else {
+            return Ok(());
+        };
+        if let (Some(native), Some(device)) = (app.native, &self.device) {
+            let built = app::built_in_turn(self.root, &self.dir.join("built"), || {
+                app::native_built(self.root, &native, device, self.dir)
+            })?;
+            if let Some(app) = &mut self.app {
+                app.built = Some(built);
+            }
             return Ok(());
         }
         let (platform, failed) = match &self.device {
@@ -387,7 +399,8 @@ impl Lane<'_> {
         let used = devices::use_of(self.lanes, self.named.lane)?;
         let holder = claim::holder(self.root, self.named.lane);
         let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used, &holder)?;
-        if !booted.driver.is_empty() {
+        // Under Appium, an emulator's chromedriver is not the lane's driver.
+        if !booted.driver.is_empty() && !self.appium() {
             self.driver = vec![
                 booted.driver.clone(),
                 format!("--port={}", self.ports.driver),
@@ -505,7 +518,14 @@ impl Lane<'_> {
         let file = File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let err = file.try_clone().map_err(|error| error.to_string())?;
         let mut args: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
-        args.extend(["-E".to_owned(), self.lanes.boot_test.to_owned()]);
+        // A native lane boots by its apps' own test: the browser's would open
+        // a web page inside the app.
+        let boot = self
+            .app
+            .as_ref()
+            .and_then(|app| app.native)
+            .map_or(self.lanes.boot_test, |native| native.boot_test);
+        args.extend(["-E".to_owned(), boot.to_owned()]);
         let mut command = self.nextest(&args);
         command.stdout(file).stderr(err);
         match steps::run(&mut command, None).map_err(|error| format!("{error:#}"))? {

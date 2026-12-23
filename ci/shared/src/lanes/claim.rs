@@ -78,11 +78,17 @@ fn whose(said: &str) -> String {
 
 /// The claims' folder: SHARED_CI_DEVICES_DIR's, else the user's own.
 fn folder() -> Result<PathBuf, String> {
-    match set(FOLDER_VARIABLE) {
+    cache_folder(FOLDER, FOLDER_VARIABLE)
+}
+
+/// One of shared CI's folders a Mac, every repo's: `variable`'s where set
+/// (the tests'), else `sub` under the user's home.
+pub(crate) fn cache_folder(sub: &str, variable: &str) -> Result<PathBuf, String> {
+    match set(variable) {
         Some(folder) => Ok(PathBuf::from(folder)),
         None => log::home()
-            .map(|home| home.join(FOLDER))
-            .map_err(|error| format!("no folder for the devices' claims: {error}")),
+            .map(|home| home.join(sub))
+            .map_err(|error| format!("no folder {sub}: {error:#}")),
     }
 }
 

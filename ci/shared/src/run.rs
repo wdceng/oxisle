@@ -3,7 +3,10 @@
 //!
 //! - `--app`, `--no-app`: the app's Rust tests run, or not; else they run
 //!   where the app's folder (or a file its tests read) differs from main
-//!   since the branch left it.
+//!   since the branch left it. The native apps' unit tests follow the same
+//!   flags, else run where a path of theirs changed.
+//! - `--on <host>`: the same run started in that Mac's run checkout, apart
+//!   from the terminal, its output in `/tmp/<name>-run-<hash>.txt` there.
 //! - `--lane none|all|<filter>`: the project's browser lane (its `lane_command`);
 //!   by default the hash's lane note's filter where the branch changed a
 //!   browser path (red where it has none), else none.
@@ -45,7 +48,7 @@ use crate::{
     units, wasm,
 };
 
-const USAGE: &str = "usage: cargo xtask run <hash> <branch> [--app|--no-app] [--lane none|all|<filter>] [--carried-from <hash> <why>], from its checkout";
+const USAGE: &str = "usage: cargo xtask run <hash> <branch> [--on <host>] [--app|--no-app] [--lane none|all|<filter>] [--carried-from <hash> <why>], from its checkout";
 
 /// The run ended with this exit code, its words already said.
 #[derive(Debug)]
@@ -90,6 +93,8 @@ struct Flags {
     app: Option<bool>,
     lane: Lane,
     carry: Option<(String, String)>,
+    /// `--on <host>`: started on that Mac instead, apart from the terminal.
+    on: Option<String>,
 }
 
 /// The words after `run`; `None` where they are wrong.
@@ -110,10 +115,19 @@ fn flags(rest: &[OsString]) -> Option<Flags> {
         app: None,
         lane: Lane::None,
         carry: None,
+        on: None,
     };
     while let Some((word, after)) = rest.split_first() {
         rest = after;
         match *word {
+            "--on" if flags.on.is_none() => {
+                let (host, after) = rest.split_first()?;
+                if !steps::plain(host, ".-_@") {
+                    return None;
+                }
+                flags.on = Some((*host).to_owned());
+                rest = after;
+            }
             "--app" => flags.app = Some(true),
             "--no-app" => flags.app = Some(false),
             "--lane" => {
@@ -142,10 +156,17 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("{USAGE}");
         return Ok(2);
     };
+    if let Some(host) = &flags.on {
+        return Ok(started_on(settings, host, &flags, args));
+    }
     let root = git::root().map_err(|error| halt(2, &format!("{error:#}")));
-    let outcome = root.and_then(|root| match hop::to(&root, args)? {
-        Hop::Stopped => Err(halt(130, "stopped before the run")),
-        Hop::Here => Run::start(settings, root, flags),
+    let outcome = root.and_then(|root| {
+        let root = in_run_repo(settings, root);
+        fetched_for_hop(&root, &flags);
+        match hop::to(&root, args)? {
+            Hop::Stopped => Err(halt(130, "stopped before the run")),
+            Hop::Here => Run::start(settings, root, flags),
+        }
     });
     match outcome {
         Ok(code) => Ok(code),
@@ -153,6 +174,84 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
             Some(Halt(code)) => Ok(*code),
             None => Err(error),
         },
+    }
+}
+
+/// The run started on the Mac `host` in its run checkout, the same words
+/// but `--on`, apart from the terminal; its output in
+/// `/tmp/<name>-run-<hash>.txt` there. 0 started, 1 not.
+fn started_on(settings: &Settings, host: &str, flags: &Flags, args: &[OsString]) -> u8 {
+    // The one `--on` the flags read: before `--carried-from`, whose reason
+    // keeps every word after it.
+    let mut words = Vec::new();
+    let mut dropping = true;
+    let mut rest = args.iter().map(|arg| arg.to_string_lossy());
+    while let Some(word) = rest.next() {
+        if dropping && word == "--on" {
+            rest.next();
+            dropping = false;
+        } else {
+            dropping &= word != "--carried-from";
+            words.push(log::quoted(&word));
+        }
+    }
+    let file: String = flags
+        .hash
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let out = format!("/tmp/{}-run-{file}.txt", settings.name);
+    let command = log::quoted(&format!("cargo xtask {}", words.join(" ")));
+    let remote = format!(
+        "cd {} && (nohup zsh -lc {command} > {out} 2>&1 < /dev/null &)",
+        log::quoted(settings.run_repo)
+    );
+    match steps::on_host(host, &remote) {
+        Ok(()) => {
+            println!(
+                "shared-ci run: {} started on {host}, its output {host}:{out}",
+                flags.hash
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("shared-ci run: {error}");
+            1
+        }
+    }
+}
+
+/// The run repo where `run` was started on the run Mac in another checkout
+/// (the project's own folder), so the run never touches that folder; once
+/// hopped, on another Mac, or with no run repo, `root` itself.
+fn in_run_repo(settings: &Settings, root: PathBuf) -> PathBuf {
+    if env::var_os(hop::MARK).is_some() {
+        return root;
+    }
+    let Ok(notes::Runs::Here(repo)) = notes::runs(settings) else {
+        return root;
+    };
+    match (repo.canonicalize(), root.canonicalize()) {
+        (Ok(there), Ok(here)) if there != here && there.join(".git").exists() => {
+            println!("shared-ci run: in {} (the run repo)", there.display());
+            there
+        }
+        _ => root,
+    }
+}
+
+/// The branch fetched where the hash is not in the checkout yet, so the
+/// hop finds its xtask; once hopped, or where the fetch fails, nothing
+/// more (the hop names a hash still missing).
+fn fetched_for_hop(root: &Path, flags: &Flags) {
+    if std::env::var_os(hop::MARK).is_some() {
+        return;
+    }
+    if git::full_hash(root, &flags.hash).is_ok() {
+        return;
+    }
+    if let Err(error) = git(root, &["fetch", "-q", "origin", &flags.branch]) {
+        eprintln!("shared-ci run: {} not fetched: {error:#}", flags.branch);
     }
 }
 
@@ -396,6 +495,9 @@ impl<'a> Run<'a> {
                 self.units(app, &tauri)?;
             }
         }
+        if let Some(native) = self.settings.native {
+            self.native_units(&native, flags.app)?;
+        }
 
         self.advisories()?;
 
@@ -492,40 +594,87 @@ impl<'a> Run<'a> {
     /// on the SDK and the Java the app's Android build takes.
     fn units(&mut self, app: &str, tauri: &crate::Tauri) -> Result<()> {
         if let Some((project, scheme, simulator)) = tauri.units.ios {
-            let out = self.kept("ios-unit");
-            let mut tests = self.command("xcodebuild");
-            tests
-                .args(["test", "-project"])
-                .arg(self.root.join(app).join(project))
-                .args(["-scheme", scheme, "-destination"])
-                .arg(format!("platform=iOS Simulator,name={simulator}"));
-            let status = self.step(tests, &out)?;
-            let counts = units::xcode_counts(&read(&out));
-            self.unit_line("ios-unit", &out, status, counts)?;
+            let project = self.root.join(app).join(project);
+            self.ios_unit("ios-unit", &project, scheme, simulator)?;
         }
         if let Some(task) = tauri.units.android {
-            let out = self.kept("android-unit");
-            let android = self.root.join(app).join("gen/android");
-            let java =
-                lanes::set("JAVA_HOME").unwrap_or_else(|| crate::app_for::java_home(tauri.java));
-            let mut tests = self.command(android.join("gradlew"));
-            tests
-                .arg("-p")
-                .arg(&android)
-                .arg(task)
-                .env("ANDROID_HOME", lanes::android_sdk())
-                .env("JAVA_HOME", java);
-            let results = android.join("app/build/test-results").join(task);
-            // An earlier build's results never counted as this one's.
-            if results.exists() {
-                fs::remove_dir_all(&results)
-                    .with_context(|| format!("{} not removed", results.display()))?;
+            // wry's Kotlin, which the tests compile against, is written by
+            // the app's Android build alone (never committed, never Gradle's).
+            let here = self.root.join(app);
+            let made = lanes::in_build_turn(&self.root, || {
+                crate::app_for::android_build(&here, tauri, "http://localhost")
+                    .map_err(crate::app_for::Failed::said)
+            });
+            match made {
+                Ok(()) => {}
+                Err(said) if said == lanes::STOPPED => return Err(self.stopped()),
+                Err(said) => {
+                    return self.line(
+                        "android-unit",
+                        Verdict::Red,
+                        &format!("the app's Android build failed: {said}"),
+                    );
+                }
             }
-            let status = self.step(tests, &out)?;
-            let counts = units::gradle_counts(&results);
-            self.unit_line("android-unit", &out, status, counts)?;
+            let android = self.root.join(app).join("gen/android");
+            self.android_unit("android-unit", &android, task, tauri.java)?;
         }
         Ok(())
+    }
+
+    /// The native apps' own unit tests (`Native`), where a path of theirs
+    /// changed or the `--app` flag says so: the same runs as the Tauri
+    /// app's, from the project's root.
+    fn native_units(&mut self, native: &crate::Native, flag: Option<bool>) -> Result<()> {
+        if !flag.unwrap_or_else(|| self.changed_from_main(native.paths)) {
+            return Ok(());
+        }
+        if let Some((project, scheme, simulator)) = native.ios {
+            let project = self.root.join(project);
+            self.ios_unit("native-ios-unit", &project, scheme, simulator)?;
+        }
+        if let Some((gradle, task, java)) = native.android {
+            let gradle = self.root.join(gradle);
+            self.android_unit("native-android-unit", &gradle, task, java)?;
+        }
+        Ok(())
+    }
+
+    /// Swift's unit tests by `xcodebuild test` on their Simulator, a line.
+    fn ios_unit(&mut self, run: &str, project: &Path, scheme: &str, simulator: &str) -> Result<()> {
+        let out = self.kept(run);
+        let mut tests = self.command("xcodebuild");
+        tests
+            .args(["test", "-project"])
+            .arg(project)
+            .args(["-scheme", scheme, "-destination"])
+            .arg(format!("platform=iOS Simulator,name={simulator}"));
+        let status = self.step(tests, &out)?;
+        let counts = units::xcode_counts(&read(&out));
+        self.unit_line(run, &out, status, counts)
+    }
+
+    /// Kotlin's unit tests by the Gradle project's own wrapper on the JVM,
+    /// the SDK and the Java the Android builds take, a line.
+    fn android_unit(&mut self, run: &str, gradle: &Path, task: &str, java: u32) -> Result<()> {
+        let out = self.kept(run);
+        let java = lanes::set("JAVA_HOME").unwrap_or_else(|| crate::app_for::java_home(java));
+        let mut tests = self.command(gradle.join("gradlew"));
+        tests
+            .arg("-p")
+            .arg(gradle)
+            .arg(task)
+            .env("ANDROID_HOME", lanes::android_sdk())
+            .env("JAVA_HOME", java);
+        let results = gradle.join("app/build/test-results").join(task);
+        // An earlier build's results never counted as this one's.
+        if results.exists() {
+            fs::remove_dir_all(&results)
+                .with_context(|| format!("{} not removed", results.display()))?;
+        }
+        let status = self.step(tests, &out)?;
+        let counts = units::gradle_counts(&results);
+        self.unit_line(run, &out, status, counts)
     }
 
     /// A phone's unit tests' line: green with tests run, none failed, exit 0.
@@ -681,6 +830,20 @@ impl<'a> Run<'a> {
             && self.changed_since(&base, self.settings.app_sources)
     }
 
+    /// Whether the branch changed one of `paths` since it left main; every
+    /// path where there is no main to compare with.
+    fn changed_from_main(&self, paths: &[&str]) -> bool {
+        git(
+            &self.root,
+            &[
+                "merge-base",
+                &format!("origin/{}", self.settings.main),
+                "HEAD",
+            ],
+        )
+        .map_or(true, |base| self.changed_since(&base, paths))
+    }
+
     /// Whether the branch changed a browser path since it left main.
     fn browser_changed(&self) -> bool {
         if self.settings.lane.is_none() || self.settings.browser_paths.is_empty() {
@@ -775,7 +938,15 @@ fn filter_ran(wanted: &str, lines: &[String]) -> bool {
             filter.is_empty()
                 && !matches!(
                     field(line, 5),
-                    "suite" | "wasm" | "lint" | "app" | "ios-unit" | "android-unit" | "advisories"
+                    "suite"
+                        | "wasm"
+                        | "lint"
+                        | "app"
+                        | "ios-unit"
+                        | "android-unit"
+                        | "native-ios-unit"
+                        | "native-android-unit"
+                        | "advisories"
                 )
         } else {
             filter == wanted

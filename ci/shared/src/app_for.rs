@@ -360,24 +360,8 @@ fn dsym_binary(build: &Path, name: &str) -> Result<PathBuf, String> {
 /// The Android APK for the emulators' arm64: the SDK shared CI's lanes use,
 /// NDK_HOME or the SDK's newest NDK, and JAVA_HOME or the settings' Java.
 fn android(here: &Path, tauri: &Tauri, address: &str) -> Result<PathBuf, Failed> {
-    let config = site_config(here, tauri, Config::Android, address)?;
+    android_build(here, tauri, address)?;
     let profile = Profile::of_the_run();
-    let sdk = lanes::android_sdk();
-    let ndk = lanes::android_ndk()?;
-    let java = lanes::set("JAVA_HOME").unwrap_or_else(|| java_home(tauri.java));
-    eprintln!(
-        "== building the Android app ({}) for {address}",
-        profile.name
-    );
-    let mut build = cargo_tauri(here, &["android", "build"]);
-    build
-        .args(profile.flags)
-        .args(["--apk", "--target", "aarch64", "--config"])
-        .arg(&config)
-        .env("ANDROID_HOME", &sdk)
-        .env("NDK_HOME", ndk)
-        .env("JAVA_HOME", java);
-    built(&here.join("target/app-build-android.log"), &mut build)?;
     let outputs = here.join("gen/android/app/build/outputs/apk");
     let newest = |ending: String| {
         lanes::files_under(&outputs, |name| name.ends_with(ending.as_str()))
@@ -398,9 +382,32 @@ fn android(here: &Path, tauri: &Tauri, address: &str) -> Result<PathBuf, Failed>
     ))
 }
 
+/// The Android app built for `address` by Tauri's CLI, which also writes
+/// wry's Kotlin into `gen/android` (its `generated/`, never committed).
+pub(crate) fn android_build(here: &Path, tauri: &Tauri, address: &str) -> Result<(), Failed> {
+    let config = site_config(here, tauri, Config::Android, address)?;
+    let profile = Profile::of_the_run();
+    let sdk = lanes::android_sdk();
+    let ndk = lanes::android_ndk()?;
+    let java = lanes::set("JAVA_HOME").unwrap_or_else(|| java_home(tauri.java));
+    eprintln!(
+        "== building the Android app ({}) for {address}",
+        profile.name
+    );
+    let mut build = cargo_tauri(here, &["android", "build"]);
+    build
+        .args(profile.flags)
+        .args(["--apk", "--target", "aarch64", "--config"])
+        .arg(&config)
+        .env("ANDROID_HOME", &sdk)
+        .env("NDK_HOME", ndk)
+        .env("JAVA_HOME", java);
+    built(&here.join("target/app-build-android.log"), &mut build)
+}
+
 /// `cargo tauri <words>` in the app's folder, its own target (never a
 /// CARGO_TARGET_DIR the caller set).
-fn cargo_tauri(here: &Path, words: &[&str]) -> std::process::Command {
+pub(crate) fn cargo_tauri(here: &Path, words: &[&str]) -> std::process::Command {
     let mut command = steps::command("cargo");
     command
         .arg("tauri")
@@ -412,7 +419,7 @@ fn cargo_tauri(here: &Path, words: &[&str]) -> std::process::Command {
 
 /// The build run as a step (a TERM stops it), its output in `log`, shown
 /// when it fails.
-fn built(log: &Path, command: &mut std::process::Command) -> Result<(), Failed> {
+pub(crate) fn built(log: &Path, command: &mut std::process::Command) -> Result<(), Failed> {
     let out = File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let err = out
         .try_clone()

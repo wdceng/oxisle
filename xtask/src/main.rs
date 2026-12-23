@@ -379,6 +379,7 @@ fn main() -> ExitCode {
             try_port: 5153,
             try_copies: false,
         }),
+        native: None,
         // The scan's site on 5181, its Mailpit on 1121 and 8121, between
         // the lanes' ports.
         scan: Some(Scan {

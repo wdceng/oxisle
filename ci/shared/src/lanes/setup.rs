@@ -1,4 +1,6 @@
-//! `setup`: this Mac readied for the lanes the settings name. The low
+//! `setup`: this Mac readied for the project. Its toolchain checked: the
+//! wasm32 target, cargo-leptos, sqlx-cli and Node, each where the settings
+//! need it. Then the lanes the settings name, where they have any. The low
 //! bar's browsers at their floors and the beta Chrome are fetched where
 //! missing, each into the folder its lane reads (`E2E_LOW`, `E2E_BETA`, else
 //! the Mac's caches): Chrome for Testing with its chromedriver, Firefox
@@ -11,7 +13,7 @@ use std::{
     process::Stdio,
 };
 
-use crate::{Device, Lanes, steps};
+use crate::{Device, Lanes, Settings, steps};
 
 use super::{devices, drivers};
 
@@ -41,12 +43,19 @@ const BETA_APPS: [(&str, &str, &str); 3] = [
     ),
 ];
 
-/// The word: 0 with everything there, 1 where something is missing or
-/// not fetched.
-pub fn setup(lanes: &Lanes) -> u8 {
-    let low = drivers::cache("E2E_LOW", "e2e-floor");
-    let beta = drivers::cache("E2E_BETA", "e2e-beta");
-    let has = |lane: &str| lanes.table.iter().any(|(name, _)| *name == lane);
+/// cargo-leptos as every project holds it (docs/decisions.md).
+const CARGO_LEPTOS: &str = "0.3.13";
+
+/// sqlx-cli where the project prepares its queries' cache.
+const SQLX_CLI: &str = "0.9.1";
+
+/// Node's oldest major the lint runs on.
+const NODE_FLOOR: u32 = 24;
+
+/// The word: the toolchain checked, then the lanes' browsers and devices
+/// where the settings have lanes; 0 with everything there, 1 where
+/// something is missing or not fetched.
+pub fn setup(settings: &Settings) -> u8 {
     let mut missing = 0;
     let mut said = |what: String, ok: bool| {
         println!("{} {what}", if ok { "ok     " } else { "missing" });
@@ -54,6 +63,103 @@ pub fn setup(lanes: &Lanes) -> u8 {
             missing += 1;
         }
     };
+    for (what, ok) in toolchain(settings, &|program, args| {
+        steps::command(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+    }) {
+        said(what, ok);
+    }
+    if let Some(lanes) = settings.lanes {
+        lanes_ready(&lanes, &mut said);
+    }
+    u8::from(missing > 0)
+}
+
+/// The toolchain's lines: the wasm32 target and cargo-leptos at its
+/// version where the project has a front end (`release`), sqlx-cli where
+/// it prepares (`prepare`), Node from its floor where it has npm; each
+/// missing one with how it is had. `ran` is a program's output, `None`
+/// where it failed.
+fn toolchain(
+    settings: &Settings,
+    ran: &dyn Fn(&str, &[&str]) -> Option<String>,
+) -> Vec<(String, bool)> {
+    let version =
+        |out: Option<String>| out.and_then(|out| out.split_whitespace().last().map(str::to_owned));
+    let mut lines = Vec::new();
+    if settings.release.is_some() {
+        let targets = ran("rustup", &["target", "list", "--installed"]).unwrap_or_default();
+        let there = targets
+            .lines()
+            .any(|line| line.trim() == "wasm32-unknown-unknown");
+        let how = if there {
+            ""
+        } else {
+            ": rustup target add wasm32-unknown-unknown"
+        };
+        lines.push((format!("wasm32-unknown-unknown{how}"), there));
+        let found = version(ran("cargo", &["leptos", "--version"]));
+        let there = found.as_deref() == Some(CARGO_LEPTOS);
+        lines.push((
+            with_found("cargo-leptos", CARGO_LEPTOS, found.as_deref(), there),
+            there,
+        ));
+    }
+    if settings.prepare.is_some() {
+        let found = version(ran("cargo", &["sqlx", "--version"]));
+        let there = found.as_deref() == Some(SQLX_CLI);
+        lines.push((
+            with_found("sqlx-cli", SQLX_CLI, found.as_deref(), there),
+            there,
+        ));
+    }
+    if settings.npm {
+        let found = version(ran("node", &["--version"]));
+        let major = found.as_deref().and_then(|found| {
+            found
+                .trim_start_matches('v')
+                .split('.')
+                .next()?
+                .parse::<u32>()
+                .ok()
+        });
+        let there = major.is_some_and(|major| major >= NODE_FLOOR);
+        let found = found.unwrap_or_else(|| "none".to_owned());
+        let how = if there {
+            String::new()
+        } else {
+            format!(" (found {found}): brew install node")
+        };
+        lines.push((format!("node {NODE_FLOOR}+{how}"), there));
+    }
+    lines
+}
+
+/// A tool's line: its version, and where it is not that, what was found
+/// and the prerequisites to follow.
+fn with_found(tool: &str, wanted: &str, found: Option<&str>, there: bool) -> String {
+    if there {
+        format!("{tool} {wanted}")
+    } else {
+        format!(
+            "{tool} {wanted} (found {}): docs/prerequisites.md",
+            found.unwrap_or("none")
+        )
+    }
+}
+
+/// The lanes' browsers fetched where missing, their apps and devices
+/// checked, each a line.
+fn lanes_ready(lanes: &Lanes, said: &mut dyn FnMut(String, bool)) {
+    let low = drivers::cache("E2E_LOW", "e2e-floor");
+    let beta = drivers::cache("E2E_BETA", "e2e-beta");
+    let has = |lane: &str| lanes.table.iter().any(|(name, _)| *name == lane);
     for (lane, floor) in lanes.floors {
         let fetched = match *lane {
             "chrome-low" => chrome(&low, &floor.to_string(), None),
@@ -113,7 +219,6 @@ pub fn setup(lanes: &Lanes) -> u8 {
             _ => {}
         }
     }
-    u8::from(missing > 0)
 }
 
 /// Where the AVDs are: `ANDROID_AVD_HOME`, else `ANDROID_USER_HOME/avd`,

@@ -40,16 +40,18 @@ use crate::{
     log, nextest, running, site, steps, words,
 };
 
-const USAGE: &str = "usage: cargo xtask screens [--turn] [--http(s)://<address>] [--on <host>]";
+const USAGE: &str = "usage: cargo xtask screens [--turn] [--http(s)://<address>] [--on <host>] | --stop [--on <host>]";
 
 /// The word's words: `--turn`, each Simulator's sideways picture too,
 /// after a turn by hand; `--<address>`, the site, one a run; `--on
-/// <host>`, the pictures taken on that Mac.
+/// <host>`, the pictures taken on that Mac; `--stop`, this repo's run
+/// stopped (there, with `--on`).
 #[derive(Debug, PartialEq, Eq)]
 struct Words {
     turn: bool,
     site: Option<String>,
     on: Option<String>,
+    stop: bool,
 }
 
 fn words(given: &[&str]) -> Result<Words, String> {
@@ -57,11 +59,14 @@ fn words(given: &[&str]) -> Result<Words, String> {
         turn: false,
         site: None,
         on: None,
+        stop: false,
     };
     let mut given = given.iter();
     while let Some(option) = given.next() {
         if *option == "--turn" {
             words.turn = true;
+        } else if *option == "--stop" {
+            words.stop = true;
         } else if *option == "--on" {
             let host = given.next().ok_or_else(|| USAGE.to_owned())?;
             if words.on.is_some() || host.starts_with('-') {
@@ -79,6 +84,9 @@ fn words(given: &[&str]) -> Result<Words, String> {
         } else {
             return Err(USAGE.to_owned());
         }
+    }
+    if words.stop && (words.turn || words.site.is_some()) {
+        return Err(USAGE.to_owned());
     }
     Ok(words)
 }
@@ -287,13 +295,26 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
         Ok(root) => root,
         Err(code) => return code,
     };
+    if words.stop {
+        let stopped = match &words.on {
+            Some(on) => remote::stopped(&root, on),
+            None => stopped_here(&root),
+        };
+        return stopped.unwrap_or_else(|said| {
+            eprintln!("shared-ci screens: {said}");
+            1
+        });
+    }
     if let Err(error) = steps::watch_signals() {
         eprintln!("shared-ci screens: {error:#}");
         return 1;
     }
     if let Some(on) = &words.on {
-        let taken = site_for(&root, words.site.as_deref())
-            .and_then(|site| remote::screens(&root, folder, on, &site, words.turn));
+        // The run here holds the word's lock too, so a stop here finds it.
+        let taken = running::take_alone(&root, "screens", std::process::id()).and_then(|_held| {
+            site_for(&root, words.site.as_deref())
+                .and_then(|site| remote::screens(&root, folder, on, &site, words.turn))
+        });
         return match taken {
             Ok(code) => code,
             Err(said) if said == STOPPED || steps::stopped() => 130,
@@ -311,6 +332,37 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
             1
         }
     }
+}
+
+/// How long a stopped run is given to shut down what it booted, in
+/// seconds, unless `SCREENS_STOPPING` says.
+const STOPPING: u64 = 120;
+
+/// This repo's run stopped: a TERM to it alone, so it ends its steps and
+/// shuts down the devices it booted as a stop does, no other repo's
+/// touched; its process tree sent a TERM where it has not ended in
+/// `STOPPING`.
+fn stopped_here(root: &Path) -> Result<u8, String> {
+    let Some(pid) = running::alone_holder(root, "screens") else {
+        println!("shared-ci screens: none running in this repo");
+        return Ok(0);
+    };
+    steps::term(pid);
+    let stopping = lanes::set("SCREENS_STOPPING")
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or(STOPPING);
+    let end = std::time::Instant::now() + Duration::from_secs(stopping);
+    while running::alone_holder(root, "screens").is_some() {
+        if std::time::Instant::now() >= end {
+            steps::stop_tree(pid);
+            return Err(format!(
+                "the run (pid {pid}) did not end in {stopping} s: its processes sent a TERM"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    println!("shared-ci screens: the run (pid {pid}) stopped");
+    Ok(0)
 }
 
 /// The site as another Mac reaches it: the one given, else the dev loop's
@@ -517,7 +569,8 @@ mod tests {
             Ok(Words {
                 turn: true,
                 site: Some("https://example.org".to_owned()),
-                on: None
+                on: None,
+                stop: false
             })
         );
         assert_eq!(
@@ -525,7 +578,8 @@ mod tests {
             Ok(Words {
                 turn: false,
                 site: None,
-                on: None
+                on: None,
+                stop: false
             })
         );
         assert_eq!(
@@ -533,9 +587,21 @@ mod tests {
             Ok(Words {
                 turn: true,
                 site: None,
-                on: Some("m1".to_owned())
+                on: Some("m1".to_owned()),
+                stop: false
             })
         );
+        assert_eq!(
+            words(&["--stop", "--on", "m1"]),
+            Ok(Words {
+                turn: false,
+                site: None,
+                on: Some("m1".to_owned()),
+                stop: true
+            })
+        );
+        assert!(words(&["--stop", "--turn"]).is_err());
+        assert!(words(&["--stop", "--http://a"]).is_err());
         assert!(words(&["--on"]).is_err());
         assert_eq!(
             seen_from_afar("http://localhost:3100", "MacBook-Pro"),

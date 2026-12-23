@@ -161,6 +161,99 @@ pub fn curl(args: &[&str], config: Option<&str>) -> std::io::Result<(bool, Strin
     ))
 }
 
+/// A process's working folder, as lsof names it.
+pub fn cwd_of(pid: u32) -> Option<std::path::PathBuf> {
+    let out = command("lsof")
+        .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix('n'))
+        .map(std::path::PathBuf::from)
+}
+
+/// Whether `text` goes into a shell line as it is: not empty, no leading
+/// `-`, each character a letter, a digit or one of `extra`.
+pub fn plain(text: &str, extra: &str) -> bool {
+    !text.is_empty()
+        && !text.starts_with('-')
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+}
+
+/// `remote`, a shell line, run from home on the Mac `host` (its ssh host):
+/// over ssh, or on this Mac itself in zsh, as ssh would, its own name maybe
+/// not resolving; there a login's environment alone and a group of its own.
+pub fn on_host(host: &str, remote: &str) -> Result<(), String> {
+    let mut start = if crate::log::mac_of().eq_ignore_ascii_case(host) {
+        let home = crate::log::home().map_err(|error| error.to_string())?;
+        let mut zsh = command("zsh");
+        zsh.args(["-c", remote])
+            .current_dir(home)
+            .env_clear()
+            .envs(env::vars_os().filter(|(name, _)| {
+                [
+                    "HOME",
+                    "PATH",
+                    "USER",
+                    "LOGNAME",
+                    "SHELL",
+                    "LANG",
+                    "TMPDIR",
+                    "SSH_AUTH_SOCK",
+                ]
+                .iter()
+                .any(|kept| name == kept)
+            }))
+            .process_group(0);
+        zsh
+    } else {
+        let mut ssh = command("ssh");
+        ssh.args([host, remote]);
+        ssh
+    };
+    let status = start
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|error| format!("{host}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("not started on {host} ({status})"))
+    }
+}
+
+/// The Mac kept awake while this process runs: caffeinate on its pid,
+/// stopped when dropped; nothing where there is no caffeinate.
+pub struct Awake(Option<Child>);
+
+/// This Mac kept awake (display, idle, disk, system, user) until the
+/// guard drops or this process ends.
+pub fn kept_awake() -> Awake {
+    Awake(
+        command("caffeinate")
+            .args(["-dimsu", "-w", &std::process::id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok(),
+    )
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.as_mut() {
+            child.kill().ok();
+            child.wait().ok();
+        }
+    }
+}
+
 /// Whether a TERM, an INT or a HUP came.
 pub fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)
@@ -268,6 +361,13 @@ pub fn stop_tree(leader: u32) {
     let mut tree = tree_of(leader);
     tree.push(leader);
     signal_all(None, &tree, Signal::TERM);
+}
+
+/// A TERM to the process alone, which ends its own steps as a stop does.
+pub(crate) fn term(leader: u32) {
+    if let Some(leader) = pid(leader) {
+        kill_process(leader, Signal::TERM).ok();
+    }
 }
 
 /// The signal to a step's group where there is one, and to each process

@@ -53,6 +53,8 @@ use crate::{
 const ZAP_IMAGE: &str = "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c";
 const NUCLEI_IMAGE: &str = "projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb";
 const TEMPLATES_TAG: &str = "v10.5.3";
+/// Where the templates are cloned from where they are missing.
+const TEMPLATES_REPO: &str = "https://github.com/projectdiscovery/nuclei-templates.git";
 
 /// The text in ZAP's plan the scan's cookie takes the place of, in the copy
 /// ZAP runs: the project's replacer rule, which keeps it off every path that
@@ -152,9 +154,13 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci scan: no site command in this project's settings (site_command)");
         return Ok(1);
     }
-    if let Err(why) = ready(scan.port) {
-        eprintln!("shared-ci scan: {why}");
-        return Ok(1);
+    match ready(scan.port) {
+        Ok(()) => {}
+        Err(why) if why == crate::lanes::STOPPED => return Ok(130),
+        Err(why) => {
+            eprintln!("shared-ci scan: {why}");
+            return Ok(1);
+        }
     }
     let plan = text_of(&root.join("security/zap.yaml"));
     let rules = match &plan {
@@ -205,29 +211,68 @@ pub fn left_behind() {
     }
 }
 
-/// Docker, the images, the templates and the site's port ready, else what
-/// is not.
+/// The site's port, Docker, the images and the templates ready, a missing
+/// image pulled and missing templates cloned, else what is not; the port
+/// first, before any long fetch.
 fn ready(port: u16) -> Result<(), String> {
+    site::ports_free(&[port])?;
     if !steps::on_path("docker") {
         return Err(
             "docker is not on the PATH (over ssh, a login shell has it: ssh <mac> 'bash -lc \"cargo xtask scan\"')"
                 .to_owned(),
         );
     }
-    for image in [ZAP_IMAGE, NUCLEI_IMAGE] {
-        let there = steps::command("docker")
+    if !steps::quiet("docker", &["info"]) {
+        return Err("Docker is not running: start Docker Desktop (docs/docker.md)".to_owned());
+    }
+    let inspected = |image: &str| {
+        steps::command("docker")
             .args(["image", "inspect", image])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|status| status.success());
-        if !there {
-            return Err(format!(
-                "no {image} in Docker (docs/prerequisites.md, the scan)"
-            ));
+            .is_ok_and(|status| status.success())
+    };
+    for image in [ZAP_IMAGE, NUCLEI_IMAGE] {
+        if inspected(image) {
+            continue;
+        }
+        println!("shared-ci scan: pulling {image}");
+        let pulled = fetched(steps::command("docker").args(["pull", "-q", image]))?;
+        if !pulled || !inspected(image) {
+            return Err(format!("no {image} in Docker, and its pull failed"));
         }
     }
     let templates = templates().map_err(|error| format!("{error:#}"))?;
+    if !templates.exists() {
+        println!(
+            "shared-ci scan: cloning Nuclei's templates at {TEMPLATES_TAG} into {}",
+            templates.display()
+        );
+        let cloned = fetched(
+            steps::command("git")
+                .args([
+                    "clone",
+                    "-q",
+                    "--depth",
+                    "1",
+                    "--branch",
+                    TEMPLATES_TAG,
+                    "--",
+                ])
+                .arg(TEMPLATES_REPO)
+                .arg(&templates),
+        );
+        if !matches!(cloned, Ok(true)) {
+            // A clone cut short leaves no half folder for the next scan.
+            let _ = fs::remove_dir_all(&templates);
+            cloned?;
+            return Err(format!(
+                "no Nuclei templates at {}, and their clone failed",
+                templates.display()
+            ));
+        }
+    }
     if !templates.is_dir() {
         return Err(format!(
             "no Nuclei templates at {} (docs/prerequisites.md, the scan)",
@@ -242,7 +287,16 @@ fn ready(port: u16) -> Result<(), String> {
             if tag.is_empty() { "no tag" } else { &tag }
         ));
     }
-    site::ports_free(&[port])
+    Ok(())
+}
+
+/// A fetch run as a step: whether it succeeded; a stop is `STOPPED`.
+fn fetched(command: &mut std::process::Command) -> Result<bool, String> {
+    match steps::run(command, None) {
+        Ok(steps::Outcome::Stopped) => Err(crate::lanes::STOPPED.to_owned()),
+        Ok(outcome) => Ok(outcome.code() == 0),
+        Err(error) => Err(format!("{error:#}")),
+    }
 }
 
 /// The templates' folder: `E2E_NUCLEI_TEMPLATES`, else the tag's beside home.
