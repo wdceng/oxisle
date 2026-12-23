@@ -1891,67 +1891,6 @@ fn a_scripts_time_limit_has_one_home() {
     );
 }
 
-/// No hand-written script is tracked: the project's tools are
-/// `cargo xtask` words (shared CI's, `xtask/src/main.rs`'s own). Gradle's
-/// wrapper, generated, is the one kept; the docs' recipes run on a server
-/// or installing a tool stay shell (`docs/decisions.md`).
-#[test]
-fn no_script_is_tracked() {
-    const GENERATED: [&str; 2] = [
-        "src-tauri/gen/android/gradlew",
-        "src-tauri/gen/android/gradlew.bat",
-    ];
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let files = tracked_files();
-    let packages: Vec<&str> = files
-        .iter()
-        .filter_map(|file| file.strip_suffix("Package.swift"))
-        .collect();
-    let found: Vec<&String> = files
-        .iter()
-        .filter(|file| !GENERATED.contains(&file.as_str()))
-        .filter(|file| {
-            let head = fs::read(root.join(file)).unwrap_or_default();
-            is_a_script(file, &head, &packages)
-        })
-        .collect();
-    assert!(
-        found.is_empty(),
-        "a script tracked; its job is a `cargo xtask` word: {found:?}"
-    );
-}
-
-/// A script: by its extension, a `#!` on its first line, or a Swift file
-/// outside every Swift package (`swift file.swift` runs it).
-fn is_a_script(file: &str, head: &[u8], packages: &[&str]) -> bool {
-    const SCRIPTS: [&str; 10] = [
-        "sh", "bash", "zsh", "fish", "py", "rb", "pl", "ps1", "bat", "cmd",
-    ];
-    let extension = Path::new(file)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("");
-    SCRIPTS.contains(&extension)
-        || (head.starts_with(b"#!") && !head.starts_with(b"#!["))
-        || (extension == "swift" && !packages.iter().any(|package| file.starts_with(package)))
-}
-
-/// The script check: found by its name, its first line or its place; a
-/// plugin's Swift and a crate's `#![...]` left alone.
-#[test]
-fn a_script_is_found_by_its_name_its_first_line_or_its_place() {
-    let cases: [(&str, &[u8], bool); 5] = [
-        ("ci/check.sh", b"set -e", true),
-        ("tools/run", b"#!/usr/bin/env bash\n", true),
-        ("src-tauri/opaque.swift", b"import AppKit", true),
-        ("plugin/ios/Sources/Plugin.swift", b"import Tauri", false),
-        ("src/main.rs", b"#![forbid(unsafe_code)]", false),
-    ];
-    for (file, head, script) in cases {
-        assert_eq!(is_a_script(file, head, &["plugin/ios/"]), script, "{file}");
-    }
-}
-
 /// The address check: a box's address found, the loopback and a version
 /// number left alone.
 #[test]

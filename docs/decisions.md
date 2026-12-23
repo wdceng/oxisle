@@ -157,15 +157,12 @@ moves to `tried-and-dropped.md`.
   Production's placeholder grep stays a line before `dist`, since it
   skips comments.
 - 2026-12-23: **No hand-written script in the repo,** the maintainer's
-  call. The project's tools are `cargo xtask` words; `tests/one_job.rs`
-  fails on a tracked script, Gradle's generated wrapper aside. The docs'
-  recipes that run on a server or install a tool stay shell: Rust isn't
-  there to run them.
-- 2026-12-23: **No kept shell here,** the maintainer's call. Shared CI's
-  `cargo xtask check` (v1.39.0) lets a new shell script in with a
-  `# shell kept: <why>` line; this project's guard refuses it anyway, and
-  every other script language too. The guard goes once shared CI's check
-  covers both.
+  call. The project's tools are `cargo xtask` words; `cargo xtask check`
+  (shared CI's, v1.40.0) refuses a script in any language, tracked or
+  new, but `scripts.allowed` (Gradle's generated wrapper) in
+  `xtask/src/main.rs`, and no `# shell kept:` line keeps one here
+  (`scripts.kept: false`). The docs' recipes that run on a server or
+  install a tool stay shell: Rust isn't there to run them.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader
