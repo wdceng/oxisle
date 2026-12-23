@@ -83,7 +83,7 @@ fn main() -> ExitCode {
         lane: Some("chrome"),
         lane_command: &["cargo", "xtask", "lane"],
         app: Some("src-tauri"),
-        app_sources: &[],
+        app_sources: &["docs/prerequisites.md"],
         run_repo: "Developer/oxisle-ci",
         run_origin: None,
         remote: "origin",
