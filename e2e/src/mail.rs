@@ -55,6 +55,18 @@ impl Page {
         }
     }
 
+    /// The six digits of the newest sign-in code mailed to `to`.
+    pub async fn mailed_code(&self, to: &str) -> WebDriverResult<String> {
+        let mail = self.mail_text(to, "Your sign-in code").await?;
+        let code: String = mail
+            .split("Your sign-in code: ")
+            .nth(1)
+            .map(|rest| rest.chars().take(6).collect())
+            .unwrap_or_default();
+        assert_eq!(code.len(), 6, "a code in the mail:\n{mail}");
+        Ok(code)
+    }
+
     /// The first address in `text` on the lane's site: a mail's link.
     #[must_use]
     pub fn link_in(&self, text: &str) -> Option<String> {

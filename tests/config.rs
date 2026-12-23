@@ -1060,7 +1060,8 @@ fn the_servers_ports_and_the_reload_are_in_one_order() {
 /// own at the start.
 #[rstest]
 #[case::development(Environment::Development)]
-#[case::test(Environment::Test)]
+// `case::test` would make rstest drop the function without a warning.
+#[case::test_env(Environment::Test)]
 #[case::e2e(e2e())]
 #[case::dev_server(dev_server())]
 #[case::staging(staging())]

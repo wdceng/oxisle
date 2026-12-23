@@ -2524,6 +2524,34 @@ fn every_test_file_is_compiled() {
     );
 }
 
+/// No rstest case is named `test`: rstest takes `#[case::test(…)]` for the
+/// test attribute and drops the whole function without a warning. The
+/// SQLite PRAGMAs' check never ran so until 2026-12-23; its siblings say
+/// `case::test_env`.
+#[test]
+fn no_rstest_case_is_named_test() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // In two parts, so this file is not its own finding.
+    let dropped = ["case::", "test("].concat();
+    let found: Vec<String> = ["src", "tests", "e2e/src", "e2e/tests"]
+        .iter()
+        .flat_map(|dir| sources(&root.join(dir)))
+        .flat_map(|path| {
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            code_lines(&text)
+                .filter(|(_, line)| line.contains(&dropped))
+                .map(|(number, line)| format!("{}:{number}: {}", path.display(), line.trim()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "a test rstest drops; name the case `test_env`:\n{}",
+        found.join("\n")
+    );
+}
+
 /// The tests that boot the app run one at a time (.config/nextest.toml,
 /// `boots-the-app`), found by the integration binary's id, `app::mod`:
 /// tests/mod.rs under the package's name. A renamed package, a `[[test]]`

@@ -225,14 +225,16 @@ fn the_scans_ports_are_none_of_the_lanes() {
                 .map(|port| port.parse::<u16>().expect("a port")),
         );
     }
-    let number = |key: &str| -> u16 {
-        settings
-            .lines()
-            .find_map(|line| line.trim().strip_prefix(key))
-            .and_then(|rest| rest.strip_suffix(','))
-            .and_then(|port| port.parse().ok())
-            .unwrap_or_else(|| panic!("xtask/src/main.rs: no `{key}…,` line"))
-    };
+    // The scan's own part: an emulator's `port:` comes before it.
+    let site: u16 = settings
+        .split_once("scan: Some(Scan {")
+        .and_then(|(_, scan)| {
+            scan.lines()
+                .find_map(|line| line.trim().strip_prefix("port: "))
+        })
+        .and_then(|rest| rest.strip_suffix(','))
+        .and_then(|port| port.parse().ok())
+        .expect("xtask/src/main.rs: the scan's `port: …,` line");
     let (smtp, web) = settings
         .lines()
         .find_map(|line| {
@@ -247,7 +249,7 @@ fn the_scans_ports_are_none_of_the_lanes() {
         settings.contains("mail: SCAN_MAIL,"),
         "xtask/src/main.rs: the scan's `mail` is `SCAN_MAIL`, which sign-in reads"
     );
-    for port in [number("port: "), smtp, web] {
+    for port in [site, smtp, web] {
         assert!(!lanes.contains(&port), "the scan's port {port} is a lane's");
     }
 }

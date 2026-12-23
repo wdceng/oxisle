@@ -4,10 +4,14 @@
 // the site and when it tries again. `npm run lint` runs it. As an islands
 // app on this stack tests its own.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { run } from "./script.mjs";
 
-const SITE = "https://example.com";
+const SCRIPT = "src-tauri/offline/start.js";
+// The script's own address, so a new project changes it there alone.
+const SITE = /^const SITE = "(.+)";$/m.exec(readFileSync(SCRIPT, "utf8"))?.[1];
+assert.ok(SITE, `no \`const SITE = "…";\` line in ${SCRIPT}`);
 const OFFLINE = "No internet connection";
 const UNREACHABLE = "The site isn't reachable right now";
 
@@ -81,7 +85,7 @@ const start = async ({ answers, online = true, touch = false, agent = "" }) => {
   };
   /** @type {Record<string, () => void>} */
   const windowListeners = {};
-  run("src-tauri/offline/start.js", {
+  run(SCRIPT, {
     document,
     window: {
       /** @param {string} name @param {() => void} listener */
@@ -179,6 +183,24 @@ test("on a phone the site waits for the app's word in the user agent", async () 
     [SITE],
     "a word there at once waits for nothing"
   );
+});
+
+test("a phone whose word never comes opens the site a second later", async () => {
+  const page = await start({
+    answers: ["ok"],
+    touch: true,
+    agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit",
+  });
+  // A look every 50 ms for a second, the word in none of them.
+  let looks = 0;
+  while (page.replaced.length === 0 && looks < 40) {
+    const look = [...page.timers].reverse().find((timer) => !timer.quiet);
+    look?.again();
+    await page.settle();
+    looks += 1;
+  }
+  assert.deepEqual(page.replaced, [SITE], "never opened");
+  assert.equal(looks, 20, "the wait for the word is a second");
 });
 
 test("a desktop with a touch screen opens the site at once", async () => {

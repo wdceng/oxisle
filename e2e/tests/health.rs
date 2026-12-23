@@ -8,14 +8,15 @@
 //! needs DevTools' emulation (the insets, Reduce Motion asked for) runs in
 //! Chrome and Edge and skips elsewhere, saying why.
 
-use app_e2e::{Browser, Key, Page, RESET, WebDriverResult, browse};
+use app_e2e::{Browser, Key, PASSWORD, Page, RESET, Screen, WebDriverResult, browse, mailbox};
 use serde_json::{Value, json};
 
 /// One page of each kind: the home page with its lazy island, a form, a
 /// notice (the not-found page), the parts' page (`/e2e/parts`, the
 /// browser tests' environment alone: src/controllers/parts.rs), and the
 /// auth pages a visitor reaches signed out. The account page and the
-/// code's are e2e/tests/accounts.rs's, behind a sign-in.
+/// code's, behind a sign-in, have a test of their own
+/// ([`the_pages_behind_a_sign_in_keep_what_every_page_must`]).
 const PAGES: [&str; 8] = [
     "/",
     RESET,
@@ -181,34 +182,45 @@ async fn the_islands_wake_on_every_load_in_one_tab() {
     .await;
 }
 
-/// Five widths in a desktop browser; a device's own screen once.
+/// The widths a page is read at: five in a desktop browser, a device's own
+/// screen once.
+fn widths(page: &Page) -> &'static [u32] {
+    if page.browser.screen().is_some() {
+        &[0]
+    } else {
+        &[360, 600, 768, 1024, 1440]
+    }
+}
+
+/// What makes the open page scroll sideways, with its width; none where it
+/// doesn't.
+async fn sideways(page: &Page) -> WebDriverResult<Option<String>> {
+    let seen = page
+        .eval(
+            "const width = document.documentElement.clientWidth;
+             const over = document.documentElement.scrollWidth > width;
+             const wide = over ? [...document.querySelectorAll('body *')]
+                 .filter(e => e.getBoundingClientRect().right > width + 1)
+                 .slice(0, 4).map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '')
+                     + ' ' + String(e.className).slice(0, 50)) : [];
+             return { over, wide, width }",
+        )
+        .await?;
+    Ok((seen["over"] == Value::Bool(true))
+        .then(|| format!("at {}: {}", seen["width"], seen["wide"])))
+}
+
 #[tokio::test]
 async fn no_page_scrolls_sideways_at_five_widths() {
     browse(|page| async move {
         expect_the_miss(&page);
-        let widths: &[u32] = if page.browser.screen().is_some() {
-            &[0]
-        } else {
-            &[360, 600, 768, 1024, 1440]
-        };
         let mut found = Vec::new();
-        for &width in widths {
+        for &width in widths(&page) {
             page.viewport(width, 900).await?;
             for path in PAGES {
                 page.open(path).await?;
-                let seen = page
-                    .eval(
-                        "const width = document.documentElement.clientWidth;
-                         const over = document.documentElement.scrollWidth > width;
-                         const wide = over ? [...document.querySelectorAll('body *')]
-                             .filter(e => e.getBoundingClientRect().right > width + 1)
-                             .slice(0, 4).map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '')
-                                 + ' ' + String(e.className).slice(0, 50)) : [];
-                         return { over, wide, width }",
-                    )
-                    .await?;
-                if seen["over"] == Value::Bool(true) {
-                    found.push(format!("{path} at {}: {}", seen["width"], seen["wide"]));
+                if let Some(wide) = sideways(&page).await? {
+                    found.push(format!("{path} {wide}"));
                 }
             }
         }
@@ -272,6 +284,24 @@ async fn a_phones_tap_targets_are_44px_tall() {
     .await;
 }
 
+/// What the accessibility audit finds on the open page, a line each.
+async fn audit(page: &Page) -> WebDriverResult<Vec<String>> {
+    Ok(page
+        .axe()
+        .await?
+        .iter()
+        .map(|broken| {
+            format!(
+                "{} ({}) {}: {}",
+                broken["id"].as_str().unwrap_or_default(),
+                broken["impact"].as_str().unwrap_or_default(),
+                broken["help"].as_str().unwrap_or_default(),
+                broken["nodes"]
+            )
+        })
+        .collect())
+}
+
 #[tokio::test]
 async fn the_accessibility_audit_finds_nothing() {
     browse(|page| async move {
@@ -279,17 +309,55 @@ async fn the_accessibility_audit_finds_nothing() {
         let mut found = Vec::new();
         for path in PAGES {
             page.open(path).await?;
-            for broken in page.axe().await? {
-                found.push(format!(
-                    "{path}: {} ({}) {}: {}",
-                    broken["id"].as_str().unwrap_or_default(),
-                    broken["impact"].as_str().unwrap_or_default(),
-                    broken["help"].as_str().unwrap_or_default(),
-                    broken["nodes"]
-                ));
+            for broken in audit(&page).await? {
+                found.push(format!("{path}: {broken}"));
             }
         }
         assert!(found.is_empty(), "the audit:\n{}", found.join("\n"));
+        Ok(())
+    })
+    .await;
+}
+
+/// The page at `path`, behind a sign-in, read as [`PAGES`] are: no
+/// sideways scroll at each width, 44px targets at a phone's (the first
+/// width, or a phone's own screen), nothing in the audit.
+async fn read_behind_a_sign_in(page: &Page, path: &str) -> WebDriverResult<Vec<String>> {
+    let mut found = Vec::new();
+    for (at, &width) in widths(page).iter().enumerate() {
+        page.viewport(width, 900).await?;
+        page.open(path).await?;
+        assert_eq!(page.path().await?, path, "the page itself, no sign-in");
+        found.extend(sideways(page).await?);
+        if at == 0 && matches!(page.browser.screen(), None | Some(Screen::Phone)) {
+            found.extend(small_targets(page).await?);
+        }
+    }
+    found.extend(audit(page).await?);
+    Ok(found
+        .into_iter()
+        .map(|said| format!("{path}: {said}"))
+        .collect())
+}
+
+/// The code's page and the account's keep what every page must: an admin's
+/// sign-in opens the first, its code the second.
+#[tokio::test]
+async fn the_pages_behind_a_sign_in_keep_what_every_page_must() {
+    browse(|page| async move {
+        let email = mailbox("health");
+        page.sign_up("Ana", &email).await?;
+        page.make_admin(&email).await?;
+        page.sign_in(&email, PASSWORD).await?;
+        let mut found = read_behind_a_sign_in(&page, "/login/code").await?;
+        let code = page.mailed_code(&email).await?;
+        page.type_into("#code", &code).await?;
+        page.press("form[action='/login/code'] button[type=submit]")
+            .await?;
+        page.until("the home page", "return location.pathname === '/'")
+            .await?;
+        found.extend(read_behind_a_sign_in(&page, "/account").await?);
+        assert!(found.is_empty(), "found:\n{}", found.join("\n"));
         Ok(())
     })
     .await;

@@ -102,13 +102,7 @@ async fn an_admin_signs_in_with_the_mailed_code() {
         page.make_admin(&email).await?;
         page.sign_in(&email, PASSWORD).await?;
         assert_eq!(page.path().await?, "/login/code", "the code asked for");
-        let mail = page.mail_text(&email, "Your sign-in code").await?;
-        let code: String = mail
-            .split("Your sign-in code: ")
-            .nth(1)
-            .map(|rest| rest.chars().take(6).collect())
-            .unwrap_or_default();
-        assert_eq!(code.len(), 6, "a code in the mail:\n{mail}");
+        let code = page.mailed_code(&email).await?;
         page.type_into("#code", &code).await?;
         page.press("form[action='/login/code'] button[type=submit]")
             .await?;
