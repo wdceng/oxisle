@@ -9,6 +9,8 @@
 //!   lane <lane> [nextest's arguments]   the lane run, start to end: its
 //!                        site, device and driver, the boot test, the tests;
 //!                        a bar's name runs its lanes, family by family
+//!   lane <lane> --on <host> --at <rev> [nextest's arguments]   the same on
+//!                        that Mac at the commit, each lane's line written here
 //!   full m1|m5           the Mac's rounds of the full run, to the results log
 //!   lane-boot <lane> [<built>]   its device booted (an app lane's app
 //!                        `<built>` started over on it), `<id>\t<driver>`
@@ -26,12 +28,13 @@ mod claim;
 mod devices;
 mod drivers;
 mod lane;
+mod remote;
 mod setup;
 mod summary;
 mod table;
 
 pub(crate) use app::{built_in_turn, in_build_turn, installed, ios_running};
-pub(crate) use claim::{Claim, holder, slug, take as take_claim};
+pub(crate) use claim::{Claim, cache_folder, holder, slug, take as take_claim};
 pub(crate) use devices::{
     BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, avd_serial,
     boot_emulator, boot_simulator_id, emulator_booted, last_lines, listed_devices,
@@ -136,11 +139,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             eprintln!("usage: cargo xtask setup");
             return Some(2);
         }
-        let Some(lanes) = settings.lanes else {
-            eprintln!("shared-ci setup: no lanes in this project's settings (lanes)");
-            return Some(2);
-        };
-        return Some(setup::setup(&lanes));
+        return Some(setup::setup(settings));
     }
     if name == "emulator-crashes" {
         let [folder, pid] = rest else {
@@ -203,7 +202,21 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
         };
         let given: Vec<String> = given.iter().map(|arg| (*arg).to_owned()).collect();
         raise_open_files();
-        let ran = if settings
+        let ran = if let ["--on", host, "--at", at, ..] = rest.get(1..).unwrap_or_default() {
+            remote::run(
+                &root,
+                settings,
+                lane,
+                host,
+                at,
+                given.get(4..).unwrap_or_default(),
+            )
+        } else if given.iter().any(|arg| arg == "--on" || arg == "--at") {
+            eprintln!(
+                "usage: cargo xtask lane <lane> --on <host> --at <rev> [nextest's arguments]"
+            );
+            return Some(2);
+        } else if settings
             .lanes
             .is_some_and(|lanes| bars::is_bar(&lanes, lane))
         {

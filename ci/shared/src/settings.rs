@@ -75,11 +75,48 @@ pub struct Settings {
     /// The Tauri app in `app`'s folder, built for a run's site
     /// (`app-for`); `None` where the project has none.
     pub tauri: Option<Tauri>,
+    /// The native apps beside the site (SwiftUI, Compose): their unit tests
+    /// and lint where their paths changed; `None` where there are none.
+    pub native: Option<Native>,
     /// What `scan` scans and checks; `None` where the project has no scan.
     pub scan: Option<Scan>,
     /// The command from the project's root that starts the scan's site and
     /// runs it until a TERM (`&["security/site.sh"]`); `&[]` with no scan.
     pub site_command: &'static [&'static str],
+}
+
+/// The native apps: a run takes their unit tests (`native-ios-unit`,
+/// `native-android-unit`) and `check` their lint (`native-swift-lint`,
+/// `native-kotlin-lint`) where a path of theirs changed.
+#[derive(Debug, Clone, Copy)]
+pub struct Native {
+    /// The paths whose change runs their tests and lint, globs
+    /// (`&["apple/*", "android/*"]`).
+    pub paths: &'static [&'static str],
+    /// The Xcode project from the root, its test scheme and the Simulator
+    /// (`("apple/App.xcodeproj", "App", "iPhone 18 Pro")`); `None` for none.
+    pub ios: Option<(&'static str, &'static str, &'static str)>,
+    /// The Gradle project's folder from the root, its unit-test task and the
+    /// Java major (`("android", "testDebugUnitTest", 21)`); `None` for none.
+    pub android: Option<(&'static str, &'static str, u32)>,
+    /// The Swift folders `swift format lint` reads; `&[]` for none.
+    pub swift_lint: &'static [&'static str],
+    /// The Kotlin folders ktlint reads; `&[]` for none.
+    pub kotlin_lint: &'static [&'static str],
+    /// The app lanes (`Lanes.apps`) that run the native apps in place of
+    /// the Tauri app (`&["native-ios-27", "native-android-17"]`): the debug
+    /// build of `ios`'s scheme for the Simulator, or `android`'s
+    /// `assembleDebug`, installed and started over as an app lane's, driven
+    /// by Appium; `&[]` for none.
+    pub lanes: &'static [&'static str],
+    /// The id both debug builds carry (E2E_APP).
+    pub app_id: &'static str,
+    /// The Android activity a native lane's start over starts
+    /// (`"com.example.app.MainActivity"`).
+    pub activity: &'static str,
+    /// The native lanes' boot test, in place of the browser's
+    /// (`"test(=native::the_app_opens)"`).
+    pub boot_test: &'static str,
 }
 
 /// The Tauri app, built for a run's site: its start page's SITE, its CSP's

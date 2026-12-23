@@ -3,9 +3,40 @@
 
 use std::{fs, path::Path};
 
-/// Passed and failed from xcodebuild's last `Executed N tests, with F
-/// failures` line.
+/// Passed and failed from xcodebuild's output: XCTest's and Swift
+/// Testing's summed; `None` where neither summed up a run.
 pub fn xcode_counts(output: &str) -> Option<(u32, u32)> {
+    match (xctest_counts(output), swift_testing_counts(output)) {
+        (None, None) => None,
+        (xctest, swift) => {
+            let (a, b) = xctest.unwrap_or_default();
+            let (c, d) = swift.unwrap_or_default();
+            Some((a + c, b + d))
+        }
+    }
+}
+
+/// Swift Testing's: its last `Test run with N tests` line, the failed its
+/// tests' own `Test x() failed` lines.
+fn swift_testing_counts(output: &str) -> Option<(u32, u32)> {
+    let run: u32 = output.lines().rev().find_map(|line| {
+        let rest = line.split_once("Test run with ")?.1;
+        rest.split(' ').next()?.parse().ok()
+    })?;
+    let failed = output
+        .lines()
+        .filter(|line| {
+            line.split_once("Test ").is_some_and(|(_, rest)| {
+                !rest.starts_with("run ") && rest.contains(" failed after")
+            })
+        })
+        .count();
+    let failed = u32::try_from(failed).unwrap_or(u32::MAX);
+    Some((run.saturating_sub(failed), failed))
+}
+
+/// XCTest's: its last `Executed N tests, with F failures` line.
+fn xctest_counts(output: &str) -> Option<(u32, u32)> {
     output.lines().rev().find_map(|line| {
         let rest = line.trim().strip_prefix("Executed ")?;
         let (run, rest) = rest.split_once(" test")?;
@@ -64,6 +95,16 @@ mod tests {
             Some((1, 0))
         );
         assert_eq!(xcode_counts("** BUILD FAILED **"), None);
+    }
+
+    #[test]
+    fn swift_testings_run_is_counted_beside_an_empty_xctest() {
+        let passed = "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds\n◇ Test run started.\n✔ Test a() passed after 0.028 seconds.\n✔ Suite AccountTests passed after 0.062 seconds.\n✔ Test run with 7 tests in 1 suite passed after 0.066 seconds.\n** TEST SUCCEEDED **\n";
+        assert_eq!(xcode_counts(passed), Some((7, 0)));
+        let failed = "✔ Test a() passed after 0.1 seconds.\n✘ Test b() recorded an issue at A.swift:9:5: Expectation failed\n✘ Test b() failed after 0.1 seconds with 1 issue.\n✘ Test c(x:) failed after 0.1 seconds with 2 issues.\n✘ Suite S failed after 0.2 seconds with 3 issues.\n✘ Test run with 3 tests in 1 suite failed after 0.2 seconds with 3 issues.\n** TEST FAILED **\n";
+        assert_eq!(xcode_counts(failed), Some((1, 2)));
+        let both = "Executed 2 tests, with 1 failure (0 unexpected)\n✔ Test run with 4 tests in 1 suite passed after 0.1 seconds.\n";
+        assert_eq!(xcode_counts(both), Some((5, 1)));
     }
 
     #[test]

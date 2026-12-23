@@ -144,8 +144,11 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
         .find(|(name, _)| *name == lane)
         .map(|(_, device)| device);
     let mut driver: Vec<String> = match (device, named.kind) {
-        (Some(Device::Simulator { .. }), _) if lanes.appium.contains(&lane) => {
+        (Some(Device::Simulator { .. } | Device::Emulator { .. }), _)
+            if lanes.appium.contains(&lane) =>
+        {
             // On the loopback alone: Appium's own default is every address.
+            // An emulator's under Appium (a native app's) is UiAutomator2's.
             vec![
                 "appium".into(),
                 "server".into(),

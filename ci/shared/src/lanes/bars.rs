@@ -295,29 +295,45 @@ pub fn lane_summary(dir: &Path, lane: &str) -> String {
     said
 }
 
-/// The full run's half on `mac` started on the run origin's Mac, in its
-/// checkout at `hash`, apart from this terminal and kept awake; its output
-/// in `/tmp/<name>-full-<mac>.txt` there.
+/// The project's repo on the Mac `mac` (its ssh host): the run origin's
+/// path where the run origin is on that Mac, else `Developer/<name>-ci`.
+pub(super) fn repo_on(run_origin: Option<&str>, name: &str, mac: &str) -> String {
+    run_origin
+        .and_then(|origin| origin.split_once(':'))
+        .filter(|(host, _)| *host == mac)
+        .map_or_else(
+            || format!("Developer/{name}-ci"),
+            |(_, repo)| repo.to_owned(),
+        )
+}
+
+/// The full run's half on `mac` started on that Mac (its ssh host), in the
+/// project's repo there at `hash` (fetched from its origin where missing),
+/// npm's packages installed first where the project has npm, apart from
+/// this terminal (`full` keeps the Mac awake); its output in `/tmp/<name>-full-<mac>.txt`
+/// there. The run alone in the background, in parentheses, its input
+/// none: a bare `&` keeps ssh's output open until the run ends.
 pub fn started(settings: &Settings, mac: &str, hash: &str) -> Result<(), String> {
     if hash.len() < 7 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!("{hash} is no commit's hash"));
     }
-    let (host, repo) = settings
-        .run_origin
-        .and_then(|origin| origin.split_once(':'))
-        .ok_or("no run origin on another Mac in this project's settings (run_origin)")?;
-    let out = format!("/tmp/{}-full-{mac}.txt", settings.name);
-    let remote = format!(
-        "cd {repo} && git checkout -q --force --detach {hash} && nohup caffeinate -dimsu zsh -lc 'cargo xtask full {mac}' > {out} 2>&1 &"
-    );
-    let status = steps::command("ssh")
-        .args([host, &remote])
-        .stdin(Stdio::null())
-        .status()
-        .map_err(|error| format!("ssh: {error}"))?;
-    if !status.success() {
-        return Err(format!("not started on {host} ({status})"));
+    let host = mac;
+    let repo = repo_on(settings.run_origin, settings.name, mac);
+    if !steps::plain(&repo, "/.-_") {
+        return Err(format!(
+            "the repo {repo} has a character a shell would read"
+        ));
     }
+    let out = format!("/tmp/{}-full-{mac}.txt", settings.name);
+    let npm = if settings.npm {
+        "zsh -lc 'npm ci --no-audit --no-fund' && "
+    } else {
+        ""
+    };
+    let remote = format!(
+        "cd {repo} && {{ git cat-file -e '{hash}^{{commit}}' 2>/dev/null || git fetch -q origin; }} && git checkout -q --force --detach {hash} && {npm}(nohup zsh -lc 'cargo xtask full {mac}' > {out} 2>&1 < /dev/null &)"
+    );
+    steps::on_host(host, &remote)?;
     println!("shared-ci full: {mac}'s half started on {host} at {hash}, its output {host}:{out}");
     Ok(())
 }
@@ -336,6 +352,7 @@ pub fn full(root: &Path, settings: &Settings, mac: &str) -> Result<u8, String> {
         .map(|(_, rounds)| *rounds)
         .ok_or_else(|| format!("no full run on {mac} in this project's settings (full)"))?;
     steps::watch_signals().map_err(|error| format!("{error:#}"))?;
+    let _awake = steps::kept_awake();
     let this = std::env::current_exe().map_err(|error| format!("this binary: {error}"))?;
     if mac == "m1" && running::running(root, &[]).is_empty() {
         for app in ["Safari", "Safari Technology Preview"] {
@@ -394,5 +411,14 @@ mod tests {
             "a\nthread 'x' panicked at t.rs:1:\n  why\nnote: run with `RUST_BACKTRACE=1`\nb\n";
         assert_eq!(panicked(text), ["thread 'x' panicked at t.rs:1:", "  why"]);
         assert!(panicked("nothing\n").is_empty());
+    }
+
+    #[test]
+    fn the_repo_is_the_run_origins_on_its_own_mac() {
+        let origin = Some("m1:Developer/elsewhere");
+        assert_eq!(repo_on(origin, "demo", "m1"), "Developer/elsewhere");
+        assert_eq!(repo_on(origin, "demo", "m5"), "Developer/demo-ci");
+        assert_eq!(repo_on(Some("../runs"), "demo", "m1"), "Developer/demo-ci");
+        assert_eq!(repo_on(None, "demo", "m5"), "Developer/demo-ci");
     }
 }
