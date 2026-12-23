@@ -553,7 +553,7 @@ here.
 
 | Crate | Purpose |
 |-------|---------|
-| `loco-rs` | The framework, default features (`auth`, `cli`, `with-db`, `db-sqlite`, `worker`, `cache_inmem`) |
+| `loco-rs` | The framework, default features off: `auth`, `cli`, `with-db`, `db-sqlite`, `worker`, `cache_inmem`, `mailer`, `generators`; no Postgres, no compression |
 | `axum` | Handler and router types in controllers |
 | `serde` / `serde_json` | Serialization. The only two crates shared with the browser half |
 | `tokio` | Async runtime. `time` for the rate limiter's housekeeping |
