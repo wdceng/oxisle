@@ -7,11 +7,12 @@ use app_e2e::{Browser, WebDriverError, browse, slow_post};
 /// (`timeout_request`, config/e2e.yaml) is cut there with a 408, as a
 /// phone on a weak network sending a form would be. Sent by hand, since a
 /// browser's throttling hands the server the body whole; the server's
-/// limit alone, so on one lane.
+/// limit alone, so on one lane: Chrome's, the one a change's own tests run
+/// on.
 #[tokio::test]
 async fn a_body_slower_than_the_sites_limit_is_cut_at_15_s() {
     browse(|page| async move {
-        if page.browser != Browser::Safari {
+        if page.browser != Browser::Chrome {
             page.skip("the server's limit, one lane enough");
             return Ok(());
         }

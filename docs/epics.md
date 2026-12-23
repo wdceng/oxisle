@@ -332,3 +332,4 @@ comes with an epic's first task.
 |---|---|---|---|
 | E8t1 | Merged | The whole review's docs: Loco 1.4, Back, the scan's pins, the native parts, the nightly restart's row, stale CI names | 23423680 |
 | E8t2 | Merged | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | 23423680 |
+| E8t3 | Testing | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | |

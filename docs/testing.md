@@ -684,6 +684,13 @@ shared CI's, and the shared copy held to its pin; no site, browser or
 device. The runs, the watcher, the merge, the check, `prepare`, the scan,
 the app lanes, `app-for` and `screens` are tested in shared CI's own repo.
 
+The xtask's own unit tests (`pin`, the Linux build), after a change under
+`xtask/`; no run reaches them, a workspace of its own:
+
+```bash
+cargo test --manifest-path xtask/Cargo.toml
+```
+
 ### Format
 
 Prettier over the JS, JSON and CSS (`.prettierrc`; `.prettierignore`
@@ -1080,7 +1087,7 @@ and an emulator's is the one of its Chrome's version
   a sign-in loads its page plainly. Each
   test signs up an account of its own (`mailbox`, a retry's its own), an
   admin made one by its role in the lane's database (`make_admin`).
-- **Limits** (`e2e/tests/limits.rs`, Safari's lane): a body sent by hand
+- **Limits** (`e2e/tests/limits.rs`, Chrome's lane): a body sent by hand
   slower than the 15 s limit is cut there with a 408 (`slow_post`).
 - **Blocked** (`e2e/tests/blocked.rs`, Chrome and Edge): with htmx refused
   a link and a form are page loads; with Alpine or the WASM refused a move
@@ -1093,7 +1100,8 @@ and an emulator's is the one of its Chrome's version
   the first page's own region, from home and from the sign-in page, let
   go after three moves away and back.
 - **Health** (`e2e/tests/health.rs`), on one page of each kind (`PAGES`;
-  a new page goes in): no sideways scroll at 360 to 1440 px, every control
+  a new page goes in; the code's and the account's, behind a sign-in, for
+  the first three): no sideways scroll at 360 to 1440 px, every control
   44px tall at a phone's width, nothing the accessibility audit (axe-core,
   `e2e/vendor/`) finds, a turned phone's camera side alone kept clear
   (DevTools' safe-area insets and angle; skipped where they lack them), the
