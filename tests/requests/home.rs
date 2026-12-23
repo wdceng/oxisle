@@ -84,10 +84,6 @@ async fn home_renders_html() {
     .await;
 }
 
-/// The lazy `IslandsCheck` (src/islands.rs) is rendered on the home page,
-/// wrapped as an island, in its server state. The browser switches it to
-/// "running" once its split chunk has loaded (docs/testing.md, "Islands in
-/// the browser").
 /// Every page carries its link preview (Open Graph, X's card) from the
 /// shell: the title and description the page names, its address absolute
 /// from `server.host`, without the query, so a mail link's token never
@@ -299,6 +295,10 @@ async fn the_head_links_an_icon_larger_than_48px() {
     .await;
 }
 
+/// The lazy `IslandsCheck` (src/islands.rs) is rendered on the home page,
+/// wrapped as an island, in its server state. The browser switches it to
+/// "running" once its split chunk has loaded (docs/testing.md, "Islands in
+/// the browser").
 #[tokio::test]
 #[serial]
 async fn home_renders_the_lazy_islands_check() {

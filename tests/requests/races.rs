@@ -9,7 +9,7 @@
 //! The starter's pages have no click handlers yet; the test reads every
 //! page kind, so an app's first one is checked the day it's written.
 
-use app::app::App;
+use app::{app::App, islands::OWN_REQUEST};
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
@@ -37,9 +37,9 @@ fn flips_on_a_request(body: &str) -> Vec<String> {
             continue;
         };
         let flips = value.contains(&format!("!{}", name.trim()));
-        let asks = ["hx-get=", "hx-post=", "hx-put=", "hx-patch=", "hx-delete="]
+        let asks = OWN_REQUEST
             .iter()
-            .any(|method| tag.contains(method))
+            .any(|name| tag.contains(&format!("{name}=")))
             || (tag.starts_with("a ") && tag.contains("href="))
             || (tag.starts_with("button ") && tag.contains(r#"type="submit""#));
         if flips && asks {

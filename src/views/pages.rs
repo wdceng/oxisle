@@ -43,8 +43,7 @@ pub const FORGOT_PASSWORD: &str = "Forgot your password?";
 /// The page the welcome mail's link opens (views/verify.rs).
 pub const VERIFY_EMAIL: &str = "Verify your email";
 
-/// The account page (views/account.rs), and the signed-in page's link to
-/// it.
+/// The account page (views/account.rs).
 pub const ACCOUNT: &str = "Your account";
 
 /// The page not found (views/not_found.rs).

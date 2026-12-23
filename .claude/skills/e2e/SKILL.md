@@ -17,7 +17,7 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 - A full run over two Macs: `cargo xtask full m1` on the test machine and `cargo xtask full m5` on the development Mac, each in a checkout of its own at the commit, three rounds (docs/testing.md, Browser tests).
 - A test machine with 48 GB or more: `high` (`all` its old name) runs the eight top lanes at once (the settings' `big_mac`). Then `low` (two batches on every Mac) and `beta`, one after another, never two families at once.
-- A smaller Mac: `main`, then `tablets`; never the nine at once (a 24 GB Mac ran out of memory, 2026-10-12).
+- A smaller Mac: `main`, then `tablets`; never all eight at once (a 24 GB Mac ran out of memory, 2026-10-12).
 - Never beside another project's run: the apps on this stack share the Simulators and the emulators. `cargo xtask lanes-running` first.
 - A Safari lane refuses while Safari or Safari Technology Preview is open.
 - The app lanes (`apps`: `app-android-17`, then `app-ios-27`, then `app-ipad-27`, each named by its system, `apps` in xtask/src/main.rs) run alone (the settings' `alone`) but for Android's beside one iOS app lane (`beside`): `apps` runs Android's beside the iPhone's, then the iPad's, one app build at a time.

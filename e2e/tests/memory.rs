@@ -20,7 +20,7 @@
 
 use std::time::Duration;
 
-use app_e2e::{Held, Page, RESET, WebDriverResult, browse};
+use app_e2e::{HOME_LINK, Held, Page, RESET, WebDriverResult, browse};
 use serde_json::json;
 
 /// How many times each round is repeated.
@@ -54,7 +54,7 @@ async fn settled_memory(page: &Page) -> WebDriverResult<Held> {
 async fn round_trip(page: &Page) -> WebDriverResult<()> {
     page.add_link(RESET).await?;
     page.move_to("#e2e-link", RESET).await?;
-    page.move_to("header a[href='/']", "/").await
+    page.move_to(HOME_LINK, "/").await
 }
 
 /// `round` twice to warm up, then measured before, halfway and after

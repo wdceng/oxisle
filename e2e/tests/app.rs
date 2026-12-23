@@ -476,25 +476,10 @@ async fn a_turn_keeps_the_page() {
 }
 
 /// The page's header clear of the status bar the app draws under
-/// (MainActivity's `enableEdgeToEdge`, its bars' room on the page as
-/// `--safe-area-top`): the room more than none, the header's sign-in link
-/// below it.
+/// (MainActivity's `enableEdgeToEdge`; `Page::app_clear_of_the_bars`).
 #[tokio::test]
 async fn the_page_stays_clear_of_the_bars() {
-    const ROOM: &str = "const room = parseFloat(getComputedStyle(document.documentElement)
-             .getPropertyValue('--safe-area-top')) || 0;
-         const top = document.querySelector('header a').getBoundingClientRect().top;";
-    browse_app(|page| async move {
-        page.app_arrives("/").await?;
-        page.until_saying(
-            "the header's link below the status bar's room",
-            &format!("{ROOM} return room > 0 && top >= room - 1"),
-            Some(&format!("{ROOM} return {{ room, top }}")),
-            Duration::from_secs(5),
-        )
-        .await
-    })
-    .await;
+    browse_app(|page| async move { page.app_clear_of_the_bars().await }).await;
 }
 
 /// Android's buttons at the foot follow a day-night switch while the app

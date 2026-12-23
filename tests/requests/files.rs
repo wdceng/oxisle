@@ -97,8 +97,8 @@ async fn a_file_is_cached_as_configured_and_its_bucket_refuses_uncached() {
 }
 
 /// The year's cache only on a file's own answers (200, 206 and 304): never
-/// on a wrong method's 405 or a folder's redirect, which a cache between
-/// would otherwise keep a year.
+/// on a folder's redirect, which a cache between would otherwise keep a
+/// year, nor on a post, a miss whether the file is there or not.
 #[tokio::test]
 #[serial]
 async fn only_a_files_answer_is_cached_a_year() {
@@ -123,13 +123,11 @@ async fn only_a_files_answer_is_cached_a_year() {
         assert_eq!(same.status_code(), 304);
         assert_eq!(same.header("cache-control"), CACHED);
 
-        let wrong_method = server.post("/hello.txt").await;
-        assert_eq!(wrong_method.status_code(), 405);
-        assert!(
-            wrong_method.maybe_header("cache-control").is_none(),
-            "a 405 cached: {:?}",
-            wrong_method.maybe_header("cache-control")
-        );
+        for path in ["/hello.txt", "/made-up"] {
+            let post = server.post(path).await;
+            assert_eq!(post.status_code(), 404, "POST {path}");
+            assert_eq!(post.header("cache-control"), "no-store", "POST {path}");
+        }
         let folder_redirect = server.get("/sub").await;
         assert_eq!(folder_redirect.status_code(), 307);
         assert!(

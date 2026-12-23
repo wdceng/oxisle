@@ -27,7 +27,7 @@ A phone upright and on its side, a tablet, 768 to 1023px (`md` to `lg`), a deskt
 - Not reported again: `docs/tried-and-dropped.md`, a dated call in `docs/decisions.md`.
 - The safe areas: `public/js/safe-area.js`. Tap targets: `min-h-11`. Motion: `BUTTON`'s busy fade, Reduce Motion in `style/tailwind.css`.
 - The words: `PageMeta::lang`, `src/views/error.rs`. A count: `Badge`. What a tap shows before the answer: `/review`, pass 17.
-- The WASM has no budget yet (`.claude/review.md`, pass 8): its size read from a release build already there, none built for the audit.
+- The WASM's budget: `docs/development.md`, "WASM size"; its size read from a release build already there, none built for the audit.
 
 ## Rules
 

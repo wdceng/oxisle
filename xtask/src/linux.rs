@@ -13,6 +13,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use crate::pin::root;
+
 /// An architecture's Docker platform: x86_64 or aarch64, else `None`.
 fn platform(arch: &str) -> Option<&'static str> {
     match arch {
@@ -77,17 +79,6 @@ fn commands(app: &Path, arch: &str, platform: &str) -> [(String, Vec<String>); 2
         (format!("the build box, {image}"), owned(&build_box)),
         (format!("building the Linux app, {arch}"), owned(&build_app)),
     ]
-}
-
-/// The project's root, by git.
-fn root() -> Option<PathBuf> {
-    let out = Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
 }
 
 /// `linux`: the AppImage built and named, or why not.

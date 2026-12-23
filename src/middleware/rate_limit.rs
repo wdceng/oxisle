@@ -1,7 +1,7 @@
 //! `rate_limit`: a token bucket per visitor IP on every route.
 //!
-//! Applied with `route_layer`, so only matched routes count (pages, the
-//! JSON API, `/robots.txt`, the health endpoints). The router's fallback
+//! Applied with `route_layer`, so only matched routes count (pages,
+//! `/robots.txt`, the health endpoints). The router's fallback
 //! (`controllers::not_found`) serves the static files, behind a generous
 //! bucket of their own where deployed ([`files_bucket`],
 //! `settings.file_rate_limit`: a page loads several, so no person reaches

@@ -79,7 +79,7 @@ static PLACES: Semaphore = Semaphore::const_new(AT_ONCE);
 pub const TOO_DEEP: &str =
     "That picture is too large to work on. Save it as a JPEG and send it again.";
 
-/// An avatar's side, in pixels: twice the largest it is shown at.
+/// An avatar's side, in pixels: over twice the 96 it is shown at.
 pub const AVATAR_SIDE: u32 = 256;
 
 /// What the browser shrinks a picture to before it goes: its longer side

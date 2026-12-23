@@ -139,9 +139,6 @@ retry.addEventListener("click", () => {
   refocus = true;
   check(false);
 });
-// iOS draws `:active`, the button's press, only on a page that listens for
-// touches.
-document.addEventListener("touchstart", () => {}, { passive: true });
 window.addEventListener("online", () => check(false));
 // Opened again by the Android app over a page of the site that failed to
 // load (RenderGuard.kt): why, then the quiet retry, so a site whose `/up`

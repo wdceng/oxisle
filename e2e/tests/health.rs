@@ -8,7 +8,9 @@
 //! needs DevTools' emulation (the insets, Reduce Motion asked for) runs in
 //! Chrome and Edge and skips elsewhere, saying why.
 
-use app_e2e::{Browser, Key, PASSWORD, Page, RESET, Screen, WebDriverResult, browse, mailbox};
+use app_e2e::{
+    Browser, Key, PARTS, PASSWORD, Page, RESET, Screen, WebDriverResult, browse, mailbox,
+};
 use serde_json::{Value, json};
 
 /// One page of each kind: the home page with its lazy island, a form, a
@@ -27,9 +29,6 @@ const PAGES: [&str; 8] = [
     "/forgot",
     "/verify",
 ];
-
-/// Every part of `views/parts.rs` on one page.
-const PARTS: &str = "/e2e/parts";
 
 /// The not-found page, asked for on purpose.
 const MISSING: &str = "/no-such-page";

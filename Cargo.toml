@@ -198,7 +198,7 @@ web-sys = { version = "0.3.107", features = [
   "ScrollBehavior",
   "ScrollRestoration",
   "ScrollToOptions",
-  # The shrink (src/islands.rs, `shrink`): a picture read, drawn on a
+  # The shrink (src/islands/shrink.rs): a picture read, drawn on a
   # canvas and put back in its field as a JPEG.
   "Blob",
   "CanvasRenderingContext2d",

@@ -127,6 +127,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A page's or a post's address, and every redirect: its controller's constant, its route mounted from it. Guarded (`every_address_constant_is_a_mounted_route`, `a_redirect_goes_to_an_address_constant`) | `PATH` and its siblings | `src/controllers/*.rs`, `src/paths.rs`, `src/uploads.rs` |
 | Link a file in `public/` | its constant in `paths::assets` (generated, versioned) | `src/paths.rs`, `build.rs` |
 | The icons and the manifest | `paths::FAVICON*`, `APPLE_TOUCH_ICON`, `MANIFEST` | `src/paths.rs` |
+| The apps' icons drawn again, each kind from its drawing in `src-tauri/icons/source/` | `cargo xtask icons` | `ci/shared/src/icons.rs` |
 | The stylesheet's address, hashed or plain | `Assets::stylesheet` | `src/assets.rs` |
 | The build's name, in the head and every page's `X-Build` | `Assets::build`, `BUILD_META`, `BUILD_HEADER` | `src/assets.rs`, `src/islands.rs`, `src/render.rs` |
 | The AI skills' list: a row each, when and what. Guarded | `docs/skills.md` | `docs/skills.md`, `.claude/skills/` |
@@ -219,5 +220,5 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A pushed task tip's run, started | the watcher under launchd, never a second one | `cargo xtask watcher install`: `ci/shared/src/watch.plist`, `ci/shared/src/watch.rs` |
 | A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
 | The SQLx cache refreshed, from a copy of the development database | `cargo xtask prepare` | `ci/shared/src/prepare.rs` |
-| The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `cargo xtask scan-site`, the sign-in `cargo xtask sign-in` (`xtask/src/sign_in.rs`) |
+| The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `cargo xtask scan-site`, the sign-in `cargo xtask sign-in` (`ci/shared/src/sign_in.rs`, set by `Scan.sign_in` in `xtask/src/main.rs`) |
 | A script's command given its seconds (a lane, a device step) | shared CI's `in-time` | `ci/shared/src/words.rs` |

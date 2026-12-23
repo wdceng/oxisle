@@ -12,9 +12,11 @@
 //! How it stops: SIGTERM to its own process, the signal `systemctl stop`
 //! sends, so Loco's graceful shutdown runs: no new connections, requests in
 //! flight finish, `on_shutdown` runs, the work after the answers gets 15 s
-//! (`App::serve`, src/after.rs), exit status 0. If the signal cannot
-//! be raised, or the platform has no signals, the process exits directly
-//! instead. Either way the restart itself is the unit's `Restart=always`
+//! (`App::serve`, src/after.rs), exit status 0. Nothing else limits that
+//! stop (the unit's `TimeoutStopSec` counts only one systemd asked for), so
+//! what still runs after [`STOP_WITHIN`], a visitor's stalled download, is
+//! cut. If the signal cannot be raised, or the platform has no signals, the
+//! process exits directly instead. Either way the restart itself is the unit's `Restart=always`
 //! (`docs/production.md`): without that line the stop is just a stop.
 //!
 //! Deployed environments only: `spawn` refuses to run in development, where
@@ -35,6 +37,10 @@ use loco_rs::{Error, Result, environment::Environment};
 use tracing::{info, warn};
 
 use crate::settings::{NightlyRestartSettings, is_local};
+
+/// How long the nightly stop may take, as long as the units give a deploy's
+/// (`TimeoutStopSec`, docs/production.md; tests/config.rs keeps them equal).
+pub const STOP_WITHIN: Duration = Duration::from_secs(135);
 
 /// Starts the restart loop in the background and logs the decision either
 /// way. Called once per server start, from `after_routes` in `app.rs`.
@@ -87,11 +93,13 @@ async fn run_nightly_restart_loop(at: NaiveTime, zone: Tz) {
         // journal before the stop.
         info!("nightly restart: stopping, the service manager starts the service again");
         if stop_gracefully() {
-            // Loco's shutdown is under way; this task has nothing left to do.
-            return;
+            // Loco's shutdown is under way, and ends the process with this
+            // task in it, unless a connection holds it.
+            tokio::time::sleep(STOP_WITHIN).await;
+            warn!("nightly restart: a request still running after {STOP_WITHIN:?}, cut");
         }
-        // No signals on this platform, or raising one failed: stop the hard
-        // way. Status 0 is what `Restart=always` needs to bring it back.
+        // The graceful stop ran out of time, or no signal could be raised:
+        // stop the hard way. `Restart=always` brings it back.
         std::process::exit(0);
     }
 }

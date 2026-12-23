@@ -7,7 +7,7 @@
 //! dependants say so in the console: those errors are expected
 //! ([`Page::allow_errors`]). As an islands app on this stack tests it.
 
-use app_e2e::{Page, RESET, WebDriverResult, browse};
+use app_e2e::{HOME_LINK, Page, RESET, WebDriverResult, browse};
 use serde_json::Value;
 
 /// Whether this browser can refuse a file; the test skips where not.
@@ -135,9 +135,8 @@ fn awake(component: &str) -> String {
 
 /// The home page loaded with its lazy island's chunk refused, its loader's
 /// own file (`IslandsCheck`, a copy in the cache too): it stays asleep, and
-/// the shell's `Navigation` still wakes (the vendored Leptos fix,
-/// Cargo.toml's [patch.crates-io]; `Navigation` first in the body since
-/// 2026-12-05).
+/// the shell's `Navigation` still wakes (Leptos's own fix since
+/// 0.9.0-rc2, #5027; `Navigation` first in the body since 2026-12-05).
 async fn home_without_the_islands_checks_chunk(page: &Page) -> WebDriverResult<()> {
     page.allow_errors();
     page.block(&["*/pkg/split_islands_check_loader_*"]).await?;
@@ -183,7 +182,7 @@ async fn a_lazy_islands_chunk_refused_once_wakes_it_after_a_move_home() {
         page.mark().await?;
         page.add_link(RESET).await?;
         page.move_to("#e2e-link", RESET).await?;
-        page.press("header a[href='/']").await?;
+        page.press(HOME_LINK).await?;
         page.until("home in place", "return location.pathname === '/'")
             .await?;
         page.until(

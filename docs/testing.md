@@ -46,8 +46,7 @@ cargo llvm-cov nextest --summary-only
 Request tests use Loco's harness, `request::<App, _, _>(|request, ctx| ...)`.
 It boots the app in-process with `config/test.yaml`. No server, port or
 browser. The database is `app_test.sqlite`, rebuilt on every boot
-(`dangerously_truncate` and `dangerously_recreate` in `config/test.yaml`),
-so the suite runs in about a second.
+(`dangerously_truncate` and `dangerously_recreate` in `config/test.yaml`).
 
 - **Every request test needs `#[serial]`.** Two app boots at once fight over
   the shared context.
@@ -397,10 +396,9 @@ The whole lane, on the maintainer's word or where a plan names it:
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane all
 ```
 
-A commit of docs or tests alone after a run, its suite's line carried
-from that run's hash, its advisories audited, refused unless that run
-marked it green and the commit comes from it, with docs and tests alone
-changed since:
+A commit of docs alone after a run, its suite's line carried from that
+run's hash, its advisories audited, refused unless that run marked it
+green and the commit comes from it, with docs alone changed since:
 
 ```bash
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --carried-from <earlier hash> <why>
@@ -678,10 +676,10 @@ view whose Alpine no page there renders fails it too. It needs `npm ci`.
 
 ### The scripts' own tests
 
-`tests/scripts.rs`, in the suite: the app's sources, the watcher's
-launchd job, the scan's ports, buckets and pins held to the settings and
-shared CI's, and the shared copy held to its pin; no site, browser or
-device. The runs, the watcher, the merge, the check, `prepare`, the scan,
+`tests/scripts.rs`, in the suite: the app's sources, the scan's ports,
+buckets and pins held to the settings and shared CI's, `opaque` given an
+icon, and the shared copy held to its pin; no site, browser or device.
+The runs, the watcher and its launchd job, the merge, the check, `prepare`, the scan,
 the app lanes, `app-for` and `screens` are tested in shared CI's own repo.
 
 The xtask's own unit tests (`pin`, the Linux build), after a change under
@@ -968,11 +966,12 @@ booted Simulator; Appium's XCUITest driver starts the app for each test
 (`forceAppLaunch`), the page in the app's own webview, the system's side
 (the home screen, the app in front) on the native one
 (`e2e/src/appium.rs`, `e2e/src/device_ios.rs`). Each runs the boot test
-and `e2e/tests/app_ios.rs` alone, all three tests on both: the start page
+and `e2e/tests/app_ios.rs` alone, all its tests on both: the start page
 handing over, its "The site isn't reachable right now" with the lane's
-site paused and its handover once the site is back, and another site's
-link going to Safari, the app woken on the same document. First run
-green, 3 of 3 on each (2026-12-02). As an islands app on this stack
+site paused and its handover once the site is back, another site's link
+going to Safari, the app woken on the same document, no other scheme
+opening, the text following the phone's size, no pinch, a turn keeping
+the page, and the page clear of the bars. As an islands app on this stack
 tests its own.
 
 - **An app's lane runs alone** (the settings' `alone`) but for Android's
@@ -1232,8 +1231,8 @@ Traps that looked like site bugs and weren't:
   (`xcrun simctl runtime add <the .dmg>`); its cryptex finds no session
   hosts.
 - **No driver sees a real iPhone's safe areas.** Turn a phone with Safari's
-  Web Inspector open and run the measuring line (`development.md`, "Phones
-  on their side").
+  Web Inspector open and run the measuring line (`development.md`, "Check
+  a phone").
 - **`checkVisibility` before Chrome 121** knows only the old option names:
   pass `{ visibilityProperty: true, checkVisibilityCSS: true,
   opacityProperty: true, checkOpacity: true }`.
@@ -1465,7 +1464,7 @@ Production refuses a secret that is set but not filled in. Run it with a
 throwaway database so nothing lands in the repo:
 
 ```bash
-LOCO_ENV=production MAILER_HOST=replace_me MAILER_USER=u MAILER_PASSWORD= MAILER_FROM="App <a@example.com>" DATABASE_URL="sqlite:///tmp/prod-check.sqlite?mode=rwc" ./target/debug/app start
+LOCO_ENV=production MAILER_HOST=replace_me MAILER_USER=u MAILER_PASSWORD= MAILER_FROM="App <a@example.com>" DATABASE_URL="sqlite:///tmp/prod-check.sqlite?mode=rwc" LEPTOS_SITE_ROOT=site UPLOADS_PATH=/tmp/prod-check-uploads ./target/debug/app start
 ```
 
 Expected: exit status 1 and

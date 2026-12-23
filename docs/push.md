@@ -97,8 +97,8 @@ with the mistakes it made on the way.
   in the URL it posted to: a browser's push address is that device's own,
   and FCM's names the Firebase project. Log `e.without_url()`, as an
   islands app on this stack found in its log.
-- **A key of each browser lane's own** (`E2E_PUSH_KEY`, made by `run.sh`):
-  a key in the developer's shell must never reach the tests.
+- **A key of each browser lane's own** (`E2E_PUSH_KEY`, written to the
+  lane's `lane.env` by a seed command: `seed` in `xtask/src/main.rs`): a key in the developer's shell must never reach the tests.
 - **An iPhone or iPad takes pushes only in the home-screen app,** iOS 16.4
   and up. In Safari the switch says how to add the app.
 - **The app's webviews have no Push API and no service worker** (the Tauri

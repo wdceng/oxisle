@@ -36,6 +36,11 @@ fn git(repo: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// The project's root, by git; `None` outside its repo.
+pub fn root() -> Option<PathBuf> {
+    git(Path::new("."), &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
+}
+
 /// xtask/pin's line: the full hash, then the tag where there is one.
 fn pin_line(full: &str, tag: Option<&str>) -> String {
     match tag {
@@ -132,8 +137,7 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let pinned = git(Path::new("."), &["rev-parse", "--show-toplevel"])
-        .map(PathBuf::from)
+    let pinned = root()
         .ok_or_else(|| (2, "not in the project's repo".to_string()))
         .and_then(|root| Ok((root, shared_repo()?)))
         .and_then(|(root, shared)| pin(&root, &shared, hash, tag));

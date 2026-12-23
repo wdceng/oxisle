@@ -62,6 +62,21 @@ pub(crate) const PRESS_HELD: Duration = Duration::from_millis(300);
 /// form, long enough to scroll in a short window.
 pub const RESET: &str = "/reset?token=e2e";
 
+/// Every part of `views/parts.rs` on one page (the browser tests'
+/// environment alone).
+pub const PARTS: &str = "/e2e/parts";
+
+/// A GET form to [`RESET`] put in `<main>` as `#e2e-form`, its button the
+/// press: boosted as the page's own forms are (public/js/htmx-islands.js).
+pub const GET_FORM: &str = "const form = document.createElement('form');
+     form.action = '/reset'; form.method = 'get'; form.id = 'e2e-form';
+     const token = document.createElement('input');
+     token.type = 'hidden'; token.name = 'token'; token.value = 'e2e';
+     const send = document.createElement('button');
+     send.type = 'submit'; send.textContent = 'e2e';
+     form.append(token, send);
+     document.querySelector('main').append(form)";
+
 /// An [`Page::answer_with`] answer: the real one, named as a newer build's
 /// (`X-Build`), followed redirects and all.
 pub const NEWER_BUILD: &str = "const real = await original(...args);

@@ -35,7 +35,7 @@ server:
     timeout_request:
       enable: true
       timeout: 15000
-    # Same limit as everywhere; tests/requests/auth.rs proves a larger body
+    # Same limit as everywhere; tests/requests/register.rs proves a larger body
     # is refused.
     limit_payload:
       body_limit: 64kb

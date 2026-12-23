@@ -631,15 +631,9 @@ mod tests {
                 "{change} in the activity's configChanges: {changes}"
             );
         }
-        let activity =
-            include_str!("../gen/android/app/src/main/java/com/example/app/MainActivity.kt");
-        let changed = activity
-            .split_once("override fun onConfigurationChanged(")
-            .and_then(|(_, rest)| rest.split_once("\n  }\n"))
-            .map(|(body, _)| body)
-            .unwrap_or_default();
         assert!(
-            changed.contains("textZoom = (newConfig.fontScale * 100)"),
+            activity_override("onConfigurationChanged")
+                .contains("textZoom = (newConfig.fontScale * 100)"),
             "onConfigurationChanged hands the webview no text size"
         );
     }
@@ -1364,15 +1358,8 @@ mod tests {
         wry.sort();
         passed.sort();
         assert_eq!(passed, wry, "the guard's passed-on methods are not wry's");
-        let activity =
-            include_str!("../gen/android/app/src/main/java/com/example/app/MainActivity.kt");
-        let set_content = activity
-            .split_once("fun setContentView(")
-            .and_then(|(_, rest)| rest.split_once("\n  }\n"))
-            .map(|(body, _)| body)
-            .unwrap_or_default();
         assert!(
-            set_content.contains("guarded("),
+            activity_override("setContentView").contains("guarded("),
             "MainActivity's setContentView puts no guard on wry's webview"
         );
     }

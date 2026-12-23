@@ -100,8 +100,8 @@ ways (`development.md`, "Lazy islands"). The home page's `IslandsCheck`
 keeps the split path in use, so every build and browser test builds it. A lazy island
 whose chunk fails to load (a bad network, a blocker) stays asleep alone,
 its failure said in the console, the islands after it waking: Leptos's own
-loader panicked and hung its islands script, fixed in the vendored `leptos`
-and `leptos_macro` (`decisions.md`, 2026-11-25).
+loader panicked and hung its islands script, fixed in Leptos 0.9.0-rc2
+(`decisions.md`, 2026-12-18).
 
 **Moves in place (htmx 4, Alpine)** - A move swaps the region alone, the
 header, `<main>` and the footer; what is outside it (the head's scripts,
@@ -306,8 +306,8 @@ template changed a starter file, the column names the change.
 | Error pages | This template | `src/middleware/error_page.rs`, `src/views/error.rs` | A layer right outside `timeout_request` and `cross_site`. When a request accepts HTML and isn't under `/api/`, an error answer without an HTML body (Loco's JSON 500, the empty 405 and 408, the JSON 400, 413 and 415) becomes the Leptos error page: same status, original headers kept (`Allow`), page CSP, `no-store`. Everything else keeps Loco's answer |
 | Mail | Loco starter's mailer and wording; the rendering, sender setting and link origin are this template's | `src/mailers/auth.rs`, `src/views/mail.rs` | The welcome, the reset link, the sign-in code, wrong codes, wrong passwords asked again and a password changed (the magic link's only from the unmounted API), sent over the SMTP in `config/<env>.yaml` through Loco's sender (`send_now`, its failure logged by kind and code alone, never the server's text, which can name the recipient), within 5 s, after the answer in a task a stop waits for (`after::answer_first`). No name a visitor typed goes in a mail. The mails to unverified addresses share one bucket for the whole site (`settings.rate_limit.mail`). The HTML part is a Leptos component: checked at compile time, every value escaped. Subject and text are `format!`. The sender, `settings.mail.from`, is parsed at boot the way the mailer parses it. Links start with `server.host` |
 | Background | Loco starter | `src/workers/`, `src/tasks/` | Starter examples: a download worker and a `user_create` CLI task |
-| Deploy checks | This template | `src/deploy_checks.rs` | At boot. Production refuses a secret that is set but empty or `replace_me`. Staging and production log in to SMTP once in the background and log the result, sending nothing |
-| Nightly restart | This template | `src/maintenance.rs` | Staging and production stop once a day (`settings.nightly_restart`), systemd starts them again. Never in development or test |
+| Deploy checks | This template | `src/deploy_checks.rs` | At boot. Production refuses a secret that is set but empty or `replace_me`. Every deployed environment logs in to SMTP once in the background and logs the result, sending nothing |
+| Nightly restart | This template | `src/maintenance.rs` | Every deployed environment stops once a day (`settings.nightly_restart`), systemd starts it again. Never in development or test |
 | Migrations | Loco starter | `migration/` | Sea-ORM migrations, applied at boot (`auto_migrate: true`) |
 | Own queries | This template | `src/sql.rs`, `.sqlx/` | SQLx on Sea-ORM's pool, checked at compile time ("Sea-ORM and SQLx") |
 | Config | Loco starter (development, test, production); `staging.yaml` (production's shape), `dev-server.yaml` and the typed settings are this template's | `config/<env>.yaml` | Typed settings (`rate_limit`, `file_rate_limit`, `security`, `mail`, `nightly_restart`, `uploads`) in `src/settings.rs` |
@@ -339,7 +339,7 @@ mapping.
 | Layer | Implementation | Provided by | Status |
 |-------|----------------|-------------|--------|
 | Security headers | `secure_headers` with the `github` preset and overrides, plus a per-page nonce CSP (below) | Loco + this project | on |
-| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` (`uploads::upload_route`) takes 10 MB. API calls are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
+| Request body limit | `limit_payload`, 64 KB on every route but the avatar's upload, whose own `DefaultBodyLimit` (`uploads::upload_route`) takes 10 MB. The site's forms are a few hundred bytes, Loco's default is 2 MB. A bigger body gets a 413 before any handler parses it | Loco | on |
 | Request timeout | `timeout_request`, 15 s everywhere, an upload its own 110 s (`TimeLimit`, `src/middleware/timeout.rs`, in Loco's place under its name and config; the upload form waits 115 s in the browser). A hung handler gets a 408 instead of holding a connection. Under the reference CDN's 125 s origin limit (Cloudflare's 524 page, 2026-12-05) | This template, on Loco's | on |
 | Panic isolation | `catch_panic` middleware | Loco | on (Loco default) |
 | Static files, ETag | The app's own fallback, inside the whole middleware stack, plus Loco's `etag` | Loco + this project | on |
@@ -388,7 +388,7 @@ fetches. Anything new stays blocked until its directive is added on purpose.
 
 Loco's middleware only adds a header the response lacks, so the page CSP
 wins on pages, the not-found and error pages included. Everything else
-(the JSON API, files, `robots.txt`, `llms.txt`, the not-found line, the
+(files, `robots.txt`, `llms.txt`, the not-found line, the
 429 page) gets the
 `Content-Security-Policy` override under `secure_headers`:
 `default-src 'none'`, only the app's own stylesheet, images and fonts, no
@@ -496,8 +496,8 @@ the CLI for `loco new`, which is done.
   manifest, `theme-color` and the home-screen tags. The viewport has
   `viewport-fit=cover`: the page reaches the glass, and what stands at a
   side keeps clear of a phone's camera by the safe-area insets
-  (development.md, "Phones: safe areas and browser bars"). Open Graph tags wait for a
-  1200×630 image.
+  (development.md, "Phones: safe areas and browser bars"). Every page has its
+  Open Graph tags; only the picture's wait for a 1200×630 image (`OG_IMAGE`).
 - Everything in `public/` is copied into `site/` and served, in production
   with a one-year cache. Every file is versioned for you (`?v=<hash>`,
   "Hashed asset names"): link it from Rust through `src/paths.rs`, never as
@@ -553,7 +553,7 @@ here.
 
 | Crate | Purpose |
 |-------|---------|
-| `loco-rs` | The framework, default features (`auth`, `cli`, `with-db`, `db-sqlite`, `worker`, `cache_inmem`) |
+| `loco-rs` | The framework, default features off: `auth`, `cli`, `with-db`, `db-sqlite`, `worker`, `cache_inmem`, `mailer`, `generators`; no Postgres, no compression |
 | `axum` | Handler and router types in controllers |
 | `serde` / `serde_json` | Serialization. The only two crates shared with the browser half |
 | `tokio` | Async runtime. `time` for the rate limiter's housekeeping |

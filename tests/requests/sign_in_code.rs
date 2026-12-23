@@ -21,6 +21,7 @@ use serial_test::serial;
 
 use super::{
     html::assert_field_refused,
+    mails::subject,
     prepare_data::{PASSWORD, session_cookie, sign_in, user},
 };
 
@@ -112,11 +113,7 @@ async fn an_admin_signs_in_with_the_mailed_code() {
             .expect("stub mailer")
             .deliveries()
             .messages;
-        let subject = mails
-            .last()
-            .and_then(|mail| mail.lines().find(|line| line.starts_with("Subject: ")))
-            .expect("a subject")
-            .to_string();
+        let subject = subject(mails.last().expect("a mail"));
         let code = last_code(&ctx);
         assert!(
             !subject.contains(&code),
@@ -356,7 +353,7 @@ fn mails(ctx: &AppContext) -> (usize, String) {
     let subject = deliveries
         .messages
         .last()
-        .and_then(|mail| mail.lines().find(|line| line.starts_with("Subject: ")))
+        .map(|mail| subject(mail))
         .unwrap_or_default()
         .to_string();
     (deliveries.count, subject)
