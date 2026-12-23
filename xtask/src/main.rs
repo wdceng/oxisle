@@ -370,6 +370,7 @@ fn main() -> ExitCode {
         release: Some(Release {
             site_root: "target/site-release",
             split: true,
+            budget: &[],
             binary: "app",
             deploys: &[
                 ("staging", "secrets.staging.env"),

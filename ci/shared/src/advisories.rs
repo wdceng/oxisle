@@ -1,8 +1,9 @@
 //! The advisories at a hash: cargo audit over each lock the settings name
 //! (the accepted ones left out by `.cargo/audit.toml`), then, where the
 //! project has npm packages, npm's held against the accepted list in
-//! `.claude/deps.md`, since npm has no ignore file. Each runs whatever the
-//! one before found. The verdict is green while only accepted ones remain;
+//! `.claude/deps.md`, since npm has no ignore file, then Gradle's own for
+//! each tracked wrapper (`gradle.rs`). Each runs whatever the one before
+//! found. The verdict is green while only accepted ones remain;
 //! red names the ids no one accepted, each cargo id with its crate and
 //! lock; an accepted id npm no longer reports is named too. One cargo audit
 //! at a time on the Mac, every project's: cargo audit locks its database
@@ -18,7 +19,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::{
-    Settings,
+    Settings, gradle,
     lock::Lock,
     log,
     steps::{self, Outcome},
@@ -153,23 +154,116 @@ fn ghsa_ids(text: &str) -> Vec<&str> {
 /// The GHSA ids under the list's "Accepted advisories", in its `### npm`
 /// part alone: another kind's (Cargo, Gradle) are never npm's to report.
 fn accepted(markdown: &str) -> Result<Vec<String>> {
-    let section = heading_part(markdown, "## ", |title| {
+    let section =
+        accepted_section(markdown).with_context(|| format!("no Accepted advisories in {DEPS}"))?;
+    accepted_under(&section, "npm")
+        .with_context(|| format!("no ### npm under Accepted advisories in {DEPS}"))
+}
+
+/// The list's "Accepted advisories" section.
+fn accepted_section(markdown: &str) -> Option<String> {
+    heading_part(markdown, "## ", |title| {
         title.starts_with("Accepted advisories")
     })
-    .with_context(|| format!("no Accepted advisories section in {DEPS}"))?;
-    let npm = heading_part(&section, "### ", |title| {
+}
+
+/// The GHSA ids in the section's `### <kind>` part, each once.
+fn accepted_under(section: &str, kind: &str) -> Option<Vec<String>> {
+    let part = heading_part(section, "### ", |title| {
         title
-            .strip_prefix("npm")
+            .strip_prefix(kind)
             .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
-    })
-    .with_context(|| format!("no ### npm under Accepted advisories in {DEPS}"))?;
+    })?;
     let mut ids: Vec<String> = Vec::new();
-    for id in ghsa_ids(&npm) {
+    for id in ghsa_ids(&part) {
         if !ids.iter().any(|known| known == id) {
             ids.push(id.to_owned());
         }
     }
-    Ok(ids)
+    Some(ids)
+}
+
+/// The GHSA ids accepted under `### Gradle`; none without the list or the
+/// part, since most projects accept none. An id there OSV does not report
+/// is not named as ended: the part holds the build's libraries' too.
+fn gradle_accepted(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join(DEPS))
+        .ok()
+        .and_then(|markdown| accepted_under(&accepted_section(&markdown)?, "Gradle"))
+        .unwrap_or_default()
+}
+
+/// Each tracked wrapper's Gradle asked of OSV, a version once: the lines
+/// kept and what is red; `None` where a TERM stopped it.
+fn gradle_audit(root: &Path, dir: &Path) -> Result<Option<(Vec<String>, Vec<String>)>> {
+    let mut said = Vec::new();
+    let mut red = Vec::new();
+    let known = gradle_accepted(root);
+    let mut asked: Vec<(String, Vec<String>)> = Vec::new();
+    for (at, wrapper) in gradle::wrappers(root)?.iter().enumerate() {
+        let version = match gradle::version(root, wrapper) {
+            Ok(version) => version,
+            Err(error) => {
+                said.extend(unanswered(wrapper, &format!("{error:#}"), b"", ""));
+                red.push(format!("{wrapper} no answer"));
+                continue;
+            }
+        };
+        let before = asked.iter().find(|(of, _)| *of == version);
+        let ids = if let Some((_, ids)) = before {
+            ids.clone()
+        } else {
+            let question = gradle::question(&version);
+            let args = [
+                "-sSf",
+                "--max-time",
+                "60",
+                "--retry",
+                "2",
+                "-d",
+                &question,
+                gradle::OSV,
+            ];
+            let Some((stdout, stderr)) = answer(root, dir, &format!("gradle-{at}"), "curl", &args)?
+            else {
+                return Ok(None);
+            };
+            match std::str::from_utf8(&stdout)
+                .map_err(anyhow::Error::from)
+                .and_then(gradle::found)
+            {
+                Ok(ids) => {
+                    asked.push((version.clone(), ids.clone()));
+                    ids
+                }
+                Err(error) => {
+                    said.extend(unanswered(wrapper, &error.to_string(), &stdout, &stderr));
+                    red.push(format!("{wrapper} no answer"));
+                    continue;
+                }
+            }
+        };
+        let (kept, fresh): (Vec<String>, Vec<String>) =
+            ids.into_iter().partition(|id| known.contains(id));
+        let listed = |ids: &[String]| {
+            if ids.is_empty() {
+                "none".to_owned()
+            } else {
+                ids.join(", ")
+            }
+        };
+        said.push(format!(
+            "{wrapper}: Gradle {version}: {}; accepted {}",
+            listed(&fresh),
+            listed(&kept)
+        ));
+        red.extend(
+            fresh
+                .iter()
+                .map(|id| format!("{id} (Gradle {version}) in {wrapper}")),
+        );
+    }
+    Ok(Some((said, red)))
 }
 
 /// The text from the first line `<mark><title>` whose title is the one,
@@ -338,6 +432,17 @@ fn audit(root: &Path, settings: &Settings, out: &Path) -> Result<Option<Answer>>
                     }
                 }
             }
+        }
+    }
+    match gradle_audit(root, dir) {
+        Ok(None) => return Ok(None),
+        Ok(Some((lines, found))) => {
+            said.extend(lines);
+            red.extend(found);
+        }
+        Err(error) => {
+            said.extend(unanswered("Gradle", &format!("{error:#}"), b"", ""));
+            red.push("Gradle no answer".to_owned());
         }
     }
     let ended = if gone.is_empty() {

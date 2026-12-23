@@ -1,7 +1,8 @@
 //! The release build, as a deploy builds it, from the project's root:
 //! `wasm-size`, each of its `pkg/` files' size, raw and gzipped (`gzip
-//! -9`), and `release-try`, the release server started beside the watch
-//! loop, on its own port, site folder and database.
+//! -9`), held to the settings' budget, and `release-try`, the release
+//! server started beside the watch loop, on its own port, site folder and
+//! database.
 
 use std::{
     env,
@@ -110,8 +111,88 @@ pub fn release_try(settings: &Settings, args: &[OsString]) -> Result<u8> {
     }
 }
 
-/// The word `wasm-size`: the front end built, then a line a file; its
-/// build's exit where it failed, 2 on a wrong call or with no release.
+/// The kinds of `pkg/` files measured.
+const KINDS: [&str; 3] = ["wasm", "js", "css"];
+
+/// A `pkg/` file of the release front end: its path from the root, its
+/// kind, its size raw and gzipped.
+struct Sized {
+    name: String,
+    kind: &'static str,
+    raw: u64,
+    gzipped: usize,
+}
+
+/// The release front end's files measured, by name.
+fn sizes(root: &Path, release: &Release) -> Result<Vec<Sized>> {
+    let pkg = root.join(release.site_root).join("pkg");
+    let mut files = Vec::new();
+    for entry in fs::read_dir(&pkg).with_context(|| format!("{} not read", pkg.display()))? {
+        let file = entry
+            .with_context(|| format!("{} not read", pkg.display()))?
+            .path();
+        let Some(kind) = KINDS
+            .into_iter()
+            .find(|kind| file.extension().is_some_and(|ext| ext == *kind))
+        else {
+            continue;
+        };
+        files.push(Sized {
+            name: file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .display()
+                .to_string(),
+            kind,
+            raw: fs::metadata(&file)
+                .with_context(|| format!("{} not read", file.display()))?
+                .len(),
+            gzipped: gzipped(&file)?,
+        });
+    }
+    files.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(files)
+}
+
+/// What breaks the budget, a line each: a file over its kind's limit, and
+/// a limit whose kind has no file, which would hold nothing.
+fn over(budget: &[(&str, usize)], files: &[Sized]) -> Vec<String> {
+    let mut broken = Vec::new();
+    for &(kind, limit) in budget {
+        let mut of_kind = files.iter().filter(|file| file.kind == kind).peekable();
+        if of_kind.peek().is_none() {
+            broken.push(format!("a limit for {kind}, and no {kind} file in pkg/"));
+        }
+        broken.extend(
+            of_kind
+                .filter(|file| file.gzipped > limit)
+                .map(|file| format!("{}: {} gzip, over {limit}", file.name, file.gzipped)),
+        );
+    }
+    broken
+}
+
+/// Whether the built front end keeps to the settings' budget, each break
+/// said for `word`.
+pub fn within_budget(root: &Path, release: &Release, word: &str) -> Result<bool> {
+    if release.budget.is_empty() {
+        return Ok(true);
+    }
+    Ok(kept_to(release, &sizes(root, release)?, word))
+}
+
+/// Whether the measured files keep to the budget, each break said.
+fn kept_to(release: &Release, files: &[Sized], word: &str) -> bool {
+    let broken = over(release.budget, files);
+    for line in &broken {
+        eprintln!("shared-ci {word}: {line} (the settings' release.budget)");
+    }
+    broken.is_empty()
+}
+
+/// The word `wasm-size`: the front end built, then a line a file; 1 where
+/// one is over the budget, its build's exit where it failed, 2 on a wrong
+/// call or with no release.
 pub fn wasm_size(settings: &Settings, args: &[OsString]) -> Result<u8> {
     if args.len() != 1 {
         eprintln!("{USAGE}");
@@ -130,25 +211,14 @@ pub fn wasm_size(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci wasm-size: the release front end did not build ({built})");
         return Ok(built);
     }
-    let pkg = root.join(release.site_root).join("pkg");
-    let mut files: Vec<_> = fs::read_dir(&pkg)
-        .with_context(|| format!("{} not read", pkg.display()))?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|ext| ext == "wasm" || ext == "js" || ext == "css")
-        })
-        .collect();
-    files.sort();
-    for file in files {
-        let raw = fs::metadata(&file)
-            .with_context(|| format!("{} not read", file.display()))?
-            .len();
-        let gzipped = gzipped(&file)?;
-        let name = file.strip_prefix(&root).unwrap_or(&file).display();
-        println!("{name:<70} {raw:>9} raw {gzipped:>9} gzip");
+    let files = sizes(&root, &release)?;
+    for file in &files {
+        println!(
+            "{:<70} {:>9} raw {:>9} gzip",
+            file.name, file.raw, file.gzipped
+        );
     }
-    Ok(0)
+    Ok(u8::from(!kept_to(&release, &files, "wasm-size")))
 }
 
 /// A file's size gzipped at `-9`.

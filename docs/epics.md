@@ -279,6 +279,7 @@ comes with an epic's first task.
 | E3t2s8 | Merged | Shared CI re-pinned to `v1.36.0` (the maintainer's "go all", relayed by ci, 2026-12-20): the docs' pasted recipes swapped for its words (`green`, `dist`, `release-try`, `wasm-size`, `watcher`), `ci/watch.plist` deleted; the icons stay a line, no drawings as files | ab1a6095 |
 | E3t2s9 | Merged | Shared CI re-pinned to `v1.39.0` (by ci, the maintainer's go, 2026-12-20): `native: None`; a new shell script refused by `cargo xtask check` | 911950c4 |
 | E3t2s10 | Merged | Shared CI re-pinned to `v1.40.0` (by ci, the maintainer's go, 2026-12-23): `cargo xtask check` refuses every script tracked or new in every script language, but `scripts.allowed` (Gradle's wrapper), no kept shell here (`scripts.kept: false`); E3t3s11 can delete the guard | 9232c4cc |
+| E3t2s11 | Testing | Shared CI re-pinned to `v1.41.0` (by ci, the maintainer's go, 2026-12-23): the advisories read Gradle's own for the wrapper's version (OSV), an accepted id under `### Gradle` in `.claude/deps.md`; no front-end size limit (`budget: &[]`) | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |

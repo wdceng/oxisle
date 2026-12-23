@@ -131,6 +131,8 @@ The front end built as a deploy builds it (`Settings.release`: its own folder, h
 cargo xtask wasm-size
 ```
 
+- **A limit a kind** (from `v1.41.0`, `Release.budget`: `&[("wasm", 90_000), ("js", 7_000)]`, gzipped bytes): each file over its kind's limit is named with both numbers, exit 1; `dist` checks the same once the front end is built. Each file on its own, never their sum, so in a split front end the main file and every chunk. A limit whose kind has no file is red too. `&[]` for no limit.
+
 ### The split names
 
 From `v1.37.0`, where `release.split`: the front end built twice into `target/site-split-test`. The names must match both times, and the main script (`<binary>.*.js`) must name a `__wasm_split` loader that is there. The release `hash.txt` is put back and the folder removed. Refused while this checkout's watch loop runs. Prints the files and the loader, or the names that differ:
@@ -191,7 +193,7 @@ cargo xtask green
 
 ### A deploy's build
 
-The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); on `production` the advisories green and no `Release.placeholders` match left; the release front end; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` afresh with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
+The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); on `production` the advisories green and no `Release.placeholders` match left; the release front end, within `Release.budget`; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` afresh with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
 
 ```bash
 cargo xtask dist production
@@ -210,7 +212,9 @@ cargo xtask merge <hash> <branch> main
 
 ### Advisories
 
-Part of every run, and of the watcher once a day on main: cargo audit over the settings' `locks` (the accepted ids in `.cargo/audit.toml`), npm audit where `npm` is set (the accepted ids in `.claude/deps.md`).
+Part of every run, and of the watcher once a day on main: cargo audit over the settings' `locks` (the accepted ids in `.cargo/audit.toml`), npm audit where `npm` is set (the accepted ids in `.claude/deps.md`), and Gradle's own.
+
+- **Gradle's own** (from `v1.41.0`): each tracked `gradle-wrapper.properties`' version asked of OSV (`api.osv.dev`, no login, no rate limit), its GHSA ids red unless under `### Gradle` in `.claude/deps.md`'s Accepted advisories. The wrapper's Gradle alone: the Android build's plugins and libraries (AGP, Kotlin, androidx) are not read.
 
 - **One cargo audit at a time on the Mac, every project's** (from `v1.3.1`): each waits on `advisory-db.shared-ci.lock` beside the database (`CARGO_HOME`, else `~/.cargo`), since cargo audit locks its database while it fetches but not while it reads it after; a read beside another's fetch once found an advisory file empty.
 
