@@ -47,10 +47,16 @@ const part = () => {
  * status, `"hold"` an answer kept until `release`, `"offline"`, or
  * `"silent"` no answer until the check's own time limit aborts it), the
  * script run and its first check let finish.
- * `touch`: a phone's screen, its user agent `agent`.
- * @param {{ answers: (string | number)[], online?: boolean, touch?: boolean, agent?: string }} at
+ * `touch`: a phone's screen, its user agent `agent`. `hash`: the page's.
+ * @param {{ answers: (string | number)[], online?: boolean, touch?: boolean, agent?: string, hash?: string }} at
  */
-const start = async ({ answers, online = true, touch = false, agent = "" }) => {
+const start = async ({
+  answers,
+  online = true,
+  touch = false,
+  agent = "",
+  hash = "",
+}) => {
   const parts = {
     connecting: part(),
     problem: part(),
@@ -95,6 +101,7 @@ const start = async ({ answers, online = true, touch = false, agent = "" }) => {
     },
     navigator,
     location: {
+      hash,
       replace: (/** @type {string} */ url) => void replaced.push(url),
     },
     AbortController,
@@ -220,6 +227,16 @@ test("a desktop with a touch screen opens the site at once", async () => {
     [],
     "an iPad asking for the desktop site waits"
   );
+});
+
+test("opened over a page that failed, it says why and waits before it tries", async () => {
+  const page = await start({ answers: ["ok"], hash: "#failed" });
+  assert.equal(page.asked(), 0, "the site asked at once, a loop if it fails");
+  assert.equal(page.parts["problem-title"].textContent, UNREACHABLE);
+  assert.equal(page.parts.problem.hidden, false);
+  assert.equal(page.parts.connecting.hidden, true);
+  await page.retryLater();
+  assert.deepEqual(page.replaced, [SITE]);
 });
 
 test("a hand-over that never leaves says so and tries again", async () => {

@@ -16,9 +16,9 @@ RUN apt-get update && apt-get install -y \
 
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-# The same CLI as the Mac's (docs/prerequisites.md, 7). Compiled here, which
-# takes a while once, longer still emulated.
-RUN cargo install --locked tauri-cli --version 2.12.4
+# The same CLI as the Mac's (docs/prerequisites.md, 7; a test in src/lib.rs).
+# Compiled here, which takes a while once, longer still emulated.
+RUN cargo install --locked tauri-cli --version 2.13.0
 
 # linuxdeploy's AppImage plugin, unpacked: Docker Desktop's x86_64 emulation
 # refused to run the plugin's own AppImage ("Exec format error", 2026-10-29)

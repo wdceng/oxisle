@@ -315,6 +315,7 @@ comes with an epic's first task.
 | E6t1 | Merged | The Android emulators on API 37.2 (the 16 KB page size image), emulator 37.3.10 | 70b451a0 |
 | E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
 | E6t2 | Merged | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | 4b91c544 |
+| E6t3 | Testing | The whole review of 2026-12-23, the apps: the iPhone's camera sentence, Back after Android remakes the activity, a failed page back to the start page, the Linux box's CLI | |
 
 ## E7: the site
 

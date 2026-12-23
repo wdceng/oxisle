@@ -6,10 +6,15 @@
   ITSAppUsesNonExemptEncryption false: the app's only encryption is the
   system's HTTPS, so App Store Connect stops asking at every upload. As an
   islands app on this stack declares it.
+  NSCameraUsageDescription: what iOS says before the camera opens. The
+  account's picture field offers "Take Photo", and iOS ends an app that
+  opens the camera without this sentence.
 -->
 <plist version="1.0">
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo for your account's picture.</string>
 </dict>
 </plist>

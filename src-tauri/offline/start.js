@@ -143,4 +143,8 @@ retry.addEventListener("click", () => {
 // touches.
 document.addEventListener("touchstart", () => {}, { passive: true });
 window.addEventListener("online", () => check(false));
-check(false);
+// Opened again by the Android app over a page of the site that failed to
+// load (RenderGuard.kt): why, then the quiet retry, so a site whose `/up`
+// answers while its pages don't is not loaded over and over.
+if (location.hash === "#failed") failed();
+else check(false);

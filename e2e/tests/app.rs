@@ -73,6 +73,30 @@ async fn the_start_page_says_no_internet_and_goes_on_once_its_back() {
     .await;
 }
 
+/// A page's whole load that fails, the network gone, brings the start page
+/// back (`RenderGuard.kt`), never the webview's own error page, which has no
+/// way on: it says why, and goes on to the site once the network is back.
+#[tokio::test]
+async fn a_load_lost_to_the_network_comes_back_through_the_start_page() {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        let _back = page.app_cut_off().await?;
+        page.eval("setTimeout(() => location.reload(), 100)")
+            .await?;
+        page.until_within(
+            "the start page saying no internet",
+            "const problem = document.getElementById('problem');
+             return !!problem && !problem.hidden
+                 && document.getElementById('problem-title').textContent === 'No internet connection'",
+            Duration::from_secs(30),
+        )
+        .await?;
+        page.app_online().await?;
+        page.app_arrives("/").await
+    })
+    .await;
+}
+
 /// Another site's link goes to the system, Android's browser on top, and
 /// the app stays on its page: Back brings the app back on the same
 /// document, marked before, never a new start, which would show "/" too
@@ -203,8 +227,8 @@ async fn back_goes_to_the_page_before_then_the_app_to_the_background() {
 /// A change of the display size remakes the activity, and the old
 /// activity's page goes with it (MainActivity's `onDestroy`; tauri #16668:
 /// a page left behind, hidden and running, at every change). Larger, then
-/// back to Android's own size, one page after each; Android's own size
-/// whatever happened.
+/// back to Android's own size, one page after each, Back still going to the
+/// page before; Android's own size whatever happened.
 #[tokio::test]
 async fn a_display_size_change_leaves_one_page() {
     browse_app(|page| async move {
@@ -218,7 +242,18 @@ async fn a_display_size_change_leaves_one_page() {
         let restored = page.display_size(None).await;
         changed?;
         restored?;
-        one_page_shown(&page, "the display back").await
+        one_page_shown(&page, "the display back").await?;
+        // Tauri's own Back went with the first activity: the remade one's
+        // still goes to the page before (`MainActivity.pageBack`).
+        page.app_arrives("/").await?;
+        page.add_link(RESET).await?;
+        page.move_to("#e2e-link", RESET).await?;
+        page.system_back().await?;
+        page.until(
+            "Back to the page before, the activity remade",
+            "return location.pathname === '/'",
+        )
+        .await
     })
     .await;
 }
