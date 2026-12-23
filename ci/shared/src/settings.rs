@@ -210,6 +210,10 @@ pub struct Release {
     pub site_root: &'static str,
     /// Whether the front end is split (`--split`).
     pub split: bool,
+    /// The most bytes, gzipped, a `pkg/` file of each kind may have, each
+    /// file on its own (`("wasm", 90_000)`; `wasm`, `js` or `css`), refused
+    /// over it by `wasm-size` and `dist`; `&[]` for no limit.
+    pub budget: &'static [(&'static str, usize)],
     /// The server binary's name (`app`).
     pub binary: &'static str,
     /// Each deploy and its secrets file (`("production",

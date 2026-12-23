@@ -12,6 +12,7 @@ mod dev;
 mod dist;
 mod git;
 mod glob;
+mod gradle;
 mod green;
 mod hop;
 mod icons;

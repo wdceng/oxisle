@@ -1,9 +1,10 @@
 //! `dist <deploy>`: the Mac's half of a deploy build, from the project's
 //! root. The deploy's secrets file there; on `production` the advisories
 //! green and no placeholder in the sources; then the release front end,
-//! the server binary for Linux (`cargo zigbuild`, glibc 2.31, in
-//! `target/zig`, `BUILD_SHA` its commit), and `dist/` made afresh: the
-//! binary, `hash.txt` and `site/`. The server's half stays the project's.
+//! within the settings' budget, the server binary for Linux (`cargo
+//! zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` its commit), and
+//! `dist/` made afresh: the binary, `hash.txt` and `site/`. The server's
+//! half stays the project's.
 
 use std::{ffi::OsString, fs, path::Path, process::Stdio};
 
@@ -61,6 +62,9 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
     if built != 0 {
         eprintln!("shared-ci dist: the release front end did not build ({built})");
         return Ok(built);
+    }
+    if !release::within_budget(&root, &release, "dist")? {
+        return Ok(1);
     }
     let built = server(&root)?;
     if built != 0 {
