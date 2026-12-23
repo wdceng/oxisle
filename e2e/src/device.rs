@@ -574,18 +574,56 @@ impl Page {
             return device_ios::online(self).await;
         }
         self.site_forwarded(true).await?;
-        self.airplane(false).await
+        self.airplane(false).await?;
+        self.webview_offline(false).await
     }
 
     /// Android's app, running, cut off from the site until
     /// [`Page::app_online`]; the guard kept to the test's end, which puts
-    /// the network back whatever happened.
+    /// the network back whatever happened. The connections the webview
+    /// holds open run through adb and outlive both of the guard's cuts (89
+    /// answers in 20 s, 2026-12-24), so the webview is offline too; cut off
+    /// once a request of the page's fails.
     pub async fn app_cut_off(&self) -> WebDriverResult<Offline> {
         let (device, base) = (self.device.clone(), self.url(""));
-        tokio::task::spawn_blocking(move || Offline::start(&device, &base))
+        let offline = tokio::task::spawn_blocking(move || Offline::start(&device, &base))
             .await
             .map_err(|e| WebDriverError::FatalError(e.to_string()))?
-            .map_err(WebDriverError::FatalError)
+            .map_err(WebDriverError::FatalError)?;
+        self.webview_offline(true).await?;
+        self.until_saying(
+            "the app cut off from the site",
+            "const cut = window.__e2eCut ??= { asking: false, answered: 0, failed: false };
+             if (!navigator.onLine && !cut.asking && !cut.failed) {
+                 cut.asking = true;
+                 fetch('/up', { cache: 'no-store' })
+                     .then(() => { cut.answered += 1; }, () => { cut.failed = true; })
+                     .finally(() => { cut.asking = false; });
+             }
+             return cut.failed",
+            Some("return { online: navigator.onLine, ...window.__e2eCut }"),
+            Duration::from_secs(20),
+        )
+        .await?;
+        Ok(offline)
+    }
+
+    /// The Android app's webview offline or not, by DevTools: every request
+    /// fails as with no network, one on an open connection too.
+    async fn webview_offline(&self, offline: bool) -> WebDriverResult<()> {
+        self.driver_devtools("Network.enable", serde_json::json!({}))
+            .await?;
+        self.driver_devtools(
+            "Network.emulateNetworkConditions",
+            serde_json::json!({
+                "offline": offline,
+                "latency": 0,
+                "downloadThroughput": -1,
+                "uploadThroughput": -1,
+            }),
+        )
+        .await
+        .map(drop)
     }
 
     /// The site's page at `path` in the app, its islands awake, within a
