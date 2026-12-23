@@ -15,8 +15,9 @@ use loco_rs::{config::WorkerMode, prelude::*};
 use crate::{
     after,
     app::stored_with,
-    models::users,
+    models::users::{self, Link},
     settings::{Settings, site_address},
+    sql,
     views::{
         layout::{APP_NAME, absolute},
         mail::{
@@ -26,8 +27,8 @@ use crate::{
     },
 };
 
-/// How long one mail may take to send: SMTP's own limit is a minute
-/// (lettre's), the request's 15 s (`timeout_request`), and a stop waits
+/// How long one mail may take to send: lettre's own minute covers the
+/// connect alone, not the greeting, TLS or the login; the request's 15 s (`timeout_request`), and a stop waits
 /// 15 s (`after::WITHIN`). As an islands app on this stack limits it.
 /// Public for the order of the timeouts (tests/config.rs).
 pub const SEND_LIMIT: Duration = Duration::from_secs(5);
@@ -111,6 +112,22 @@ impl AuthMailer {
         text: String,
         body: impl IntoView + 'static,
     ) -> Result<()> {
+        Self::send_with(ctx, user, None, subject, text, body).await
+    }
+
+    /// [`Self::send`], the mail carrying `link`, its kind and its token,
+    /// if any: a send that fails takes the link back
+    /// (`Model::take_back_link`), so the next ask mails a new one at once
+    /// and none waits out `LINK_MAIL_MINUTES` for a mail that never came.
+    /// On Loco's queue a failure is the queue's, the link kept.
+    async fn send_with(
+        ctx: &AppContext,
+        user: &users::Model,
+        link: Option<(Link, &str)>,
+        subject: String,
+        text: String,
+        body: impl IntoView + 'static,
+    ) -> Result<()> {
         let email = mailer::Email {
             from: Some(Self::sender(ctx)?),
             to: user.email.clone(),
@@ -123,8 +140,17 @@ impl AuthMailer {
             return Self::mail(ctx, &email).await;
         }
         let owned = ctx.clone();
+        let id = user.id;
+        let link = link.map(|(kind, token)| (kind, token.to_owned()));
         after::answer_first(ctx, "auth mailer: a mail was not sent", async move {
-            within(send_now(&owned, &email)).await
+            let sent = within(send_now(&owned, &email)).await;
+            if let (Err(_), Some((kind, token))) = (&sent, link) {
+                let pool = sql::pool(&owned);
+                if let Err(e) = users::Model::take_back_link(pool, id, kind, &token).await {
+                    tracing::warn!(error = %e, "auth mailer: an unsent link not taken back");
+                }
+            }
+            sent
         })
         .await
     }
@@ -143,9 +169,10 @@ impl AuthMailer {
             ctx,
             &format!("{}?token={token}", crate::controllers::verify::PATH),
         );
-        Self::send(
+        Self::send_with(
             ctx,
             user,
+            Some((Link::Verification, token)),
             // Never the name: whoever registers types it, and the mail goes
             // to any address they give.
             format!("Welcome to {APP_NAME}"),
@@ -179,9 +206,10 @@ impl AuthMailer {
     /// When email sending is failed
     pub async fn forgot_password(ctx: &AppContext, user: &users::Model, token: &str) -> Result<()> {
         let link = Self::reset_link(ctx, token);
-        Self::send(
+        Self::send_with(
             ctx,
             user,
+            Some((Link::Reset, token)),
             "Your reset password link".to_string(),
             format!("Reset your password with this link:\n\n{link}\n"),
             view! { <ForgotPasswordMail reset_link=link.clone() /> },
@@ -210,10 +238,10 @@ impl AuthMailer {
         .await
     }
 
-    /// The person told that `tries` wrong sign-in codes were typed for
-    /// their account in a row, in `browser` (`label_of`), after a right
-    /// password each time: someone may have it (controllers/login.rs, at
-    /// `auth_events::FREE_TRIES`).
+    /// The person told that `tries` wrong codes and passwords in a row were
+    /// typed for their account, the last a sign-in code in `browser`
+    /// (`label_of`), after a right password: someone may have it
+    /// (controllers/login.rs, at `auth_events::FREE_TRIES`).
     ///
     /// # Errors
     ///
@@ -229,7 +257,7 @@ impl AuthMailer {
             user,
             format!("Wrong sign-in codes on your {APP_NAME} account"),
             format!(
-                "{tries} wrong sign-in codes in a row were typed for your account, in {browser}. The password was right each time.\n\nIf that wasn't you, someone has your password: change it on your account page.\n"
+                "{tries} wrong tries in a row were typed for your account, the last a sign-in code in {browser}, after the right password.\n\nIf that wasn't you, someone has your password: change it on your account page.\n"
             ),
             view! { <CodeFailuresMail tries=tries browser=browser.to_string() /> },
         )

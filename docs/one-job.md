@@ -73,7 +73,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A link's 44px tap target, the shell's own links too. Guarded (`every_small_link_is_a_tap_target`) | `tap_target!` | `src/views/classes.rs` |
 | A link on its own line, the next step from a page; an auth form's ways on, under it. Guarded (`underline`, `hover:text-primary`) | `LINK`; `NextSteps` | `src/views/classes.rs`, `src/views/layout.rs` |
 | A password's rule (8 to 128 characters), anywhere one is set | `password_problem` | `src/models/users.rs` |
-| A field's length limit, in its `maxlength`, `minlength` or `#[validate]`. Guarded (no number typed) | its rule's constant: `PASSWORD_MIN`, `PASSWORD_MAX`, `NAME_MIN`, `NAME_MAX`, the codes' `DIGITS` | `src/models/users.rs`, `src/models/sign_ins.rs` |
+| A field's length limit, in its `maxlength`, `minlength` or `#[validate]`. Guarded (no number typed) | its rule's constant: `PASSWORD_MIN`, `PASSWORD_MAX`, `NAME_MIN`, `NAME_MAX`, the code field's `CODE_FIELD_MAX`; a new password's field has no `maxlength` | `src/models/users.rs`, `src/models/sign_ins.rs` |
 | A new account's name (2 to 100 characters, one line) and email, checked before anything else; a typed or pasted name made one line and composed before the check and the save | `name_or_email_problem`, from `Validator` (`one_line`); `one_line_text` | `src/models/users.rs` |
 | An email address as it is stored and looked up: lowercase, its domain in ASCII (UTS-46). Guarded | `normalized_email` | `src/models/users.rs` |
 | A name in one Unicode form (NFC), so a letter pasted decomposed is stored as the one typed. Guarded | `composed` | `src/models/users.rs` |

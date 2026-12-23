@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET email_verification_token = NULL,\n                       email_verification_sent_at = NULL\n                     WHERE id = ? AND email_verification_token = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "dc7852d54f40597e3577215b2654508fdb9753436287fedd6e5f76721af580f4"
+}

@@ -576,7 +576,7 @@ here.
 | `tower_governor` | Token-bucket rate limiting behind the `rate_limit` middleware |
 | `governor` | Names the limiter's config types where `rate_limit` builds each bucket. Already in via `tower_governor` (`ssr` only) |
 | `tower-http` | File serving and the cache header in the fallback, the same pieces Loco's `static` middleware uses, and the cross-site layer (`csrf`). 0.7, Leptos's, beside Loco's 0.6, which has no `csrf` (`ssr` only) |
-| `lettre` | Only its address parser, so `settings.mail.from` is parsed at boot the way the mailer parses it when sending. Already in via Loco (`ssr` only) |
+| `lettre` | Its address parser, so `settings.mail.from` at boot and a sign-up's address are read the way the mailer reads them; the boot's SMTP login check. Already in via Loco (`ssr` only) |
 | `chrono-tz` | Reads the restart hour in a fixed IANA zone. The `serde` feature turns the config's zone name into a `Tz` at boot (`ssr` only) |
 | `sqlx` | The app's own queries, `query!` checked at compile time, on Sea-ORM's pool (`src/sql.rs`). Pinned to the version Sea-ORM uses (`ssr` only) |
 | `nix` | Sends SIGTERM to the app at the restart hour, so Loco's graceful shutdown runs (unix only, `ssr` only) |

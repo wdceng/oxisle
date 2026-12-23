@@ -118,20 +118,29 @@ async fn resend(
         let unverified = users::Model::find_by_email_if_any(&owned.db, &form.email)
             .await?
             .filter(|user| user.email_verified_at.is_none());
-        // The site's mail bucket asked before the link is written: past
-        // it, the link mailed before stays the one that works.
-        let Some(user) = unverified.filter(|_| rate_limit::mail_allowed(&owned)) else {
+        let Some(user) = unverified else {
             return Ok(());
         };
+        let pid = user.pid.to_string();
+        // Asked first, so a repeat that mails nothing spends none of the
+        // mail bucket; of two posts at once, `renew_link` decides.
+        if users::Model::link_mailed_lately(user.email_verification_sent_at) {
+            tracing::info!(pid, "verification mail sent lately, none again");
+            return Ok(());
+        }
+        // The site's mail bucket asked before the link is written: past
+        // it, the link mailed before stays the one that works.
+        if !rate_limit::mail_allowed(&owned) {
+            return Ok(());
+        }
         let renewed =
             users::Model::renew_link(sql::pool(&owned), user.id, users::Link::Verification)
                 .await
                 .map_err(Error::wrap)?;
-        let pid = user.pid.to_string();
         match renewed {
             Some(token) => {
                 AuthMailer::send_welcome(&owned, &user, &token).await?;
-                tracing::info!(pid, "verification mail sent again");
+                tracing::info!(pid, "verification link made again, its mail on its way");
             }
             None => tracing::info!(pid, "verification mail sent lately, none again"),
         }
@@ -145,8 +154,9 @@ async fn resend(
     .await
 }
 
-/// `POST /verify`: the token verifies the address, or says it no longer
-/// works. An address verified already is said to be verified.
+/// `POST /verify`: the token verifies the address, once; a used or run-out
+/// link is said to no longer work. An address verified another way (a
+/// reset link), its welcome link kept, is said to be verified.
 async fn submit(
     State(ctx): State<AppContext>,
     parts: Parts,

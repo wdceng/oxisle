@@ -78,6 +78,13 @@ async fn submit(
         let Some(user) = users::Model::find_by_email_if_any(&owned.db, &form.email).await? else {
             return Ok(());
         };
+        let pid = user.pid.to_string();
+        // Asked first, so a repeat that mails nothing spends none of the
+        // mail bucket; of two posts at once, `renew_link` decides.
+        if users::Model::link_mailed_lately(user.reset_sent_at) {
+            tracing::info!(pid, "reset link sent lately, none again");
+            return Ok(());
+        }
         // An address nobody verified, under the site's mail bucket, asked
         // before the link is written: past it, the live link stays.
         if user.email_verified_at.is_none() && !rate_limit::mail_allowed(&owned) {
@@ -86,11 +93,10 @@ async fn submit(
         let renewed = users::Model::renew_link(sql::pool(&owned), user.id, Link::Reset)
             .await
             .map_err(Error::wrap)?;
-        let pid = user.pid.to_string();
         match renewed {
             Some(token) => {
                 AuthMailer::forgot_password(&owned, &user, &token).await?;
-                tracing::info!(pid, "reset link sent");
+                tracing::info!(pid, "reset link made, its mail on its way");
             }
             None => tracing::info!(pid, "reset link sent lately, none again"),
         }

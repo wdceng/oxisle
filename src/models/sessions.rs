@@ -349,8 +349,9 @@ impl Session {
     /// `password` as the user's new one, hashed first, then in one write
     /// with what it ends: any reset or magic link pending, every session
     /// whoever knew the old one had and every sign-in waiting for its code;
-    /// the count of wrong codes starts again (src/models/auth_events.rs).
-    /// False when nothing was set: the link's token was used up meanwhile,
+    /// the count of wrong codes starts again (src/models/auth_events.rs). A
+    /// mailed link verifies the address too, its welcome link kept to say
+    /// so. False when nothing was set: the link's token was used up meanwhile,
     /// or the kept session was closed meanwhile. The one way a password is
     /// set, on every path.
     ///
@@ -381,13 +382,18 @@ impl Session {
             NewPassword::Set { token } => (Some(secret::digest(token)), None),
             NewPassword::Changed { kept } => (None, Some(kept)),
         };
+        // The mailed link proves the address, as the welcome mail's does; a
+        // change in the account proves nothing new.
+        let verified = token.is_some().then(Utc::now);
         let mut tx = sql::write(pool).await?;
         let set = sqlx::query!(
             "UPDATE users SET password = ?, reset_token = NULL, reset_sent_at = NULL,
-               magic_link_token = NULL, magic_link_expiration = NULL
+               magic_link_token = NULL, magic_link_expiration = NULL,
+               email_verified_at = COALESCE(email_verified_at, ?)
              WHERE id = ? AND (? IS NULL OR reset_token = ?)
                AND (? IS NULL OR EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id))",
             hash,
+            verified,
             user_id,
             token,
             token,

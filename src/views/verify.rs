@@ -10,7 +10,7 @@ use crate::{
         login,
         verify::{PATH, RESEND},
     },
-    models::users::EMAIL_VERIFICATION_EXPIRATION_HOURS,
+    models::users::{EMAIL_VERIFICATION_EXPIRATION_HOURS, LINK_MAIL_MINUTES},
     views::{
         layout::{APP_NAME, BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, Notice, TITLE},
         pages,
@@ -69,7 +69,7 @@ pub fn ResendForm() -> impl IntoView {
 #[component]
 pub fn ResendSent() -> impl IntoView {
     let lead = format!(
-        "If an account with that address still waits to be verified, a new link is on its way. It works for {EMAIL_VERIFICATION_EXPIRATION_HOURS} hours; earlier links no longer do.",
+        "If an account with that address still waits to be verified, the link mailed in the last {LINK_MAIL_MINUTES} minutes is the one that works; if there was none, a new one is on its way. A link works for {EMAIL_VERIFICATION_EXPIRATION_HOURS} hours.",
     );
     view! { <Notice heading=pages::CHECK_YOUR_MAIL lead /> }
 }

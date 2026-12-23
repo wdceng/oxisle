@@ -7,7 +7,9 @@ use app::{
     models::{sessions::Session, users},
     sql,
 };
+use chrono::{Duration, Local};
 use loco_rs::{app::AppContext, testing::prelude::*};
+use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel};
 use serial_test::serial;
 
 use super::{
@@ -257,6 +259,68 @@ async fn another_sites_post_changes_no_password() {
             kept.verify_password(&PASSWORD.into()).await,
             "the old password"
         );
+    })
+    .await;
+}
+
+/// The link's `RESET_TOKEN_EXPIRATION_MIN` over: said to have expired, the
+/// old password kept.
+#[tokio::test]
+#[serial]
+async fn a_link_past_its_minutes_changes_nothing() {
+    request::<App, _, _>(|request, ctx| async move {
+        let email = user(&ctx, EMAIL, true).await.email;
+        let token = reset_token(&request, &ctx, &email).await;
+        let mut late = users::Model::find_by_email(&ctx.db, &email)
+            .await
+            .expect("the user")
+            .into_active_model();
+        let past = Local::now() - Duration::minutes(users::RESET_TOKEN_EXPIRATION_MIN + 1);
+        late.reset_sent_at = ActiveValue::Set(Some(past.into()));
+        late.update(&ctx.db).await.expect("moved into the past");
+
+        let res = request
+            .post("/reset")
+            .form(&serde_json::json!({ "token": token, "password": "a-new-password" }))
+            .await;
+        assert_eq!(res.status_code(), 400);
+        assert!(res.text().contains("This link has expired"));
+        assert!(
+            signs_in(&request, &email, PASSWORD).await,
+            "the old password"
+        );
+    })
+    .await;
+}
+
+/// The mailed link proves the address: an account never verified signs in
+/// with the password it set, and its welcome link says it is verified.
+#[tokio::test]
+#[serial]
+async fn a_reset_verifies_the_address_its_link_went_to() {
+    request::<App, _, _>(|request, ctx| async move {
+        request
+            .post("/register")
+            .form(&serde_json::json!({ "name": "Ana", "email": EMAIL, "password": PASSWORD }))
+            .await;
+        let welcome = super::mails::mailed_token(&ctx, "/verify");
+        let token = reset_token(&request, &ctx, EMAIL).await;
+        assert!(
+            !signs_in(&request, EMAIL, PASSWORD).await,
+            "not verified yet"
+        );
+
+        let done = request
+            .post("/reset")
+            .form(&serde_json::json!({ "token": token, "password": "a-new-password" }))
+            .await;
+        assert_eq!(done.status_code(), 200);
+        assert!(signs_in(&request, EMAIL, "a-new-password").await);
+        let already = request
+            .post("/verify")
+            .form(&serde_json::json!({ "token": welcome }))
+            .await;
+        assert_eq!(already.status_code(), 200, "the welcome link");
     })
     .await;
 }

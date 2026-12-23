@@ -123,7 +123,10 @@ async fn the_browsers_are_listed_and_signed_out() {
 
         // A browser that typed the password and waits for its code is
         // another way in, signed out with the rest.
-        let (waiting, _, _) = SignIn::open(pool, user.id, true).await.expect("opened");
+        let (waiting, _, _) = SignIn::open(pool, &user, true)
+            .await
+            .expect("written")
+            .expect("opened");
         let rest = request
             .post("/account/browsers/close-others")
             .add_header("cookie", here.clone())
@@ -458,7 +461,10 @@ async fn the_account_is_deleted_with_the_password_or_a_fresh_proof() {
 
         // A second step waiting and a wrong code on the account: rows of
         // its own the deletion must take with it.
-        let (waiting, _, _) = SignIn::open(pool, user.id, true).await.expect("opened");
+        let (waiting, _, _) = SignIn::open(pool, &user, true)
+            .await
+            .expect("written")
+            .expect("opened");
         auth_events::record(pool, user.id, Event::CodeWrong)
             .await
             .expect("recorded");

@@ -21,6 +21,10 @@ const AUTH_BURST: u32 = 10;
 /// step's code's own bucket.
 const CODE_BURST: u32 = 10;
 
+/// `settings.rate_limit.mail.burst` in `config/test.yaml`: the mails to
+/// unverified addresses, for the whole site.
+const MAIL_BURST: u32 = 100;
+
 /// The bucket's state, never shown: a bot would read its tries left and
 /// pace itself just under the limit.
 const BUCKET_STATE: [&str; 2] = ["x-ratelimit-limit", "x-ratelimit-remaining"];
@@ -219,6 +223,41 @@ async fn the_code_has_its_own_bucket() {
             429,
             "the sign-in spent the code's bucket"
         );
+    })
+    .await;
+}
+
+/// A repeat within a link's minutes mails nothing, so it spends nothing of
+/// the site's mail bucket: one address asked for again and again leaves
+/// the welcome mails their budget.
+#[tokio::test]
+#[serial]
+async fn a_repeat_that_mails_nothing_spends_no_mail() {
+    request::<App, _, _>(|request, ctx| async move {
+        let Ok(MailLimit(Some(bucket))) = stored::<MailLimit>(&ctx) else {
+            panic!("no mail bucket: the limiter is on in config/test.yaml");
+        };
+        let email = "again@example.com";
+        let sign_up =
+            serde_json::json!({ "name": "again", "email": email, "password": "12341234" });
+        request.post("/register").form(&sign_up).await;
+        for path in ["/forgot", "/forgot", "/forgot", "/verify/resend"] {
+            let res = request
+                .post(path)
+                .form(&serde_json::json!({ "email": email }))
+                .await;
+            assert_eq!(res.status_code(), 200, "{path}");
+        }
+        assert_eq!(
+            ctx.mailer.expect("stub mailer").deliveries().count,
+            2,
+            "the welcome and one reset link"
+        );
+        let mut left = 0;
+        while bucket.check().is_ok() {
+            left += 1;
+        }
+        assert_eq!(left, MAIL_BURST - 2, "one a mail sent");
     })
     .await;
 }

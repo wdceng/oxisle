@@ -74,7 +74,6 @@ pub fn RegisterForm(
                     required
                     {..refused_field(refused(SignUpField::Password), SIGN_UP_PROBLEM)}
                     minlength=PASSWORD_MIN
-                    maxlength=PASSWORD_MAX
                     class=FIELD
                 />
                 <button type="submit" class=BUTTON>
