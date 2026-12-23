@@ -100,6 +100,9 @@ ssh <server> "journalctl -u app-prod -f"
   green (shared CI's, every lock and npm, as each run's), then the release front end and the Linux binary
   into a fresh `dist/` (`app`, `hash.txt`, `site/`).
 - A failing step stops the chain. A failed build never touches the server.
+- **A chain cut during the uploads is rolled back first** (Rollback, its
+  second line), then run again. Run again straight away, it would keep the
+  half-sent binary as the way back.
 - `--release` is a full, slow build every time. glibc 2.31 is the oldest
   the binary needs (Step 0); `target/zig` keeps this build apart from the
   Mac's own.
@@ -123,7 +126,7 @@ ssh <server> 'cd /var/lib/app-prod && if [ -s db.prev/app_production.sqlite ]; t
 The binary, `hash.txt` and `site/` back; it prints the unit's status:
 
 ```bash
-ssh <server> 'cd /srv/app/prod && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-prod && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && mv site site.bad && mv site.prev site && systemctl start app-prod && systemctl status app-prod --no-pager; else echo "rollback: nothing changed"; fi'
+ssh <server> 'cd /srv/app/prod && if [ -f app.prev ] && [ -f hash.txt.prev ] && [ -d site.prev ]; then systemctl stop app-prod && mv app app.bad && mv app.prev app && mv hash.txt hash.txt.bad && mv hash.txt.prev hash.txt && rm -rf site.bad && { [ ! -d site ] || mv site site.bad; } && mv site.prev site && systemctl start app-prod && systemctl status app-prod --no-pager; else echo "rollback: nothing changed"; fi'
 ```
 
 - The binary, `hash.txt` and `site/` always move together.
@@ -924,6 +927,7 @@ set -euo pipefail
 out=/var/backups/app
 day=$(date -u +%F)
 mkdir -p -m 700 "$out"
+rm -f "$out"/*.part
 for db in /var/lib/app-*/app_*.sqlite; do
   dir=$(dirname "$db")
   env=$(basename "$dir")
@@ -931,7 +935,7 @@ for db in /var/lib/app-*/app_*.sqlite; do
   runuser -u "$(stat -c %U "$db")" -- sqlite3 "$db" ".backup $dir/backup.sqlite"
   extra=
   [ -d "$dir/uploads" ] && extra=uploads
-  tar -C "$dir" -cf - backup.sqlite $extra | age -R /etc/app-backup.pub > "$out/$env-$day.tar.age.part"
+  { tar -C "$dir" -cf - backup.sqlite $extra || [ $? -eq 1 ]; } | age -R /etc/app-backup.pub > "$out/$env-$day.tar.age.part"
   mv "$out/$env-$day.tar.age.part" "$out/$env-$day.tar.age"
   rm -f "$dir/backup.sqlite"
 done
@@ -1002,9 +1006,28 @@ a quarter.
   taken box can't delete them.
 - A failed night shows in `systemctl status app-backup --no-pager`; the
   timer runs a missed night at the next boot (`Persistent=true`).
-- A real restore is Rollback's database line, with the decrypted
-  `backup.sqlite` as `app_production.sqlite` in place of `db.prev/`'s, and
-  the `uploads/` folder beside it.
+- **tar may say a file changed as it read it:** a picture replaced that
+  minute. The night's archive is still kept, the database in it whole.
+
+A real restore, in two lines. The archive opened on the machine with the
+private key and sent to a folder of its own beside the live database; it
+lists what came:
+
+```bash
+age -d -i <backup-key-file> <backup-folder>/app-prod-<date>.tar.age | ssh <server> 'cd /var/lib/app-prod && rm -rf db.restore && mkdir -m 700 db.restore && tar -C db.restore -xf - && ls -l db.restore'
+```
+
+Only once that line ended without an error, put in place; it prints the
+unit's status:
+
+```bash
+ssh <server> 'cd /var/lib/app-prod && if [ -s db.restore/backup.sqlite ]; then chown -R app-prod:app-prod db.restore && chmod 600 db.restore/backup.sqlite && systemctl stop app-prod && rm -rf db.bad uploads.bad && mkdir -m 700 db.bad && { ! ls app_production.sqlite* >/dev/null 2>&1 || mv app_production.sqlite* db.bad/; } && mv db.restore/backup.sqlite app_production.sqlite && { [ ! -d db.restore/uploads ] || { { [ ! -d uploads ] || mv uploads uploads.bad; } && mv db.restore/uploads uploads; }; } && rm -rf db.restore && systemctl start app-prod && systemctl status app-prod --no-pager; else echo "restore: nothing changed"; fi'
+```
+
+- What was live is in `db.bad/` and `uploads.bad/`: delete both once the
+  site is right. `db.prev/`, the last deploy's copy, is left alone.
+- Another environment: its own folder, unit, user and database name in
+  both lines.
 
 ### The box
 
@@ -1068,11 +1091,13 @@ Cloudflare adds a secret header, `X-Origin-Key`, to every request. Caddy's
 Cloudflare account from reaching your server through Cloudflare's own
 addresses.
 
-Create the key and the snippet on the box; it prints the file's mode and
-owner, `640 root:caddy`, never the key:
+Once per server, one key for every site on it. Create the key and the
+snippet on the box; it prints the file's mode and owner, `640 root:caddy`,
+never the key. Where the key is already there it says so and changes
+nothing: go on to the Cloudflare rule below.
 
 ```bash
-ssh <server> 'K=$(openssl rand -hex 32) && printf "(origin_check) {\n\t@no_key not header X-Origin-Key %s\n\tabort @no_key\n}\n" "$K" > /etc/caddy/origin-check.caddy && chown root:caddy /etc/caddy/origin-check.caddy && chmod 640 /etc/caddy/origin-check.caddy && stat -c "%a %U:%G" /etc/caddy/origin-check.caddy'
+ssh <server> 'if [ -e /etc/caddy/origin-check.caddy ]; then echo "origin key: already there, nothing changed"; else K=$(openssl rand -hex 32) && printf "(origin_check) {\n\t@no_key not header X-Origin-Key %s\n\tabort @no_key\n}\n" "$K" > /etc/caddy/origin-check.caddy && chown root:caddy /etc/caddy/origin-check.caddy && chmod 640 /etc/caddy/origin-check.caddy && stat -c "%a %U:%G" /etc/caddy/origin-check.caddy; fi'
 ```
 
 Then add `import /etc/caddy/origin-check.caddy` near the top of

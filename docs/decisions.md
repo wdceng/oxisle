@@ -343,6 +343,10 @@ moves to `tried-and-dropped.md`.
   the box's disk, security updates and a reboot waiting. An islands app on
   this stack's deploy docs were compared, and neither side had most of
   them; the backup's target and the monitor stay the maintainer's choice.
+- 2026-12-24: **A backup is restored by a command of its own,** from
+  `db.restore/`, owned by the app's user before it is put in place. By
+  Rollback's line it stayed root's, which the app can't open, could meet
+  an older database's `-wal`, and took the last deploy's way back.
 
 ## Islands
 
