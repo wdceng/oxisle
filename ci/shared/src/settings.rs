@@ -83,6 +83,21 @@ pub struct Settings {
     /// The command from the project's root that starts the scan's site and
     /// runs it until a TERM (`&["security/site.sh"]`); `&[]` with no scan.
     pub site_command: &'static [&'static str],
+    /// The scripts `check` lets stay (every other script it refuses).
+    pub scripts: Scripts,
+}
+
+/// The scripts `check` lets stay: every file tracked or new is refused that
+/// is a script (`.sh`, `.bash`, `.zsh`, `.fish`, `.py`, `.rb`, `.pl`,
+/// `.ps1`, `.bat`, `.cmd`, a `#!` first line, a `.swift` outside a Swift
+/// package and an Xcode project's folder), unless listed here or kept.
+#[derive(Debug, Clone, Copy)]
+pub struct Scripts {
+    /// The scripts allowed, globs from the root (Gradle's
+    /// `&["android/gradlew", "android/gradlew.bat"]`).
+    pub allowed: &'static [&'static str],
+    /// Whether a line `# shell kept: <why>` keeps a script.
+    pub kept: bool,
 }
 
 /// The native apps: a run takes their unit tests (`native-ios-unit`,

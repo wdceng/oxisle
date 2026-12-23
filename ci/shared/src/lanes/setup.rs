@@ -6,7 +6,8 @@
 //! the Mac's caches): Chrome for Testing with its chromedriver, Firefox
 //! from Mozilla's releases. The beta apps, each emulator's AVD and each
 //! Simulator are checked, not made (their images are the maintainer's
-//! choice): a missing one is named with how it is made.
+//! choice), and Appium's driver for each kind of device its lanes drive:
+//! a missing one is named with how it is made.
 
 use std::{
     path::{Path, PathBuf},
@@ -219,6 +220,54 @@ fn lanes_ready(lanes: &Lanes, said: &mut dyn FnMut(String, bool)) {
             _ => {}
         }
     }
+    let wanted = appium_drivers(lanes);
+    if !wanted.is_empty() {
+        let listed = steps::command("appium")
+            .args(["driver", "list", "--installed", "--json"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default();
+        let installed = installed_drivers(&listed);
+        for driver in wanted {
+            let there = installed.iter().any(|name| name == driver);
+            let how = if there {
+                String::new()
+            } else {
+                format!(": appium driver install {driver} (docs/prerequisites.md)")
+            };
+            said(format!("Appium's {driver} driver{how}"), there);
+        }
+    }
+}
+
+/// The Appium drivers the `appium` lanes need: XCUITest for a Simulator's,
+/// UiAutomator2 for an emulator's.
+fn appium_drivers(lanes: &Lanes) -> Vec<&'static str> {
+    let mut wanted = Vec::new();
+    for lane in lanes.appium {
+        let driver = match lanes.devices.iter().find(|(name, _)| name == lane) {
+            Some((_, Device::Simulator { .. })) => "xcuitest",
+            Some((_, Device::Emulator { .. })) => "uiautomator2",
+            None => continue,
+        };
+        if !wanted.contains(&driver) {
+            wanted.push(driver);
+        }
+    }
+    wanted
+}
+
+/// The drivers Appium's installed list names, from its JSON.
+fn installed_drivers(json: &str) -> Vec<String> {
+    serde_json::from_str::<serde_json::Value>(json)
+        .ok()
+        .and_then(|read| {
+            read.as_object()
+                .map(|drivers| drivers.keys().cloned().collect())
+        })
+        .unwrap_or_default()
 }
 
 /// Where the AVDs are: `ANDROID_AVD_HOME`, else `ANDROID_USER_HOME/avd`,
@@ -420,6 +469,15 @@ mod tests {
         }}"#;
         assert_eq!(firefox_version(json, 128).as_deref(), Some("128.0.3"));
         assert_eq!(firefox_version(json, 127), None);
+    }
+
+    #[test]
+    fn appiums_installed_drivers_are_read_from_its_list() {
+        let json = r#"{"xcuitest": {"version": "13.8.5"}, "uiautomator2": {"version": "10.7.0"}}"#;
+        let mut found = installed_drivers(json);
+        found.sort();
+        assert_eq!(found, ["uiautomator2", "xcuitest"]);
+        assert!(installed_drivers("").is_empty());
     }
 
     #[test]

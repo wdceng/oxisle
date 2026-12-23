@@ -9,8 +9,8 @@
 //! changed, the native apps' Swift and Kotlin lint where a path of theirs
 //! changed, and the scripts' shellcheck where one changed: changed since
 //! the branch left main, committed or not, new files too (every file where
-//! there is no main to compare with). First, a shell script added since
-//! main is refused unless a line `# shell kept: <why>` keeps it. Its builds in the settings' check
+//! there is no main to compare with). First, every script tracked or new is
+//! refused unless the settings' `scripts` allow or keep it. Its builds in the settings' check
 //! folder, never a CARGO_TARGET_DIR the caller set; each check's output in
 //! `<that folder>/check/<check>.txt`. Stops at the first check that fails,
 //! one line naming it, exit 1; green, one line naming what ran. Exits 2 on
@@ -19,6 +19,7 @@
 use std::{
     ffi::OsString,
     fs::{self, File},
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -52,10 +53,15 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let out_dir = target.join("check");
     fs::create_dir_all(&out_dir).with_context(|| format!("{} not made", out_dir.display()))?;
     let files = changed(&root, settings);
-    let scripts = new_scripts(&root, settings);
+    let scripts = scripts(&root, settings);
     if !scripts.is_empty() {
+        let or_kept = if settings.scripts.kept {
+            format!(", or give it a line \"{KEPT}<why>\"")
+        } else {
+            String::new()
+        };
         eprintln!(
-            "shared-ci check: red at new-shell: {}: a new shell script; write it in Rust (a shared CI word or the xtask), or give it a line \"{KEPT}<why>\"",
+            "shared-ci check: red at scripts: {}: a script; write it in Rust (a shared CI word or the xtask), or allow it in the settings' scripts{or_kept}",
             scripts.join(" ")
         );
         return Ok(1);
@@ -245,36 +251,36 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     Ok(0)
 }
 
-/// The line that keeps a new shell script, its reason after it.
+/// The line that keeps a script, where the settings let it, its reason
+/// after it.
 const KEPT: &str = "# shell kept: ";
 
-/// The shell scripts added since the branch left main, committed or not
-/// (a `.sh`, or a `#!` naming sh, bash or zsh), but those with a kept line;
-/// none where there is no main to compare with.
-fn new_scripts(root: &Path, settings: &Settings) -> Vec<String> {
-    let main = format!("{}/{}", settings.remote, settings.main);
-    let Ok(base) = git(root, &["merge-base", "HEAD", &main]) else {
-        return Vec::new();
+/// A script's extensions.
+const SCRIPT_EXTENSIONS: &[&str] = &[
+    "sh", "bash", "zsh", "fish", "py", "rb", "pl", "ps1", "bat", "cmd",
+];
+
+/// Every script tracked or new (untracked, not ignored), but those the
+/// settings allow or, where they let it, a kept line keeps.
+fn scripts(root: &Path, settings: &Settings) -> Vec<String> {
+    // Names as they are, never quoted, so each file opens.
+    let listed = |more: &[&str]| {
+        let args = [&["-c", "core.quotePath=false", "ls-files"], more].concat();
+        git(root, &args).unwrap_or_default()
     };
-    let added = git(
-        root,
-        &[
-            "diff",
-            "--find-renames",
-            "--name-only",
-            "--diff-filter=A",
-            &base,
-        ],
-    )
-    .unwrap_or_default();
-    let new = git(root, &["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
-    let mut scripts: Vec<String> = added
+    let tracked = listed(&[]);
+    let new = listed(&["--others", "--exclude-standard"]);
+    let mut scripts: Vec<String> = tracked
         .lines()
         .chain(new.lines())
-        .filter(|file| !file.is_empty())
+        .filter(|file| !file.is_empty() && !glob::any(settings.scripts.allowed, file))
         .filter(|file| {
-            let text = fs::read_to_string(root.join(file)).unwrap_or_default();
-            is_shell(file, &text) && !kept(&text)
+            let path = root.join(file);
+            path.is_file() && is_script(root, file, &first_line(&path))
+        })
+        .filter(|file| {
+            !(settings.scripts.kept
+                && kept(&fs::read_to_string(root.join(file)).unwrap_or_default()))
         })
         .map(str::to_owned)
         .collect();
@@ -283,14 +289,42 @@ fn new_scripts(root: &Path, settings: &Settings) -> Vec<String> {
     scripts
 }
 
-/// A shell script by its name or its first line.
-fn is_shell(file: &str, text: &str) -> bool {
-    let first = text.lines().next().unwrap_or_default();
-    file.ends_with(".sh")
-        || (first.starts_with("#!")
-            && first
-                .split(['/', ' '])
-                .any(|word| matches!(word, "sh" | "bash" | "zsh")))
+/// A file's first line, from its first bytes alone.
+fn first_line(path: &Path) -> String {
+    let mut head = Vec::new();
+    let _ = File::open(path).and_then(|file| file.take(256).read_to_end(&mut head));
+    String::from_utf8_lossy(&head)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// A script by its name or its first line (`#!`, not Rust's `#![`), or a
+/// Swift file outside a Swift package and an Xcode project's folder.
+fn is_script(root: &Path, file: &str, first: &str) -> bool {
+    let extension = Path::new(file)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    SCRIPT_EXTENSIONS.contains(&extension.as_str())
+        || (first.starts_with("#!") && !first.starts_with("#!["))
+        || (extension == "swift" && !in_swift_project(root, file))
+}
+
+/// Whether a folder above the file holds a `Package.swift` or an
+/// `.xcodeproj`.
+fn in_swift_project(root: &Path, file: &str) -> bool {
+    Path::new(file).ancestors().skip(1).any(|dir| {
+        let dir = root.join(dir);
+        dir.join("Package.swift").is_file()
+            || fs::read_dir(&dir).is_ok_and(|entries| {
+                entries
+                    .flatten()
+                    .any(|entry| entry.path().extension().is_some_and(|x| x == "xcodeproj"))
+            })
+    })
 }
 
 /// A script with a kept line and its reason.
@@ -325,15 +359,24 @@ fn changed(root: &Path, settings: &Settings) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_shell, kept};
+    use std::path::Path;
+
+    use super::{is_script, kept};
 
     #[test]
     fn a_script_is_known_by_its_name_or_its_first_line() {
-        assert!(is_shell("tools/a.sh", ""));
-        assert!(is_shell("tools/a", "#!/usr/bin/env bash\n"));
-        assert!(is_shell("tools/a", "#!/bin/zsh -e\n"));
-        assert!(!is_shell("tools/a", "#!/usr/bin/env python3\n"));
-        assert!(!is_shell("src/lib.rs", "// bash\n"));
+        let root = Path::new("/nowhere");
+        for file in [
+            "a.sh", "a.bash", "a.zsh", "a.fish", "a.py", "a.rb", "a.pl", "a.ps1", "a.bat", "A.CMD",
+        ] {
+            assert!(is_script(root, &format!("tools/{file}"), ""), "{file}");
+        }
+        assert!(is_script(root, "tools/a", "#!/usr/bin/env bash"));
+        assert!(is_script(root, "tools/a", "#!/usr/bin/env python3"));
+        assert!(is_script(root, "tools/a.swift", "import Foundation"));
+        assert!(!is_script(root, "src/lib.rs", "#![forbid(unsafe_code)]"));
+        assert!(!is_script(root, "src/lib.rs", "// bash"));
+        assert!(!is_script(root, "build.gradle.kts", "plugins {"));
     }
 
     #[test]

@@ -45,7 +45,7 @@ mod words;
 
 pub use settings::{
     Admin, AppLane, Battery, Device, Forged, LanePorts, Lanes, Native, Prepare, Release, Scan,
-    Screens, Settings, SignIn, Site, Tauri, Units,
+    Screens, Scripts, Settings, SignIn, Site, Tauri, Units,
 };
 
 use std::{ffi::OsString, process::ExitCode};
