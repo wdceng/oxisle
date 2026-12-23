@@ -156,6 +156,11 @@ moves to `tried-and-dropped.md`.
   for every project: one recipe in place of a pasted chain in each doc.
   Production's placeholder grep stays a line before `dist`, since it
   skips comments.
+- 2026-12-23: **No hand-written script in the repo,** the maintainer's
+  call. The project's tools are `cargo xtask` words; `tests/one_job.rs`
+  fails on a tracked script, Gradle's generated wrapper aside. The docs'
+  recipes that run on a server or install a tool stay shell: Rust isn't
+  there to run them.
 - 2026-11-25: **Leptos's `leptos` and `leptos_macro` vendored:** 0.9.0-rc1
   as published, copied into `vendor/` and patched in by path (`Cargo.toml`,
   `[patch.crates-io]`), with one fix each: a lazy island's loader

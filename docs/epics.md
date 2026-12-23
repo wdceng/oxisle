@@ -284,7 +284,8 @@ comes with an epic's first task.
 | E3t3s5 | Merged | `cargo xtask pin` dates the copy's files now, not at their commit, so a build before it is rebuilt (ci found a stale shared CI) | 5ca5b4c5 |
 | E3t3s6 | Merged | The iPhone's icons without alpha by `cargo xtask opaque`, in place of `src-tauri/opaque.swift` | d5a86122 |
 | E3t3s7 | Merged | Shared CI re-pinned to `v1.23.0` (by ci, the maintainer's go, 2026-12-20): `opaque` is shared CI's, `xtask/src/opaque.rs` and `png` gone from the xtask | cd275dec |
-| E3t3s8 | Testing | The chromedriver fetched by hand with shared CI's `cargo xtask fetch-chromedriver`, in place of curl and unzip (`docs/prerequisites.md`) | |
+| E3t3s8 | Merged | The chromedriver fetched by hand with shared CI's `cargo xtask fetch-chromedriver`, in place of curl and unzip (`docs/prerequisites.md`) | f9c196ee |
+| E3t3s9 | Testing | A guard: no hand-written script tracked, Gradle's wrapper aside; the server's and the installs' recipes stay shell | |
 
 ## E4: security and the scan
 
