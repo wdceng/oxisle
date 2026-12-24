@@ -886,8 +886,14 @@ moves to `tried-and-dropped.md`.
   with the bytes, as a password hash's permit now does
   (`src/hashing.rs`): a dropped request never frees one while its work
   runs. The peak is about twice the decoded picture, the crop or the
-  turn copying it, so up to about 1.2 GB with four at once; four slow
-  senders can hold every place until the request's timeout.
+  turn copying it, and three times for an animated WebP, so up to about
+  1.7 GB with four at once; four slow senders can hold every place until
+  the request's timeout.
+- 2026-12-24: **A PNG's parts beside its pixels are held to 16 MB**
+  (`uploads::MAX_BESIDE`). Its colour profile is unpacked before the
+  picture's size can be checked, up to `image`'s own 512 MB: a file of
+  650 KB took 1.2 GB (measured), 165 MB since. A larger profile is left
+  out and the picture taken.
 - 2026-11-17: **Only root and Caddy open the app's ports,** 5150 to 5159,
   by a table of nftables' own (`app_loopback`, loaded at boot by
   `app-loopback.service`). The app keys each visitor on the

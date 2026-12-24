@@ -67,8 +67,16 @@ pub const MAX_SIDE: u32 = 6_000;
 /// 16-bit picture takes, twice that.
 pub const MAX_DECODED: u64 = MAX_SIDE as u64 * MAX_SIDE as u64 * 4;
 
+/// The most a PNG's parts beside its pixels may take, in bytes: its colour
+/// profile, texts and one row. Read before [`MAX_DECODED`] can be checked,
+/// so without it half a megabyte of file unpacked to 512 MB, `image`'s own
+/// limit. A profile past it is left out, the picture still taken.
+const MAX_BESIDE: u64 = 16 * 1024 * 1024;
+
 /// How many uploads are read and made at once: the rest wait for a place
-/// before their bodies are read.
+/// before their bodies are read. The most one takes is an animated WebP
+/// with transparency at [`MAX_SIDE`] a side, three times [`MAX_DECODED`]
+/// while its first picture is read: about 1.7 GB for four.
 pub const AT_ONCE: usize = 4;
 
 /// The places [`AT_ONCE`] gives.
@@ -125,6 +133,25 @@ pub fn avatars_folder(settings: &UploadsSettings) -> Result<PathBuf> {
     Ok(folder)
 }
 
+/// `upload`'s decoder, its header read and held to the limits, no pixel
+/// read yet.
+fn decoder_of(upload: &[u8]) -> std::result::Result<impl ImageDecoder + '_, &'static str> {
+    let mut reader = ImageReader::new(Cursor::new(upload))
+        .with_guessed_format()
+        .map_err(|_| NOT_A_PICTURE)?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(MAX_BESIDE);
+    reader.limits(limits);
+    let decoder = reader.into_decoder().map_err(|_| NOT_A_PICTURE)?;
+    // The bytes it takes decoded, held to the most before a pixel is read.
+    if decoder.total_bytes() > MAX_DECODED {
+        return Err(TOO_DEEP);
+    }
+    Ok(decoder)
+}
+
 /// `upload` made into an avatar: decoded, upright, its middle square at
 /// [`AVATAR_SIDE`], a JPEG on white. Slow work: run it through
 /// [`make_avatar`].
@@ -133,18 +160,7 @@ pub fn avatars_folder(settings: &UploadsSettings) -> Result<PathBuf> {
 /// [`NOT_A_PICTURE`]: not a JPEG, PNG or WebP that decodes within
 /// [`MAX_SIDE`]. [`TOO_DEEP`]: more than [`MAX_DECODED`] to decode.
 pub fn avatar(upload: &[u8]) -> std::result::Result<Vec<u8>, &'static str> {
-    let mut reader = ImageReader::new(Cursor::new(upload))
-        .with_guessed_format()
-        .map_err(|_| NOT_A_PICTURE)?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(|_| NOT_A_PICTURE)?;
-    // The bytes it takes decoded, held to the most before a pixel is read.
-    if decoder.total_bytes() > MAX_DECODED {
-        return Err(TOO_DEEP);
-    }
+    let mut decoder = decoder_of(upload)?;
     let orientation = decoder.orientation().map_err(|_| NOT_A_PICTURE)?;
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|_| NOT_A_PICTURE)?;
     picture.apply_orientation(orientation);
@@ -450,6 +466,36 @@ mod tests {
         assert_eq!(avatar(&png_header(MAX_SIDE, 16)), Err(TOO_DEEP));
         // 8 bits: past the check, its missing pixels then unreadable.
         assert_eq!(avatar(&png_header(MAX_SIDE, 8)), Err(NOT_A_PICTURE));
+    }
+
+    /// A small PNG whose colour profile unpacks past [`MAX_BESIDE`] is still
+    /// taken, the profile never unpacked in full; one within it is read.
+    #[test]
+    fn a_colour_profile_that_unpacks_too_large_is_left_out() {
+        use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
+
+        let with_profile = |length: usize| {
+            let mut bytes = Vec::new();
+            let mut encoder = PngEncoder::new(&mut bytes);
+            encoder
+                .set_icc_profile(vec![0; length])
+                .expect("a profile in a PNG");
+            encoder
+                .write_image(&[0; 12], 2, 2, ExtendedColorType::Rgb8)
+                .expect("a PNG");
+            bytes
+        };
+        let most = usize::try_from(MAX_BESIDE).expect("small");
+        for (length, read) in [(1_000, true), (most + 1, false)] {
+            let bytes = with_profile(length);
+            assert!(bytes.len() < 100_000, "{} bytes sent", bytes.len());
+            let profile = decoder_of(&bytes)
+                .expect("a decoder")
+                .icc_profile()
+                .expect("asked");
+            assert_eq!(profile.is_some(), read, "a profile of {length} bytes");
+            assert!(avatar(&bytes).is_ok(), "the picture taken, {length}");
+        }
     }
 
     /// An upload's place is given back with its bytes, once the work ends.
