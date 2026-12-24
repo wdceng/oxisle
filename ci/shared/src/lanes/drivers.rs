@@ -331,12 +331,13 @@ pub fn msedgedriver_zip(version: &str) -> String {
 const MILESTONES: &str =
     "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json";
 
-/// The body at `url` into `to`, a 2xx alone, however long it takes while it
-/// comes: given up where it stands still for a minute (under 1000 bytes a
-/// second), or answers nothing in half of one.
+/// The body at `url` into `to`, a 2xx alone, over https alone, a redirect
+/// too, however long it takes while it comes: given up where it stands still
+/// for a minute (under 1000 bytes a second), or answers nothing in half of
+/// one.
 pub fn fetched(url: &str, to: &Path) -> Result<(), String> {
     let mut curl = steps::command("curl");
-    curl.args(["-sfL", "--connect-timeout", "30"])
+    curl.args(["-sfL", "--proto", "=https", "--connect-timeout", "30"])
         .args(["--speed-limit", "1000", "--speed-time", "60", "-o"])
         .arg(to)
         .arg(url)
@@ -450,6 +451,26 @@ mod tests {
         assert_eq!(parse_major("ChromeDriver 131.0.6778.85 (abc)"), Some(131));
         assert_eq!(parse_major(""), None);
         assert_eq!(parse_major("no version"), None);
+    }
+
+    /// A site that would answer 200 over plain http, never asked.
+    #[test]
+    fn a_download_is_https_alone() {
+        use std::io::Write;
+        let site = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let url = format!("http://{}/a.zip", site.local_addr().expect("its address"));
+        std::thread::spawn(move || {
+            for asked in site.incoming().flatten() {
+                let mut asked = asked;
+                let _ = asked.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            }
+        });
+        let to = std::env::temp_dir().join(format!("https-test-{}", std::process::id()));
+        let done = fetched(&url, &to);
+        let kept = to.exists();
+        let _ = std::fs::remove_file(&to);
+        assert_eq!(done, Err(format!("{url}: curl ended (1)")));
+        assert!(!kept);
     }
 
     #[test]

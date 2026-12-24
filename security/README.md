@@ -32,5 +32,5 @@ The scan is shared CI's (`ci/shared/src/scan.rs`), its values in `xtask/src/main
 - **The rest is read by a person** and checked in the code and the config: real, decided (with its reason), or noise. A real one is a task of its own.
 - **Our forged posts are a verdict:** five POSTs to `/forgot` a browser could send, from another site (its `Origin`, `Sec-Fetch-Site: cross-site`, `same-site`) refused with a 403 and logged, from our own page let through with the form's own 200 (`tests/requests/scan_posts.rs`).
 - **The site's bucket and the forms' own raised** for the run (`E2E_RATE_BURST`, `E2E_AUTH_BURST`, `config/e2e.yaml`), past what the attacks send, so the forms are attacked, not answered with a 429; their limit itself is tested by `tests/requests/rate_limit.rs`.
-- **Versions:** ZAP 2.17.1, Nuclei v3.11.1, each by its digest, templates v10.5.3, pinned in shared CI's scan and named again in docs/prerequisites.md (`tests/scripts.rs` holds them the same).
+- **Versions:** ZAP 2.17.1, Nuclei v3.11.1, each by its digest, templates v10.5.4, pinned in shared CI's scan and named again in docs/prerequisites.md (`tests/scripts.rs` holds them the same).
 - **Not scanned yet:** a member's pages signed in as one (the admin's are the same pages), TLS (the site here is plain HTTP on 127.0.0.1).

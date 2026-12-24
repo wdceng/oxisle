@@ -50,10 +50,12 @@ use crate::{
 };
 
 /// The scanners by tag and digest, since a tag is rebuilt in place (ZAP's
-/// monthly), and the templates by their tag.
+/// monthly), and the templates by their tag and its commit, since a tag can
+/// be moved.
 const ZAP_IMAGE: &str = "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c";
 const NUCLEI_IMAGE: &str = "projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb";
-const TEMPLATES_TAG: &str = "v10.5.3";
+const TEMPLATES_TAG: &str = "v10.5.4";
+const TEMPLATES_COMMIT: &str = "e7a2f7f0267cc447568b0463bf398a85685e6793";
 /// Where the templates are cloned from where they are missing.
 const TEMPLATES_REPO: &str = "https://github.com/projectdiscovery/nuclei-templates.git";
 
@@ -284,12 +286,12 @@ fn ready(port: u16) -> Result<(), String> {
             templates.display()
         ));
     }
-    let tag = git(&templates, &["describe", "--tags"]).unwrap_or_default();
-    if tag != TEMPLATES_TAG {
+    let at = git(&templates, &["rev-parse", "HEAD"]).unwrap_or_default();
+    if at != TEMPLATES_COMMIT {
         return Err(format!(
-            "Nuclei's templates at {} are at {}, not {TEMPLATES_TAG} (docs/prerequisites.md, the scan)",
+            "Nuclei's templates at {} are at {}, not {TEMPLATES_TAG}'s {TEMPLATES_COMMIT} (docs/prerequisites.md, the scan)",
             templates.display(),
-            if tag.is_empty() { "no tag" } else { &tag }
+            if at.is_empty() { "no commit" } else { &at }
         ));
     }
     Ok(())

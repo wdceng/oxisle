@@ -22,6 +22,10 @@ const CHANNELS: &str =
 /// Every Firefox release, by its version.
 const FIREFOXES: &str = "https://product-details.mozilla.org/1.0/firefox.json";
 
+/// codesign's requirement: Mozilla's own team, by Apple's certificate.
+/// Chrome for Testing carries no vendor's signature to hold it to.
+const MOZILLAS: &str = r#"-R=anchor apple generic and certificate leaf[subject.OU] = "43AQ936H96""#;
+
 /// The beta lanes' apps, each by its cask.
 const BETA_APPS: [(&str, &str, &str); 3] = [
     (
@@ -357,7 +361,17 @@ fn firefox(folder: &Path, floor: u32) -> bool {
         let copy = drivers::made_whole(&into, |part| {
             let mut cp = steps::command("cp");
             cp.arg("-R").arg(mount.join("Firefox.app")).arg(part);
-            steps::must(&mut cp).map(drop)
+            steps::must(&mut cp)?;
+            let mut codesign = steps::command("codesign");
+            codesign
+                .args(["--verify", "--deep", "--strict", MOZILLAS])
+                .arg(part.join("Firefox.app"));
+            steps::must(&mut codesign)
+                .map(drop)
+                .map_err(|why| match why.as_str() {
+                    steps::STOPPED => why,
+                    _ => format!("not signed by Mozilla: {why}"),
+                })
         });
         // Let go after a stop too, when no step starts.
         steps::quiet(
@@ -401,15 +415,15 @@ fn beta_version(json: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The newest Firefox release of the major `floor`, ESRs left out, from
-/// Mozilla's product details.
+/// The newest Firefox release of the major `floor`, betas and ESRs left
+/// out, from Mozilla's product details: by each release's name, since an
+/// ESR's `version` there says no `esr`.
 fn firefox_version(json: &str, floor: u32) -> Option<String> {
     let read: serde_json::Value = serde_json::from_str(json).ok()?;
     read.get("releases")?
         .as_object()?
-        .values()
-        .filter_map(|release| release.get("version")?.as_str())
-        .filter(|version| !version.contains(|c: char| c.is_ascii_alphabetic()))
+        .keys()
+        .filter_map(|name| name.strip_prefix("firefox-"))
         .filter_map(|version| {
             let numbers: Vec<u32> = version
                 .split('.')
@@ -431,7 +445,8 @@ mod tests {
         let json = r#"{"releases": {
             "firefox-128.0": {"version": "128.0"},
             "firefox-128.0.3": {"version": "128.0.3"},
-            "firefox-128.10.0esr": {"version": "128.10.0esr"},
+            "firefox-128.0esr": {"version": "128.0"},
+            "firefox-128.14.0esr": {"version": "128.14.0"},
             "firefox-128.0b5": {"version": "128.0b5"},
             "firefox-129.0": {"version": "129.0"}
         }}"#;
