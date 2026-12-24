@@ -224,6 +224,9 @@ struct Jobs {
     /// Back's page with no answer loaded plainly after its wait
     /// ([`restore_lost`]).
     reload: Job,
+    /// Back's page that didn't come in time loaded plainly
+    /// ([`waiting::back_asked`]).
+    back: Job,
 }
 
 /// `schedule` given [`Navigation`]'s jobs, where they exist: in the browser,
@@ -263,10 +266,12 @@ fn with_jobs(schedule: impl FnOnce(&Jobs)) {
 ///   htmx sends from `<body>`, out of the region's `hx-status`.
 /// - **A move with no answer at all** (the network gone, htmx's time run
 ///   out) stays on the page and says so in a line, read out, hidden again
-///   as the next move starts or a move's page arrives ([`waiting`]). Not while the page is being left:
-///   Firefox and Safari call off its requests then, as if the network were
-///   gone ([`watch_leaving`]); iOS, with no `beforeunload`, by the line's
-///   short wait, and `pagehide` hiding it or calling it off.
+///   as the next move starts or a move's page arrives ([`waiting`]); Back's
+///   page is loaded plainly, htmx's time run out for it too. Not while the
+///   page is being left: Firefox and Safari call off its requests then, as
+///   if the network were gone ([`watch_leaving`]); iOS, with no
+///   `beforeunload`, by the line's short wait, and `pagehide` hiding it or
+///   calling it off.
 /// - **A dialog's button** shows its dialog modal, the focus on Cancel, or
 ///   closes it, and a press outside closes it; a dialog whose form was
 ///   refused opens again as its answer arrives ([`dialogs`]).
@@ -291,6 +296,7 @@ pub fn Navigation() -> impl IntoView {
             announce: Job::new(announce_title),
             not_loaded: Job::new(waiting::shown),
             reload: Job::new(reload),
+            back: Job::new(waiting::back_out_of_time),
         }));
         ON_LEAVE.set(Some(Closure::new(|| LEFT.set(true))));
         dialogs::reopen();
@@ -326,6 +332,7 @@ pub fn Navigation() -> impl IntoView {
     // its scroll is read before htmx asks for its page.
     let restoring = window_event_listener_untyped("htmx:before:history:restore", |_| {
         scroll::restore_begins();
+        waiting::back_asked();
     });
     // The entry a move leaves keeps where its page stood, before the
     // move pushes the next one; not while a page is being brought back.
@@ -404,10 +411,13 @@ pub fn Navigation() -> impl IntoView {
     // No answer at all: a move says so, Back's page is loaded plainly.
     let failed = window_event_listener_untyped("htmx:error", no_answer);
     // The page left: a failed move's line hidden, or called off waiting,
-    // and Back's reload still waiting called off.
+    // and Back's reload still waiting, or its limit, called off.
     let hidden = window_event_listener_untyped("pagehide", |_| {
         waiting::left();
-        with_jobs(|jobs| jobs.reload.cancel());
+        with_jobs(|jobs| {
+            jobs.reload.cancel();
+            jobs.back.cancel();
+        });
     });
     // A picture chosen in a field marked `data-shrink` shrunk before
     // its form goes (shrink.rs): on every page, as this island is.
@@ -558,10 +568,10 @@ fn load_plainly(ev: web_sys::Event) {
 
 /// A request whose page never arrived, the network gone before or during
 /// it, or htmx's time run out (a touch's or a key's press; a mouse press
-/// preloaded at mousedown has no such end, nor has Back's, whose request
-/// htmx 4.0.2 can't abort: the browser alone ends one that hangs): a move
-/// stays on the page and says so ([`waiting::move_failed`]), Back's page is
-/// loaded plainly ([`restore_lost`]). htmx fires `htmx:error` for none of
+/// preloaded at mousedown has no such end, and Back's own is
+/// [`waiting::back_asked`]): a move stays on the page and says so
+/// ([`waiting::move_failed`]), Back's page is loaded plainly
+/// ([`restore_lost`]). htmx fires `htmx:error` for none of
 /// its own call-offs (`hx-sync`, Back), and a swap that threw had its page
 /// (`ctx.text`), which this leaves alone.
 fn no_answer(ev: web_sys::Event) {

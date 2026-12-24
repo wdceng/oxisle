@@ -494,6 +494,13 @@ moves to `tried-and-dropped.md`.
   opens the system's error page, and the visitor loses the page they
   were on. As an islands app on this stack does it (its second UX audit,
   2026-11-21). htmx's 60 s wait stays.
+- 2026-12-24: **Back has a link's 60 s to answer** (the maintainer's go),
+  then its page is loaded plainly, as with no answer. htmx 4.0.2's own wait
+  can't end Back's request: `ajax()` replaces the request it made, its
+  `abort` lost (htmx #4274), so a Back that hung showed the old page
+  forever. A `Job` of `Navigation`, its time read from htmx's config
+  (`back_asked`, src/islands/waiting.rs). **Way back:** once the vendored
+  htmx has #4276's fix, `htmx:error` ends it and the job goes.
 - 2026-12-02: **A loading bar while a move waits.** An empty
   `#page-loading` outside the region, drawn by the stylesheet alone on
   htmx's request class on a link or form with no request of its own
