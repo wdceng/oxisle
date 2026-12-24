@@ -4,13 +4,14 @@
 //! it merged, only where their trees are the same. Prints the verdict and
 //! exits as `wait` does (0 green, 1 red, 3 waiting); with no verdict at
 //! all, the checks run instead (`check`), their exit its own, where it is
-//! the commit checked out; any other commit is refused, exit 1.
+//! the commit checked out; any other commit is refused, exit 1. So is the
+//! commit checked out with edits not committed outside the carry paths.
 
 use std::ffi::OsString;
 
 use anyhow::Result;
 
-use crate::{Settings, check, git, notes, wait, words};
+use crate::{Settings, carry, check, git, notes, wait, words};
 
 const USAGE: &str = "usage: cargo xtask green [<rev>], from the project's repo";
 
@@ -32,6 +33,11 @@ pub fn green(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci green: {rev} is not a commit here");
         return Ok(2);
     };
+    // A deploy builds the folder, not the commit.
+    let checked_out = git::full_hash(&root, "HEAD")? == full;
+    if checked_out && carry::edited("green", &root, settings)? {
+        return Ok(1);
+    }
     let runs = notes::runs(settings)?;
     if notes::fetched(&root, &runs).is_err() {
         eprintln!("shared-ci green: no marks fetched from {runs}, the ones here read");
@@ -44,7 +50,7 @@ pub fn green(settings: &Settings, args: &[OsString]) -> Result<u8> {
     }
     if verdict.is_empty() {
         let short = git::short(&root, &full)?;
-        if git::full_hash(&root, "HEAD")? != full {
+        if !checked_out {
             eprintln!(
                 "shared-ci green: {short}: no verdict, and it is not the commit checked out here, which the checks would look at"
             );

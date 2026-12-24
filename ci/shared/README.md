@@ -196,16 +196,18 @@ From the project's repo (from `v1.26.0`): the commit to deploy, HEAD by default,
 cargo xtask green
 ```
 
+- **Edits not committed are refused** (from `v1.43.0`), here for the commit checked out and in `dist`: a deploy builds the folder, not the commit. The files are named; the `carry_paths` don't count. A file never added to git is not seen.
+
 ### A deploy's build
 
-The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); the last `dist/` removed, so a red one leaves none to upload (from `v1.42.0`); on `production` the advisories green and no `Release.placeholders` match left; the release front end, within `Release.budget`; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
+The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); the last `dist/` removed, so a red one leaves none to upload (from `v1.42.0`); no edit not committed (from `v1.43.0`); on `production` the advisories green and no `Release.placeholders` match left; the release front end, within `Release.budget`; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
 
 ```bash
 cargo xtask dist production
 ```
 
 - **A placeholder path that is missing is skipped:** grep fails on it whatever it finds.
-- **A project's own gates** (a clean tree, a secrets file's keys) stay lines before the word.
+- **A project's own gates** (no file never added, a secrets file's keys) stay lines before the word.
 
 ### Merging
 

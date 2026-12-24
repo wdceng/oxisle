@@ -1,12 +1,15 @@
 //! A carry: a hash's verdict taken from an earlier hash's own green run,
 //! where nothing changed since outside the carry paths and no test changed.
-//! The run checks a carry it is given; the watcher finds one itself.
+//! The run checks a carry it is given; the watcher finds one itself. And a
+//! deploy's words refuse edits not committed outside the carry paths.
 
 use std::path::Path;
 
+use anyhow::Result;
+
 use crate::{
     Settings,
-    git::git,
+    git::{self, git},
     glob,
     notes::{self, Mark},
     run,
@@ -124,6 +127,21 @@ pub fn found(root: &Path, settings: &Settings, full: &str, hash: &str) -> Option
         }
     }
     None
+}
+
+/// Whether the checkout has edits not committed outside the carry paths,
+/// code no run has tested: said, as the word `word`'s refusal.
+pub fn edited(word: &str, root: &Path, settings: &Settings) -> Result<bool> {
+    let mut files = git::uncommitted(root)?;
+    files.retain(|path| !glob::any(settings.carry_paths, path));
+    if files.is_empty() {
+        return Ok(false);
+    }
+    eprintln!(
+        "shared-ci {word}: edits not committed, which no run has tested: {}; commit them, or take them back",
+        files.join(" ")
+    );
+    Ok(true)
 }
 
 /// Whether a path is a test's: under a `test` or `tests` folder.

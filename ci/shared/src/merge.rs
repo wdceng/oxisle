@@ -382,8 +382,7 @@ impl Merge<'_> {
     }
 }
 
-/// Whether a worktree has changes to its tracked files.
+/// Whether a worktree has edits not committed, or cannot say.
 fn changed(at: &Path) -> bool {
-    git(at, &["status", "--porcelain", "--untracked-files=no"])
-        .map_or(true, |status| !status.is_empty())
+    git::uncommitted(at).map_or(true, |files| !files.is_empty())
 }
