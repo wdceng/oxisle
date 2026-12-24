@@ -4,8 +4,10 @@
 //! (src/controllers/up.rs), and until then says why not: no internet, or
 //! the site not reachable. The page then is the live site, so every deploy
 //! shows at once and the app itself rarely changes. The site gets no access
-//! to the device: no Tauri command is exposed to it (no capabilities file).
-//! An address the page follows that is not the site's goes to the system
+//! to the device: no Tauri command is exposed to it (no capabilities file),
+//! and a page's script that asks for the camera, the microphone or another
+//! permission is refused (`watched`). The account's picture field still
+//! offers the iPhone's "Take Photo", the system's own picker. An address the page follows that is not the site's goes to the system
 //! instead of the webview (`destination`): a call, a mail, a text or
 //! another app's link to that app, which the webview cannot open and shows
 //! its error page with no way back (Android, in an islands app on this
@@ -21,7 +23,7 @@ mod in_page;
 use tauri::WebviewUrl;
 #[cfg(desktop)]
 use tauri::webview::NewWindowResponse;
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{PageLoadEvent, PermissionResponse};
 use tauri::{AppHandle, Url, WebviewWindow, WebviewWindowBuilder, utils::config::WindowConfig};
 use tauri_plugin_opener::OpenerExt;
 
@@ -70,7 +72,9 @@ pub fn run() {
 
 /// The window `config` describes, its navigation watched: an address the
 /// page follows goes where [`destination`] says, and on the desktops a link
-/// to a new tab too ([`new_window`]). Every window of the app is built
+/// to a new tab too ([`new_window`]). A permission a page's script asks for
+/// is refused: with no hook wry grants it on Apple's webview (0.58.2), which
+/// also reads no `Permissions-Policy`. Every window of the app is built
 /// here, the first and the ones a link opens.
 fn watched<'a>(
     handle: &'a AppHandle,
@@ -97,6 +101,7 @@ fn watched<'a>(
                 false
             }
         })
+        .on_permission_request(|_, _| PermissionResponse::Deny)
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 page_loaded(&window);
@@ -1147,6 +1152,22 @@ mod tests {
             plist_string(include_str!("../gen/apple/app-native_iOS/Info.plist"), key),
             said,
             "the committed Info.plist says another"
+        );
+    }
+
+    /// A page's script gets no camera, microphone or other permission, in
+    /// every window `watched` builds: with no hook wry grants what Apple's
+    /// webview asks, and the sentence above lets the iPhone ask. Read from
+    /// this file's code above its tests.
+    #[test]
+    fn a_page_that_asks_for_a_permission_is_refused() {
+        let code = include_str!("lib.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or_default();
+        assert!(
+            code.contains(".on_permission_request(|_, _| PermissionResponse::Deny)"),
+            "watched refuses no permission"
         );
     }
 
