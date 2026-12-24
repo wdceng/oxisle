@@ -996,7 +996,81 @@ Before an app goes to a store, its privacy policy page and the rest of
 
 Keep `CLAUDE.md`'s rules. Grow `docs/one-job.md` from the first component.
 
-Renaming `app` is optional: "Rename the app" below.
+Renaming `app` is optional: "Rename the app" below. So is every part of
+the template you won't use: "Leave out what you don't need", next.
+
+## Leave out what you don't need
+
+Two parts come out whole: the apps, and the browser tests. Each was taken
+out in a copy of the template (2026-12-24), its check and its tests green
+after the steps here. Do it before the first feature, a commit of its own
+for each part.
+
+### Without the apps
+
+The site alone: no Tauri, no Xcode, no Android SDK.
+
+```bash
+git rm -r src-tauri xtask/src/linux.rs e2e/tests/app.rs e2e/tests/app_ios.rs tests/js/in-page.test.mjs tests/js/start.test.mjs .claude/native.md .claude/skills/native-audit .claude/skills/tauri-deps-check
+```
+
+| Then, in | Take out |
+|---|---|
+| `xtask/src/main.rs` | `mod linux` and its word; `APPS` and the `…RELEASE` lists; the three `app-…` lanes from `table` and `devices`; the bar `apps`, in `bars` and in `full`; `src-tauri/Cargo.lock` from `locks`; `app::` and `app_ios::` from `tests_filter` |
+| the same file, set | `app: None`, `tauri: None`; `app_sources`, `alone`, `beside`, `appium`, `apps` and `scripts.allowed` to `&[]` |
+| `e2e/tests/main.rs` | `mod app;`, `mod app_ios;` |
+| `e2e/.config/nextest.toml` | The three `app-…` profiles |
+| `docs/skills.md` | The two skills' rows |
+| `tests/config.rs` | `src-tauri` from the folders of `every_todo_value_is_on_the_new_projects_checklist` and `every_file_that_draws_is_a_tailwind_source`; whole, `the_iphones_app_speaks_the_sites_language` and `the_apps_start_page_may_ask_its_site` |
+| `tests/scripts.rs` | Whole, `the_apps_sources_are_what_its_tests_read` |
+| `tests/one_job.rs` | `src-tauri` from `RUST_ROOTS`, `ID_ROOTS`, `every_crate_takes_the_one_list_of_lints` and `every_page_address_in_the_head_is_the_page_address`; `rust_roots`, its one caller reading `RUST_ROOTS`; the end of `bold_text_steps_every_weight_the_views_use`, from the Kotlin file on; whole, `the_start_pages_colours_are_the_sites` and `the_start_pages_button_moves_as_the_sites` |
+
+What stays does no harm: `/up` (an uptime monitor asks it), the
+stylesheet's `data-app` and `data-bold-text` rules, and the user agent's
+words, which no browser sends. The home-screen app is the site's own and
+stays.
+
+### Without the browser tests
+
+No lanes, no Simulators, no chromedriver. **Nothing then tests htmx,
+Alpine and the islands together in a browser**, so this suits a site with
+little of its own beyond the template's pages.
+
+```bash
+git rm -r e2e .claude/skills/e2e
+```
+
+| Then, in | Take out |
+|---|---|
+| `xtask/src/main.rs` | Every list above `main` but the scan's; `e2e/Cargo.lock` from `locks`; the two `cargo test` lines from the site's `build` |
+| the same file, set | `lane: None`, `e2e: None`, `lanes: None`; `lane_command` and `browser_paths` to `&[]` |
+| `docs/skills.md` | The `e2e` row |
+| `.github/workflows/ci.yaml` | The job "Browser tests (Chrome)" |
+| `CLAUDE.md` | "A browser change's own tests run on Chrome" |
+| `tests/scripts.rs` | Whole, `the_scans_ports_are_none_of_the_lanes` |
+| `tests/one_job.rs` | `e2e` from `RUST_ROOTS`, `ID_ROOTS`, `every_crate_takes_the_one_list_of_lints` and `no_rstest_case_is_named_test`; whole, `every_browser_lane_has_its_own_profile`, `every_browser_tests_centring_is_to_middle` and `every_browser_tests_reload_is_page_reload` |
+
+`config/e2e.yaml` stays: the security scan's site runs on it.
+
+### Gotchas
+
+- **An array's length is in its type:** `ID_ROOTS: [&str; 18]` counts its
+  names, so taking one out changes the number.
+- **Clippy refuses a loop over one name, and a `match` with one arm:**
+  where one is left, write it as a plain line, or an `if let`. An import
+  nothing uses any more goes too.
+- **The two together:** take the apps out first, then the browser tests.
+  Tried one at a time, not both in one copy.
+- **The docs still name what is gone:** "The app", "Before the stores" and
+  "The reviewer kit" here, the lanes in `testing.md`, the phones' tools in
+  `prerequisites.md`, and `src-tauri/` in the table above and in
+  `.claude/*.md`. No test reads them.
+
+The proof, after each part:
+
+```bash
+cargo xtask check && cargo test
+```
 
 ## Rename the app
 
