@@ -45,17 +45,15 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
     let checked = match words.as_slice() {
         ["statuses", base, paths @ ..] if !paths.is_empty() => statuses(base, paths),
         ["headers", url] => headers(url),
-        ["burst", url, n] => n
-            .parse()
-            .map_or_else(|_| Err(Ended::Wrong), |n| burst(url, n, None)),
+        ["burst", url, n] => n.parse().map_or(Err(Ended::Wrong), |n| burst(url, n, None)),
         ["burst", url, n, "--ip", ip] => n
             .parse()
-            .map_or_else(|_| Err(Ended::Wrong), |n| burst(url, n, Some(ip))),
+            .map_or(Err(Ended::Wrong), |n| burst(url, n, Some(ip))),
         ["redirects", host] => redirects(host),
         ["sigterm"] => sigterm(settings, None),
         ["sigterm", port] => port
             .parse()
-            .map_or_else(|_| Err(Ended::Wrong), |port| sigterm(settings, Some(port))),
+            .map_or(Err(Ended::Wrong), |port| sigterm(settings, Some(port))),
         _ => Err(Ended::Wrong),
     };
     match checked {
