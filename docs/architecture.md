@@ -140,7 +140,7 @@ stack with:
 - no page at all (the network gone, htmx's time run out) leaves the page
   as it was and says so in a line under the header, read out, gone at
   the next move or when a move's page arrives (`src/islands/waiting.rs`);
-  Back with no answer reloads.
+  Back with no answer, or none within htmx's 60 s, reloads.
 
 While a move waits, Back's too, a bar across the top of the screen shows
 200 ms in (`#page-loading`): the stylesheet draws it on htmx's request

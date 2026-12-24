@@ -303,7 +303,7 @@ comes with an epic's first task.
 | E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
 | E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
 | E4t3 | Merged | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | 06390778 |
-| E4t3s2 | Testing | The deploy docs' fixes carried to the projects built from the template: the changelog (`docs/changes/2026-12-24-deploy-copies.md`) and a plan for them | |
+| E4t3s2 | Merged | The deploy docs' fixes carried to the projects built from the template: the changelog (`docs/changes/2026-12-24-deploy-copies.md`) and a plan for them | 47b18aa1 |
 
 ## E5: dependencies
 
@@ -333,6 +333,7 @@ comes with an epic's first task.
 | E7t3s2 | Merged | A refused field marked one way (`RefusedForm`, `refused_field`): after a refused post, cleared as it passes; sign-in, the code and the deletion too, guarded | 94a8811c |
 | E7t4 | Merged | The whole review of 2026-12-23, page moves: the last move asked for wins, a refused field in sight, the address kept with the page, Back across a deploy | 2596f4c7 |
 | E7t5 | Merged | The whole review of 2026-12-23, the deploy docs: Rollback after a cut upload, a restore command of its own, the backup past a changing picture, the origin key once per server, staging's mail lines | f52a6319 |
+| E7t6 | Merged | Back whose answer never comes loads its page plainly after htmx's 60 s, which htmx 4.0.2 can't do itself (#4274) | 46ac23e8 |
 
 ## E8: docs, skills and guards
 
@@ -342,3 +343,5 @@ comes with an epic's first task.
 | E8t2 | Merged | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | 23423680 |
 | E8t3 | Merged | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | 6fbaa34f |
 | E8t4 | Merged | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | ca2b5829 |
+| E8t5 | Testing | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | |
+| E8t6 | Testing | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | |
