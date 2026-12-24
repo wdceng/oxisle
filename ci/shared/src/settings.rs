@@ -17,8 +17,8 @@ pub struct Settings {
     pub run_mac: &'static str,
     /// The browser lane `--lane` runs (the lane command's).
     pub lane: Option<&'static str>,
-    /// The lane's command from the project's root (`&["e2e/run.sh"]`), the
-    /// lane and a filter appended; `&[]` with no lane.
+    /// The lane's command from the project's root (`&["cargo", "xtask",
+    /// "lane"]`), the lane and a filter appended; `&[]` with no lane.
     pub lane_command: &'static [&'static str],
     /// The app's folder: its Rust tests run, its fmt and clippy checked,
     /// where it changed.
@@ -66,8 +66,9 @@ pub struct Settings {
     /// The throwaway site the lanes and the scan start (`site-*`,
     /// `scan-site`); `None` where the project starts its own.
     pub site: Option<Site>,
-    /// The release front end and the deploys' build (`wasm-size`, `dist`);
-    /// `None` where there is none.
+    /// The release front end and the deploys' build (`wasm-size`, `dist`,
+    /// `release-try`, `split-names`, `dev`, `probe sigterm`); `None` where
+    /// there is none.
     pub release: Option<Release>,
     /// The browser lanes: their table, ports and devices (`lane-*`);
     /// `None` where the project has none.
@@ -81,7 +82,7 @@ pub struct Settings {
     /// What `scan` scans and checks; `None` where the project has no scan.
     pub scan: Option<Scan>,
     /// The command from the project's root that starts the scan's site and
-    /// runs it until a TERM (`&["security/site.sh"]`); `&[]` with no scan.
+    /// runs it until a TERM (`&["cargo", "xtask", "scan-site"]`); `&[]` with no scan.
     pub site_command: &'static [&'static str],
     /// The scripts `check` lets stay (every other script it refuses).
     pub scripts: Scripts,

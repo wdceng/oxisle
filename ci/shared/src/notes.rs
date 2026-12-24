@@ -67,6 +67,57 @@ pub fn lanes_fetched(root: &Path, remote: &str) -> Result<()> {
     git(root, &["fetch", "-q", remote, &forced(LANES)]).map(drop)
 }
 
+/// What a hash's mark says: its verdict's first words, written and read
+/// here alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// By a run of its own.
+    Green,
+    /// Green, taken from an earlier hash's own run.
+    Carried,
+    Red,
+    /// Green but for the lane its lane note names, not run yet.
+    Waiting,
+}
+
+impl Mark {
+    /// Every kind, `Carried` before `Green`, whose words open its own.
+    const ALL: [Self; 4] = [Self::Carried, Self::Green, Self::Red, Self::Waiting];
+
+    /// The words its verdict opens with.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Green => "green:",
+            Self::Carried => "green: carried",
+            Self::Red => "red:",
+            Self::Waiting => "waiting:",
+        }
+    }
+
+    /// The verdict's line, `what` after its words.
+    pub fn verdict(self, what: &str) -> String {
+        format!("{} {what}", self.words())
+    }
+
+    /// The kind of a verdict's line; `None` where there is none, or one no
+    /// run writes.
+    pub fn of(verdict: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mark| {
+            verdict
+                .strip_prefix(mark.words())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
+    }
+
+    /// Whether the hash is green, by its own run or carried.
+    pub fn is_green(self) -> bool {
+        match self {
+            Self::Green | Self::Carried => true,
+            Self::Red | Self::Waiting => false,
+        }
+    }
+}
+
 /// A hash's verdict, the first line of its mark; empty where it has none.
 pub fn verdict_of(root: &Path, hash: &str) -> String {
     note(root, MARKS, hash)
@@ -160,6 +211,37 @@ pub fn field(line: &str, at: usize) -> &str {
     line.split_whitespace().nth(at - 1).unwrap_or_default()
 }
 
+/// Whether a run line can name `filter` and be read back by `filter_of`:
+/// not empty, no space and no `;` in it.
+pub fn is_filter(filter: &str) -> bool {
+    !filter.is_empty() && !filter.contains(|c: char| c.is_whitespace() || c == ';')
+}
+
+/// Whether one of the run lines ran the filter `wanted` (`all`: the whole
+/// lane), by itself or with the whole lane.
+pub fn filter_ran(wanted: &str, lines: &[String]) -> bool {
+    lines.iter().any(|line| {
+        let filter = filter_of(line);
+        if filter.is_empty() {
+            !line.contains(LANE_NOT_RUN)
+                && !matches!(
+                    field(line, 5),
+                    "suite"
+                        | "wasm"
+                        | "lint"
+                        | "app"
+                        | "ios-unit"
+                        | "android-unit"
+                        | "native-ios-unit"
+                        | "native-android-unit"
+                        | "advisories"
+                )
+        } else {
+            filter == wanted
+        }
+    })
+}
+
 /// The filter a run line names (`; filter <word>`); empty where none.
 pub fn filter_of(line: &str) -> &str {
     line.find("; filter ")
@@ -195,6 +277,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_verdict_is_read_as_it_was_written() {
+        for (mark, line, green) in [
+            (Mark::Green, "green: suite", true),
+            (Mark::Carried, "green: carried suite", true),
+            (Mark::Red, "red: suite", false),
+            (Mark::Waiting, "waiting: suite", false),
+        ] {
+            assert_eq!(mark.verdict("suite"), line);
+            assert_eq!(Mark::of(line), Some(mark), "{line}");
+            assert_eq!(mark.is_green(), green, "{line}");
+        }
+        assert_eq!(Mark::of(""), None);
+        assert_eq!(Mark::of("greenish: suite"), None);
+        assert_eq!(Mark::of("green: carriedaway"), Some(Mark::Green));
+    }
+
+    /// Only a lane's own line runs the whole lane (`all`), never another
+    /// part's, nor the line that says the lane was not run.
+    #[test]
+    fn a_part_that_is_no_lane_never_runs_the_lane_notes_filter() {
+        let line = |run: &str, words: &str| format!("d t h b {run} M5 {words}");
+        for part in [
+            "suite",
+            "wasm",
+            "lint",
+            "app",
+            "ios-unit",
+            "android-unit",
+            "native-ios-unit",
+            "native-android-unit",
+            "advisories",
+        ] {
+            assert!(
+                !filter_ran("all", &[line(part, "green: 1 passed")]),
+                "{part}"
+            );
+        }
+        let not_run = line("firefox", &format!("red: {LANE_NOT_RUN}"));
+        assert!(!filter_ran("all", &[not_run]));
+        let one = line("firefox", "green: 1 passed; filter moves");
+        assert!(!filter_ran("all", std::slice::from_ref(&one)));
+        assert!(filter_ran("moves", &[one]));
+        let whole = [line("firefox", "green: 9 passed")];
+        assert!(filter_ran("all", &whole) && filter_ran("moves", &whole));
+    }
+
+    #[test]
     fn a_rerun_of_a_part_and_filter_takes_its_place() {
         let lines = [
             "d t h b suite M5 green: 1 passed",
@@ -215,5 +344,8 @@ mod tests {
         assert_eq!(filter_of("a; filter moves (x)"), "moves");
         assert_eq!(filter_of("a; filter moves; b"), "moves");
         assert_eq!(filter_of("no filter here"), "");
+        for (filter, said) in [("moves", true), ("a b", false), ("a;b", false), ("", false)] {
+            assert_eq!(is_filter(filter), said, "{filter}");
+        }
     }
 }

@@ -10,7 +10,7 @@ use std::{ffi::OsString, fs, path::Path, process::Stdio};
 use crate::{
     Settings,
     app_for::{self, Failed},
-    git, lanes, steps,
+    git, lanes, steps, words,
 };
 
 /// The bundle Gradle writes, under the app's folder.
@@ -35,8 +35,7 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
         }
     };
     let (Some(folder), Some(tauri)) = (settings.app, settings.tauri) else {
-        eprintln!("shared-ci bundle: no Tauri app in the settings (app, tauri)");
-        return 2;
+        return words::missing("bundle", "Tauri app", "app, tauri");
     };
     let root = match git::root_for("bundle") {
         Ok(root) => root,
@@ -50,7 +49,7 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
             return 1;
         }
     };
-    let java = lanes::set("JAVA_HOME").unwrap_or_else(|| app_for::java_home(tauri.java));
+    let java = app_for::java_home(tauri.java);
     let mut build = app_for::cargo_tauri(
         &here,
         &[
@@ -75,48 +74,45 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
         );
         return 1;
     }
-    // The last build's bundle gone first, so no check passes on it.
+    if let Err(error) = steps::watch_signals() {
+        eprintln!("shared-ci bundle: {error:#}");
+        return 1;
+    }
+    // Built and checked in the app builds' turn: a lane's build writes the
+    // same folders.
     let bundle = here.join(BUNDLE);
-    if let Err(error) = fs::remove_file(&bundle)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        eprintln!("shared-ci bundle: {}: {error}", bundle.display());
-        return 1;
-    }
-    match app_for::built(&log, &mut build) {
-        Ok(()) => {}
-        Err(Failed::Stopped) => return 130,
-        Err(failed) => {
-            eprintln!("shared-ci bundle: {}", failed.said());
-            return 1;
+    let done = lanes::in_build_turn(&root, || {
+        // The last build's bundle gone first, so no check passes on it.
+        if let Err(error) = fs::remove_file(&bundle)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!("{}: {error}", bundle.display()));
         }
-    }
-    if !bundle.is_file() {
-        eprintln!("shared-ci bundle: the build wrote no {}", bundle.display());
-        return 1;
-    }
-    match checked(&bundle, symbols) {
-        Ok(said) => {
+        app_for::built(&log, &mut build).map_err(Failed::said)?;
+        if !bundle.is_file() {
+            return Err(format!("the build wrote no {}", bundle.display()));
+        }
+        checked(&bundle, symbols)
+    });
+    words::ended(
+        "bundle",
+        done.map(|said| {
             println!("shared-ci bundle: {said}");
             0
-        }
-        Err(why) => {
-            eprintln!("shared-ci bundle: {why}");
-            1
-        }
-    }
+        }),
+    )
 }
 
 /// The bundle signed, its libraries stripped, and with `symbols` a `.dbg`
 /// for each architecture: what was found.
 fn checked(bundle: &Path, symbols: bool) -> Result<String, String> {
     let at = bundle.display().to_string();
-    let listing = read("unzip", &["-l", &at])?;
+    let listing = steps::must(steps::command("unzip").args(["-l", &at]))?;
     let names = names(&listing);
     if symbols {
         symbols_there(&names)?;
     }
-    let signed = read("jarsigner", &["-verify", &at])?;
+    let signed = steps::must(steps::command("jarsigner").args(["-verify", &at]))?;
     if !signed.contains("jar verified.") {
         return Err(format!("{at} is not signed (jarsigner -verify)"));
     }
@@ -140,25 +136,6 @@ fn checked(bundle: &Path, symbols: bool) -> Result<String, String> {
             ""
         }
     ))
-}
-
-/// A program's output where it succeeded, else why not.
-fn read(program: &str, args: &[&str]) -> Result<String, String> {
-    let out = steps::command(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{program}: {error}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else {
-        Err(format!(
-            "{program} {} ended {}: {}",
-            args.join(" "),
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
-    }
 }
 
 /// The entries' names in `unzip -l`'s listing: each line's last word
@@ -208,7 +185,7 @@ fn kind(bundle: &str, library: &str) -> Result<String, String> {
     }
     let copy = std::env::temp_dir().join(format!("shared-ci-bundle-{}.so", std::process::id()));
     fs::write(&copy, &out.stdout).map_err(|error| format!("{}: {error}", copy.display()))?;
-    let kind = read("file", &["-b", &copy.display().to_string()]);
+    let kind = steps::must(steps::command("file").arg("-b").arg(&copy));
     let _ = fs::remove_file(&copy);
     kind
 }

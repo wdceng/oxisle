@@ -10,7 +10,7 @@ use std::{ffi::OsString, fs, path::Path, process::Stdio};
 
 use anyhow::{Context, Result};
 
-use crate::{Release, Settings, advisories, git, log, prepare::copied, release, steps};
+use crate::{Release, Settings, advisories, git, log, prepare::copied, release, steps, words};
 
 const USAGE: &str = "usage: cargo xtask dist <deploy>, from the project's root";
 
@@ -29,8 +29,7 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
         return Ok(2);
     };
     let Some(release) = settings.release else {
-        eprintln!("shared-ci dist: no release in the settings (release)");
-        return Ok(2);
+        return Ok(words::missing("dist", "release", "release"));
     };
     let Some(&(_, secrets)) = release.deploys.iter().find(|(name, _)| *name == deploy) else {
         let names: Vec<&str> = release.deploys.iter().map(|(name, _)| *name).collect();
@@ -52,6 +51,11 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci dist: {secrets} is missing");
         return Ok(1);
     }
+    // The last deploy's gone first, so a red one leaves none to upload.
+    let dist = root.join("dist");
+    if dist.exists() {
+        fs::remove_dir_all(&dist).with_context(|| format!("{} not removed", dist.display()))?;
+    }
     if deploy == "production" {
         let gated = gates(&root, settings, &release)?;
         if gated != 0 {
@@ -71,7 +75,7 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("shared-ci dist: the server binary did not build ({built})");
         return Ok(built);
     }
-    let files = filled(&root, &release)?;
+    let files = filled(&root, &dist, &release)?;
     println!(
         "shared-ci dist: {deploy} in dist/: {}, hash.txt, site/ ({files} files)",
         release.binary
@@ -141,14 +145,10 @@ fn server(root: &Path) -> Result<u8> {
     }
 }
 
-/// `dist/` made afresh: the binary, `hash.txt` and the site; the site's
-/// file count.
-fn filled(root: &Path, release: &Release) -> Result<usize> {
-    let dist = root.join("dist");
-    if dist.exists() {
-        fs::remove_dir_all(&dist).with_context(|| format!("{} not removed", dist.display()))?;
-    }
-    fs::create_dir_all(&dist).with_context(|| format!("{} not made", dist.display()))?;
+/// `dist/` filled: the binary, `hash.txt` and the site; the site's file
+/// count.
+fn filled(root: &Path, dist: &Path, release: &Release) -> Result<usize> {
+    fs::create_dir_all(dist).with_context(|| format!("{} not made", dist.display()))?;
     let binary = root
         .join("target/zig")
         .join(TARGET)

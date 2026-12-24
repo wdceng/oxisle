@@ -102,13 +102,21 @@ pub fn check(library: &Path, binary: &Path) -> Result<(), Refusal> {
 
 /// A file's category methods as nm names them, `+[Class(Category)
 /// selector]`. nm exits non-zero on an archive member with no symbols of
-/// its own, which says nothing of the rest: its status is not read.
+/// its own, which says nothing of the rest: its status is not read, but a
+/// file it lists nothing of was not read at all.
 fn methods(path: &Path) -> Result<BTreeSet<String>, Refusal> {
     let listed = steps::command("nm")
         .arg("-m")
         .arg(path)
         .output()
         .map_err(|e| Refusal::Unread(format!("nm did not run: {e}")))?;
+    if listed.stdout.is_empty() {
+        return Err(Refusal::Unread(format!(
+            "nm listed nothing of {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&listed.stderr).trim()
+        )));
+    }
     Ok(category_methods(&String::from_utf8_lossy(&listed.stdout)))
 }
 

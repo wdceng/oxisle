@@ -22,7 +22,7 @@ const ARCH: &str = "aarch64-apple-darwin";
 /// cargo's words for the tests: each crate's library, for wasm32, the
 /// browser half's features alone where it has them.
 pub fn args(settings: &Settings) -> Vec<String> {
-    let mut args = vec!["test".to_owned()];
+    let mut args = vec!["test".to_owned(), "--locked".to_owned()];
     for package in settings.wasm_tests {
         args.extend(["-p".to_owned(), (*package).to_owned()]);
     }
@@ -62,26 +62,25 @@ pub fn runner(root: &Path) -> Result<PathBuf, String> {
 
 /// wasm-bindgen's release for the Macs, unpacked into `into`.
 fn fetch(version: &str, into: &Path) -> Result<(), String> {
-    fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
     let url = format!(
         "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/{version}/wasm-bindgen-{version}-{ARCH}.tar.gz"
     );
-    let archive = into.join(format!("download-{}.tar.gz", std::process::id()));
-    let unpacked = lanes::fetched(&url, &archive).and_then(|()| {
+    lanes::made_whole(into, |part| {
+        let archive = part.join("download.tar.gz");
+        lanes::fetched(&url, &archive)?;
         let mut tar = steps::command("tar");
         tar.arg("-xzf")
             .arg(&archive)
             .arg("-C")
-            .arg(into)
+            .arg(part)
             .stdin(Stdio::null());
         match steps::run(&mut tar, None) {
-            Ok(steps::Outcome::Exited(status)) if status.success() => Ok(()),
-            Ok(outcome) => Err(format!("{url}: not unpacked ({})", outcome.code())),
-            Err(error) => Err(format!("{url}: not unpacked: {error:#}")),
+            Ok(steps::Outcome::Exited(status)) if status.success() => {}
+            Ok(outcome) => return Err(format!("{url}: not unpacked ({})", outcome.code())),
+            Err(error) => return Err(format!("{url}: not unpacked: {error:#}")),
         }
-    });
-    let _ = fs::remove_file(&archive);
-    unpacked
+        fs::remove_file(&archive).map_err(|error| format!("{}: {error}", archive.display()))
+    })
 }
 
 /// The wasm-bindgen version a lock holds.

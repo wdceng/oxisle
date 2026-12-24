@@ -26,6 +26,7 @@ pub fn run_lock(root: &Path) -> PathBuf {
 
 /// A lock held until dropped.
 #[derive(Debug)]
+#[must_use = "the lock is held only while this is"]
 pub struct Lock {
     _file: File,
 }

@@ -4,7 +4,8 @@
 //! for no lane), then the branch and `refs/notes/ci-lane` pushed together
 //! (atomic) to the remote, and to the run origin where the settings have
 //! one, its notes made the remote's. Exits 1
-//! where a push failed, 2 on a wrong call.
+//! where a push failed, 2 on a wrong call, 130 stopped before it pushed.
+//! One push a repo at a time, the next waiting.
 
 use std::ffi::OsString;
 
@@ -13,6 +14,7 @@ use anyhow::Result;
 use crate::{
     Settings,
     git::{self, git},
+    lock::Lock,
     notes::{self, LANES as NOTES},
     words,
 };
@@ -25,7 +27,7 @@ pub fn push(settings: &Settings, args: &[OsString]) -> Result<u8> {
         eprintln!("{USAGE}");
         return Ok(2);
     };
-    if !git::is_task_branch(branch) || filter.trim().is_empty() {
+    if !git::is_task_branch(branch) || !notes::is_filter(filter) {
         eprintln!("{USAGE}");
         return Ok(2);
     }
@@ -40,6 +42,14 @@ pub fn push(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let short = git::short(&root, &full)?;
     let mut remotes = vec![settings.remote];
     remotes.extend(settings.run_origin);
+    // One push a repo at a time, from the notes' fetch to the last push:
+    // another's forced fetch would drop this one's note. In git's own folder,
+    // which the repo's worktrees share as they do the notes.
+    let shared = root.join(git(&root, &["rev-parse", "--git-common-dir"])?);
+    let Some(_lock) = Lock::wait(&shared.join("shared-ci-push.lock"))? else {
+        eprintln!("shared-ci push: stopped, {branch} not pushed");
+        return Ok(130);
+    };
     // The remote's notes first, so this push only adds to them.
     notes::lanes_fetched(&root, settings.remote).ok();
     git(

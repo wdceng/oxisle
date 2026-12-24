@@ -2,7 +2,7 @@
 //! Connect refuses an App Store icon that has one, and Tauri's icon tool
 //! writes every iOS icon with one, its background composited but the
 //! channel kept. The icon is drawn onto white, which the tile already is,
-//! so no pixel changes. Run by hand after Tauri's icon tool.
+//! so no pixel changes. `icons` runs it after Tauri's icon tool.
 
 use std::{
     error::Error,
@@ -32,6 +32,21 @@ pub fn word(paths: &[OsString]) -> u8 {
         }
     }
     u8::from(failed)
+}
+
+/// The PNG at `path`'s width and height, from its header alone.
+pub(crate) fn size_of(path: &Path) -> Result<(u32, u32), String> {
+    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    dimensions(&bytes).ok_or_else(|| format!("{}: not a PNG", path.display()))
+}
+
+/// A PNG's width and height, from its header.
+fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.get(..8)? != b"\x89PNG\r\n\x1a\n" || bytes.get(12..16)? != b"IHDR" {
+        return None;
+    }
+    let number = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    Some((number(16)?, number(20)?))
 }
 
 /// One PNG read, drawn onto white, and written back over itself.
@@ -128,6 +143,16 @@ fn encode(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<(), Box<dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pngs_size_is_read_from_its_header() {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend_from_slice(&1206_u32.to_be_bytes());
+        png.extend_from_slice(&2622_u32.to_be_bytes());
+        assert_eq!(dimensions(&png), Some((1206, 2622)));
+        assert_eq!(dimensions(b"GIF89a"), None);
+        assert_eq!(dimensions(&png[..20]), None);
+    }
 
     fn png(color: ColorType, pixels: &[u8]) -> Vec<u8> {
         let mut bytes = Vec::new();

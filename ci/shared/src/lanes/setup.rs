@@ -9,10 +9,7 @@
 //! choice), and Appium's driver for each kind of device its lanes drive:
 //! a missing one is named with how it is made.
 
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::{path::Path, process::Stdio};
 
 use crate::{Device, Lanes, Settings, steps};
 
@@ -55,7 +52,7 @@ const NODE_FLOOR: u32 = 24;
 
 /// The word: the toolchain checked, then the lanes' browsers and devices
 /// where the settings have lanes; 0 with everything there, 1 where
-/// something is missing or not fetched.
+/// something is missing or not fetched, 130 stopped.
 pub fn setup(settings: &Settings) -> u8 {
     let mut missing = 0;
     let mut said = |what: String, ok: bool| {
@@ -78,6 +75,10 @@ pub fn setup(settings: &Settings) -> u8 {
     }
     if let Some(lanes) = settings.lanes {
         lanes_ready(&lanes, &mut said);
+    }
+    // A stop is no tool missing.
+    if steps::stopped() {
+        return 130;
     }
     u8::from(missing > 0)
 }
@@ -186,7 +187,6 @@ fn lanes_ready(lanes: &Lanes, said: &mut dyn FnMut(String, bool)) {
             said(format!("{lane} {app}{how}"), there);
         }
     }
-    let avds = avd_home();
     let listed = steps::command("xcrun")
         .args(["simctl", "list", "devices", "-j"])
         .stdin(Stdio::null())
@@ -194,12 +194,12 @@ fn lanes_ready(lanes: &Lanes, said: &mut dyn FnMut(String, bool)) {
         .output()
         .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
         .unwrap_or_default();
-    let mut seen: Vec<&str> = Vec::new();
-    for (_, device) in lanes.devices {
+    let mut seen: Vec<String> = Vec::new();
+    for (lane, device) in lanes.devices {
         match device {
-            Device::Emulator { avd, .. } if !seen.contains(avd) => {
-                seen.push(avd);
-                let there = avds.join(format!("{avd}.ini")).is_file();
+            Device::Emulator { avd, .. } if !seen.iter().any(|name| name == avd) => {
+                seen.push((*avd).to_owned());
+                let there = devices::avd_exists(avd).unwrap_or(false);
                 let how = if there {
                     ""
                 } else {
@@ -207,17 +207,29 @@ fn lanes_ready(lanes: &Lanes, said: &mut dyn FnMut(String, bool)) {
                 };
                 said(format!("AVD {avd}{how}"), there);
             }
-            Device::Simulator { name, .. } if !seen.contains(name) => {
-                seen.push(name);
-                let there = !devices::simulators(&listed, name).is_empty();
+            // On the iOS its lane boots: the same name on another is not it.
+            Device::Simulator { name, .. } => {
+                let runtime = match devices::use_of(lanes, lane) {
+                    Ok(used) => devices::runtime_of(lanes, used),
+                    Err(why) => {
+                        said(why, false);
+                        continue;
+                    }
+                };
+                let simulator = format!("{name} on iOS {runtime}");
+                if seen.contains(&simulator) {
+                    continue;
+                }
+                let there = devices::simulator_on(&listed, &runtime, name).is_some();
                 let how = if there {
                     ""
                 } else {
                     ": xcrun simctl create (docs/prerequisites.md)"
                 };
-                said(format!("Simulator {name}{how}"), there);
+                said(format!("Simulator {simulator}{how}"), there);
+                seen.push(simulator);
             }
-            _ => {}
+            Device::Emulator { .. } => {}
         }
     }
     let wanted = appium_drivers(lanes);
@@ -270,37 +282,25 @@ fn installed_drivers(json: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Where the AVDs are: `ANDROID_AVD_HOME`, else `ANDROID_USER_HOME/avd`,
-/// else `~/.android/avd`.
-fn avd_home() -> PathBuf {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    set("ANDROID_AVD_HOME")
-        .map(PathBuf::from)
-        .or_else(|| set("ANDROID_USER_HOME").map(|home| PathBuf::from(home).join("avd")))
-        .unwrap_or_else(|| crate::log::home().unwrap_or_default().join(".android/avd"))
-}
-
 /// Chrome for Testing and its chromedriver of the milestone `major` into
 /// `folder`, where either is missing: whether both are there.
 fn chrome(folder: &Path, major: &str, version: Option<String>) -> bool {
-    let binary = folder.join(format!(
-        "chrome-{major}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-    ));
+    let browser = folder.join(format!("chrome-{major}"));
+    let binary = browser.join(drivers::CHROME_FOR_TESTING);
     let driver_folder = folder.join(format!("chromedriver-{major}"));
     let driver = driver_folder.join("chromedriver-mac-arm64/chromedriver");
     if !drivers::executable(&binary) {
-        let version = version.or_else(|| {
-            json_of(drivers::MILESTONES, folder)
-                .and_then(|json| drivers::milestone_version(&json, major))
-        });
-        let Some(version) = version else {
-            eprintln!("Chrome for Testing {major}: no version found");
-            return false;
+        let version = match version.map_or_else(|| drivers::milestone(major, folder), Ok) {
+            Ok(version) => version,
+            Err(why) => {
+                eprintln!("Chrome for Testing {major}: {why}");
+                return false;
+            }
         };
         let url = format!(
             "https://storage.googleapis.com/chrome-for-testing-public/{version}/mac-arm64/chrome-mac-arm64.zip"
         );
-        if let Err(why) = unpacked(&url, folder, &folder.join(format!("chrome-{major}"))) {
+        if let Err(why) = unpacked(&url, folder, &browser) {
             eprintln!("Chrome for Testing {major}: {why}");
             return false;
         }
@@ -313,9 +313,14 @@ fn chrome(folder: &Path, major: &str, version: Option<String>) -> bool {
 
 /// The newest good Chrome Beta into `folder` where its major is missing.
 fn chrome_beta(folder: &Path) -> bool {
-    let Some(version) = json_of(CHANNELS, folder).and_then(|json| beta_version(&json)) else {
-        eprintln!("Chrome Beta: no version found in {CHANNELS}");
-        return false;
+    let found = drivers::text_at(CHANNELS, folder)
+        .and_then(|json| beta_version(&json).ok_or_else(|| format!("no version in {CHANNELS}")));
+    let version = match found {
+        Ok(version) => version,
+        Err(why) => {
+            eprintln!("Chrome Beta: {why}");
+            return false;
+        }
     };
     let major = version.split('.').next().unwrap_or_default().to_owned();
     chrome(folder, &major, Some(version))
@@ -327,10 +332,15 @@ fn firefox(folder: &Path, floor: u32) -> bool {
     if drivers::executable(&into.join("Firefox.app/Contents/MacOS/firefox")) {
         return true;
     }
-    let Some(version) = json_of(FIREFOXES, folder).and_then(|json| firefox_version(&json, floor))
-    else {
-        eprintln!("Firefox {floor}: no release found in {FIREFOXES}");
-        return false;
+    let found = drivers::text_at(FIREFOXES, folder).and_then(|json| {
+        firefox_version(&json, floor).ok_or_else(|| format!("no release in {FIREFOXES}"))
+    });
+    let version = match found {
+        Ok(version) => version,
+        Err(why) => {
+            eprintln!("Firefox {floor}: {why}");
+            return false;
+        }
     };
     let dmg = folder.join(format!("firefox-{floor}-{}.dmg", std::process::id()));
     let url = format!(
@@ -338,31 +348,19 @@ fn firefox(folder: &Path, floor: u32) -> bool {
     );
     let mount = std::env::temp_dir().join(format!("shared-ci-firefox-{}", std::process::id()));
     let copied = drivers::fetched(&url, &dmg).and_then(|()| {
-        quiet_ok(
-            "hdiutil",
-            &[
-                "attach",
-                "-nobrowse",
-                "-quiet",
-                "-mountpoint",
-                &mount.display().to_string(),
-                &dmg.display().to_string(),
-            ],
+        steps::must(
+            steps::command("hdiutil")
+                .args(["attach", "-nobrowse", "-quiet", "-mountpoint"])
+                .arg(&mount)
+                .arg(&dmg),
         )?;
-        let _ = std::fs::remove_dir_all(&into);
-        let copy = std::fs::create_dir_all(&into)
-            .map_err(|error| format!("{}: {error}", into.display()))
-            .and_then(|()| {
-                quiet_ok(
-                    "cp",
-                    &[
-                        "-R",
-                        &mount.join("Firefox.app").display().to_string(),
-                        &into.display().to_string(),
-                    ],
-                )
-            });
-        let _ = quiet_ok(
+        let copy = drivers::made_whole(&into, |part| {
+            let mut cp = steps::command("cp");
+            cp.arg("-R").arg(mount.join("Firefox.app")).arg(part);
+            steps::must(&mut cp).map(drop)
+        });
+        // Let go after a stop too, when no step starts.
+        steps::quiet(
             "hdiutil",
             &["detach", "-quiet", &mount.display().to_string()],
         );
@@ -380,47 +378,17 @@ fn firefox(folder: &Path, floor: u32) -> bool {
 /// links (`unzip` can lose them), through a download in `folder`.
 fn unpacked(url: &str, folder: &Path, into: &Path) -> Result<(), String> {
     eprintln!("fetching {url}");
-    std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
+    std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let zip = folder.join(format!("download-{}.zip", std::process::id()));
     let done = drivers::fetched(url, &zip).and_then(|()| {
-        quiet_ok(
-            "ditto",
-            &[
-                "-x",
-                "-k",
-                &zip.display().to_string(),
-                &into.display().to_string(),
-            ],
-        )
+        drivers::made_whole(into, |part| {
+            let mut ditto = steps::command("ditto");
+            ditto.args(["-x", "-k"]).arg(&zip).arg(part);
+            steps::must(&mut ditto).map(drop)
+        })
     });
     let _ = std::fs::remove_file(&zip);
     done
-}
-
-/// A JSON's text at `url`, through a file in `folder`.
-fn json_of(url: &str, folder: &Path) -> Option<String> {
-    std::fs::create_dir_all(folder).ok()?;
-    let file = folder.join(format!("answer-{}.json", std::process::id()));
-    let text = drivers::fetched(url, &file)
-        .ok()
-        .and_then(|()| std::fs::read_to_string(&file).ok());
-    let _ = std::fs::remove_file(&file);
-    text
-}
-
-/// A program that must succeed, its output hidden.
-fn quiet_ok(program: &str, args: &[&str]) -> Result<(), String> {
-    let status = steps::command(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .status()
-        .map_err(|error| format!("{program}: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("{program} ended ({status})"))
-    }
 }
 
 /// Chrome for Testing's Beta version, from its channels' JSON.

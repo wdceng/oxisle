@@ -7,7 +7,7 @@
 
 use std::{ffi::OsString, fs, os::unix::process::CommandExt, path::Path, thread, time::Duration};
 
-use crate::{Settings, git, site, steps};
+use crate::{Settings, git, site, steps, words};
 
 const USAGE: &str = "usage: cargo xtask dev [--lan]";
 
@@ -23,8 +23,7 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
         }
     };
     let Some(release) = settings.release else {
-        eprintln!("shared-ci dev: no release in the settings (release): its binary and split");
-        return 2;
+        return words::missing("dev", "release", "release");
     };
     let root = match git::root_for("dev") {
         Ok(root) => root,
@@ -51,6 +50,9 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
         eprintln!("shared-ci dev: {why}");
         return 1;
     }
+    if steps::stopped() {
+        return 130;
+    }
     let mut watch = steps::command("cargo");
     watch.args(["leptos", "watch"]).current_dir(&root);
     if release.split {
@@ -71,7 +73,9 @@ fn ports(manifest: &str) -> Option<(u16, u16)> {
     let value = |key: &str| {
         manifest.lines().find_map(|line| {
             let (name, value) = line.split_once('=')?;
-            (name.trim() == key).then(|| value.trim().trim_matches('"').to_owned())
+            // A comment after the value is not its own.
+            let value = value.split('#').next().unwrap_or_default();
+            (name.trim() == key).then(|| value.trim().trim_matches(['"', '\'']).to_owned())
         })
     };
     let site = value("site-addr")?.rsplit_once(':')?.1.parse().ok()?;
@@ -112,10 +116,10 @@ fn stopped(root: &Path, binary: &str, ports: &[u16]) -> usize {
     pids.len()
 }
 
-/// The ports free within 10 s, or the one still taken named.
+/// The ports free within 10 s (or a stop come), or the one still taken named.
 fn freed(ports: &[u16]) -> Result<(), String> {
     for _ in 0..50 {
-        if site::ports_free(ports).is_ok() {
+        if steps::stopped() || site::ports_free(ports).is_ok() {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(200));
@@ -131,6 +135,10 @@ mod tests {
     fn the_ports_are_read_from_the_leptos_metadata() {
         let manifest = "[package]\nname = \"x\"\n\n[package.metadata.leptos]\noutput-name = \"x\"\nsite-addr = \"127.0.0.1:3100\"\nreload-port = 3109\n";
         assert_eq!(ports(manifest), Some((3100, 3109)));
+        assert_eq!(
+            ports("site-addr = '127.0.0.1:3100' # the site\nreload-port = 3109 # the reload\n"),
+            Some((3100, 3109))
+        );
         assert_eq!(ports("site-addr = \"127.0.0.1:3100\"\n"), None);
         assert_eq!(ports("[package]\nname = \"x\"\n"), None);
     }

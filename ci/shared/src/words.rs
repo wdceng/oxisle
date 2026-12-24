@@ -184,6 +184,28 @@ fn usage() -> Result<u8> {
     Ok(2)
 }
 
+/// A word whose setting the project does not have: what is missing and its
+/// `field` said, the exit 2 of a wrong call.
+pub(crate) fn missing(word: &str, what: &str, field: &str) -> u8 {
+    eprintln!("shared-ci {word}: no {what} in this project's settings ({field})");
+    2
+}
+
+/// How a word's work ended: its own exit, 130 stopped, else its words said
+/// and 1.
+pub(crate) fn ended(word: &str, work: Result<u8, String>) -> u8 {
+    match work {
+        Ok(code) => code,
+        Err(said) if said == steps::STOPPED || steps::stopped() => 130,
+        Err(said) => {
+            if !said.is_empty() {
+                eprintln!("shared-ci {word}: {said}");
+            }
+            1
+        }
+    }
+}
+
 /// Every argument as text; `None` where one is not UTF-8.
 pub(crate) fn texts(args: &[OsString]) -> Option<Vec<&str>> {
     args.iter().map(|arg| arg.to_str()).collect()
@@ -225,7 +247,8 @@ fn step(command: &[OsString], limit: Option<Duration>) -> Result<u8> {
 }
 
 /// The flags before a line's run: `--at <rev>`, `--branch <b>`, `--where
-/// <device>`, each once; the rest after them, or none where one is wrong.
+/// <device>`, each once (a `-` alone is a value: no branch); the rest after
+/// them, or none where one is wrong.
 fn line_flags(rest: &[OsString]) -> Option<([Option<String>; 3], &[OsString])> {
     let mut flags: [Option<String>; 3] = [None, None, None];
     let mut rest = rest;
@@ -238,7 +261,7 @@ fn line_flags(rest: &[OsString]) -> Option<([Option<String>; 3], &[OsString])> {
         };
         let value = value
             .to_str()
-            .filter(|value| !value.is_empty() && !value.starts_with('-'))?;
+            .filter(|value| !value.is_empty() && (*value == "-" || !value.starts_with('-')))?;
         if flags[at].replace(value.to_owned()).is_some() {
             return None;
         }

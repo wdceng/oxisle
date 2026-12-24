@@ -9,6 +9,17 @@ use anyhow::{Context, Result, bail};
 
 use crate::steps;
 
+/// A fetch or a push that stands still for a minute given up, over https
+/// and over ssh.
+pub const NETWORK: [&str; 6] = [
+    "-c",
+    "http.lowSpeedLimit=1000",
+    "-c",
+    "http.lowSpeedTime=60",
+    "-c",
+    "core.sshCommand=ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4",
+];
+
 /// git's output in `root`, trimmed; its own words where it failed. Paths
 /// as they are, never quoted (a `ć` in a name matches its glob).
 pub fn git(root: &Path, args: &[&str]) -> Result<String> {
@@ -16,6 +27,7 @@ pub fn git(root: &Path, args: &[&str]) -> Result<String> {
         .arg("-C")
         .arg(root)
         .args(["-c", "core.quotePath=false"])
+        .args(NETWORK)
         .args(args)
         .output()
         .context("git did not start")?;

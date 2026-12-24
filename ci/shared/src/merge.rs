@@ -168,7 +168,7 @@ impl Merge<'_> {
         if verdict.is_empty() {
             return Err(self.refused("unmarked, no run's verdict on it"));
         }
-        if !verdict.starts_with("green:") {
+        if !notes::Mark::of(&verdict).is_some_and(notes::Mark::is_green) {
             let kind = verdict.split(':').next().unwrap_or_default();
             return Err(self.refused(&format!("its verdict is {kind}")));
         }
@@ -201,20 +201,32 @@ impl Merge<'_> {
         }
         // The last point a stop leaves nothing merged.
         if steps::stopped() {
-            return Err(self.refused("stopped"));
+            return Err(self.refused(crate::lanes::STOPPED));
         }
-        if let Err(error) = git(
+        // The remote read back whatever the push said: a stop or a lost
+        // connection can come after it took the push.
+        let pushed = git(
             at,
             &["push", "-q", remote, &format!("HEAD:refs/heads/{target}")],
-        ) {
+        );
+        let fetched = self.git(&["fetch", "-q", remote, target]).is_ok();
+        let read_back = fetched
+            && self
+                .git(&["merge-base", "--is-ancestor", &full, &merged])
+                .is_ok();
+        if let Err(error) = &pushed
+            && !read_back
+        {
+            if !fetched {
+                eprintln!(
+                    "shared-ci merge: the push of {target} to {remote} failed, and {target} could not be read back: look before anything else: {error:#}"
+                );
+                return Err(Refused(1));
+            }
             return Err(self.refused(&format!(
                 "the push of {target} to {remote} failed: {error:#}"
             )));
         }
-        let read_back = self.git(&["fetch", "-q", remote, target]).is_ok()
-            && self
-                .git(&["merge-base", "--is-ancestor", &full, &merged])
-                .is_ok();
         if !read_back {
             eprintln!(
                 "shared-ci merge: {hash} pushed into {target}, but not read back there: look before anything else"

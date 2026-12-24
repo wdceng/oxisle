@@ -22,7 +22,13 @@ use std::{
 
 use rustix::process::{Pid, Signal, kill_process};
 
-use crate::{Settings, Site, git, running, scan, steps, words};
+use crate::{
+    Scan, Settings, Site, git,
+    lanes::last_lines,
+    nextest, running, scan,
+    steps::{self, STOPPED},
+    words,
+};
 
 /// The build's folder, from the root.
 pub const TARGET: &str = "target/e2e";
@@ -48,9 +54,13 @@ fn server(root: &Path, site: &Site) -> Command {
     dressed(command)
 }
 
-/// The site and the tests, built: never beside a running lane or scan (a
-/// build rewrites the files they serve), `own` left out of the runs beside.
+/// The site and the tests, built unless E2E_BUILT=1: never beside a running
+/// lane or scan (a build rewrites the files they serve), `own` left out of
+/// the runs beside.
 pub fn build(root: &Path, site: &Site, own: &[String]) -> Result<(), String> {
+    if env::var_os("E2E_BUILT").is_some_and(|built| !built.is_empty()) {
+        return Ok(());
+    }
     let mut held = running::held_here();
     held.extend_from_slice(own);
     let others = running::running(root, &held);
@@ -63,7 +73,7 @@ pub fn build(root: &Path, site: &Site, own: &[String]) -> Result<(), String> {
         match steps::run(&mut dressed(command), None) {
             Ok(steps::Outcome::Exited(status)) if status.success() => {}
             Ok(steps::Outcome::Exited(status)) => return Err(format!("{named} failed ({status})")),
-            Ok(_) => return Err("stopped".to_owned()),
+            Ok(_) => return Err(STOPPED.to_owned()),
             Err(error) => return Err(format!("{named} did not start: {error:#}")),
         }
     }
@@ -119,7 +129,7 @@ pub fn seed(
             return Err(format!(
                 "seeding the database failed; {}:\n{}",
                 log_path.display(),
-                last_lines(&log_path, 20)
+                last_lines(&nextest::read(&log_path), 20)
             ));
         }
     }
@@ -146,13 +156,6 @@ pub fn seeded(lane: &Path) -> Result<Vec<(String, String)>, String> {
                 .ok_or_else(|| format!("{}: not KEY=VALUE: {line}", path.display()))
         })
         .collect()
-}
-
-/// A file's last `count` lines.
-fn last_lines(path: &Path, count: usize) -> String {
-    let text = fs::read_to_string(path).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
-    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 /// Mailpit and the server for `lane`, until a TERM, an INT or a HUP: then
@@ -221,8 +224,9 @@ impl Drop for Started {
                 let _ = kill_process(pid, Signal::TERM);
             }
         }
+        // Killed where one is deaf to its TERM.
         for child in &mut self.0 {
-            let _ = child.wait();
+            let _ = steps::stop(child);
         }
     }
 }
@@ -240,6 +244,17 @@ fn local(port: u16) -> String {
 /// The site and the driver, where the run has one, up within a minute, or
 /// their last words.
 pub fn up(lane: &Path, health: &str, site: u16, driver: Option<u16>) -> Result<(), String> {
+    up_within(lane, health, site, driver, UP_WITHIN)
+}
+
+/// `up` within `limit`.
+fn up_within(
+    lane: &Path,
+    health: &str,
+    site: u16,
+    driver: Option<u16>,
+    limit: Duration,
+) -> Result<(), String> {
     let started = Instant::now();
     loop {
         if answers(&local(site), health)
@@ -248,12 +263,13 @@ pub fn up(lane: &Path, health: &str, site: u16, driver: Option<u16>) -> Result<(
             return Ok(());
         }
         if steps::stopped() {
-            return Err("stopped".to_owned());
+            return Err(STOPPED.to_owned());
         }
-        if started.elapsed() >= UP_WITHIN {
+        if started.elapsed() >= limit {
             let tail = |name: &str| {
                 let path = lane.join(name);
-                format!("==> {} <==\n{}", path.display(), last_lines(&path, 20))
+                let text = nextest::read(&path);
+                format!("==> {} <==\n{}", path.display(), last_lines(&text, 20))
             };
             return Err(format!(
                 "the site or the driver did not start within a minute:\n{}\n{}",
@@ -269,39 +285,23 @@ pub fn up(lane: &Path, health: &str, site: u16, driver: Option<u16>) -> Result<(
 /// served on the scan's ports, its files and log in `target/security/`,
 /// until the scan's TERM. The scan gives E2E_BINDING, RUST_LOG and the
 /// raised rate variables, and checks its own port.
-fn scan_site(root: &Path, settings: &Settings) -> Result<(), String> {
-    let site = settings
-        .site
-        .ok_or("no site in this project's settings (site)")?;
-    let scan = settings
-        .scan
-        .ok_or("no scan in this project's settings (scan)")?;
+fn scan_site(root: &Path, site: &Site, scan: &Scan) -> Result<(), String> {
     let _held = running::take(root, "scan", std::process::id())?;
     let lane = root.join(SCAN_LANE);
     ports_free(&[scan.mail.0, scan.mail.1])?;
-    if env::var_os("E2E_BUILT").is_none_or(|built| built.is_empty()) {
-        build(root, &site, &["scan".to_owned()])?;
-    }
+    build(root, site, &["scan".to_owned()])?;
     let env = [
         ("E2E_PORT", scan.port.to_string()),
         ("E2E_SMTP_PORT", scan.mail.0.to_string()),
         ("E2E_LANE_DIR", SCAN_LANE.to_owned()),
     ];
-    seed(root, &site, &lane, &env)?;
-    serve(root, &site, &lane, scan.mail, &env)
+    seed(root, site, &lane, &env)?;
+    serve(root, site, &lane, scan.mail, &env)
 }
 
-/// A word's ending: its message on standard error, exit 1; 130 stopped.
+/// A word's ending: `words::ended`, a site served until its stop 130 too.
 fn ended(made: Result<(), String>, word: &str) -> u8 {
-    match made {
-        Ok(()) if steps::stopped() => 130,
-        Ok(()) => 0,
-        Err(said) if said == "stopped" || steps::stopped() => 130,
-        Err(said) => {
-            eprintln!("shared-ci {word}: {said}");
-            1
-        }
-    }
+    words::ended(word, made.map(|()| if steps::stopped() { 130 } else { 0 }))
 }
 
 /// The site's words; `None` where the word is none of these.
@@ -331,8 +331,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
         Err(code) => return Some(code),
     };
     let Some(site) = settings.site else {
-        eprintln!("shared-ci {name}: no site in this project's settings (site)");
-        return Some(1);
+        return Some(words::missing(name, "site", "site"));
     };
     let lane = |text: &str| -> PathBuf { root.join(text) };
     Some(match (name, rest) {
@@ -353,7 +352,10 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
                 _ => return usage("site-up <lane> <site> [<driver>]"),
             }
         }
-        ("scan-site", []) => ended(scan_site(&root, settings), name),
+        ("scan-site", []) => match &settings.scan {
+            Some(scan) => ended(scan_site(&root, &site, scan), name),
+            None => words::missing(name, "scan", "scan"),
+        },
         ("site-build", _) => return usage("site-build"),
         ("site-seed", _) => return usage("site-seed <lane>"),
         ("site-serve", _) => return usage("site-serve <lane> <smtp> <web>"),
@@ -366,6 +368,28 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    /// A site that never answers is red with both logs' last lines.
+    #[test]
+    fn a_site_that_never_answers_is_said_with_its_logs() {
+        let at = std::env::temp_dir().join(format!("site-never-up-{}", std::process::id()));
+        fs::create_dir_all(&at).expect("made");
+        fs::write(at.join("server.log"), "the server's last words\n").expect("written");
+        fs::write(at.join("driver.log"), "the driver's last words\n").expect("written");
+        let port = TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let why = up_within(&at, "/up", port, None, Duration::ZERO).expect_err("no site there");
+        for said in [
+            "did not start within a minute",
+            "server.log <==\nthe server's last words",
+            "driver.log <==\nthe driver's last words",
+        ] {
+            assert!(why.contains(said), "{why}");
+        }
+        fs::remove_dir_all(&at).expect("cleaned");
+    }
 
     #[test]
     fn the_seeds_values_are_read_a_line_each() {
@@ -402,14 +426,5 @@ mod tests {
         );
         drop(listener);
         assert_eq!(ports_free(&[port]), Ok(()));
-    }
-
-    #[test]
-    fn a_files_last_lines_are_its_tail() {
-        let path = env::temp_dir().join(format!("shared-ci-tail-{}", std::process::id()));
-        fs::write(&path, "1\n2\n3\n").expect("written");
-        assert_eq!(last_lines(&path, 2), "2\n3");
-        assert_eq!(last_lines(&path, 9), "1\n2\n3");
-        fs::remove_file(&path).expect("removed");
     }
 }

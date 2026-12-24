@@ -28,7 +28,7 @@ pub fn text_of(path: &Path) -> Option<String> {
 }
 
 /// Whether a line is a summary's (`     Summary [`).
-fn is_summary(line: &str) -> bool {
+pub(crate) fn is_summary(line: &str) -> bool {
     line.trim_start_matches(' ').starts_with("Summary [")
 }
 
@@ -111,7 +111,7 @@ fn is_failed(status: &str) -> bool {
 }
 
 /// The test a result line names as failed: `[TRY n ]<a failed word> [time] [(n/m) ]<name>`.
-fn failed_name(line: &str) -> Option<&str> {
+pub(crate) fn failed_name(line: &str) -> Option<&str> {
     let mut rest = line.trim_start_matches(' ');
     if let Some(after) = rest.strip_prefix("TRY ") {
         let digits = after.bytes().take_while(u8::is_ascii_digit).count();

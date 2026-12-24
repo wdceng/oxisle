@@ -14,8 +14,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::{Settings, git::git, steps};
 
-/// A verdict the crate's own lines give (a project's script may log any
-/// word through `line`).
+/// A verdict the crate's own lines give (`line`'s caller may say `done` too).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Green,

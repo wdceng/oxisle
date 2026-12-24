@@ -16,13 +16,20 @@ pub fn xcode_counts(output: &str) -> Option<(u32, u32)> {
     }
 }
 
-/// Swift Testing's: its last `Test run with N tests` line, the failed its
-/// tests' own `Test x() failed` lines.
+/// Swift Testing's: its `Test run with N tests` lines, one a test bundle,
+/// the failed its tests' own `Test x() failed` lines.
 fn swift_testing_counts(output: &str) -> Option<(u32, u32)> {
-    let run: u32 = output.lines().rev().find_map(|line| {
-        let rest = line.split_once("Test run with ")?.1;
-        rest.split(' ').next()?.parse().ok()
-    })?;
+    let runs: Vec<u32> = output
+        .lines()
+        .filter_map(|line| {
+            let rest = line.split_once("Test run with ")?.1;
+            rest.split(' ').next()?.parse().ok()
+        })
+        .collect();
+    if runs.is_empty() {
+        return None;
+    }
+    let run: u32 = runs.iter().sum();
     let failed = output
         .lines()
         .filter(|line| {
@@ -35,16 +42,35 @@ fn swift_testing_counts(output: &str) -> Option<(u32, u32)> {
     Some((run.saturating_sub(failed), failed))
 }
 
-/// XCTest's: its last `Executed N tests, with F failures` line.
+/// XCTest's: its `Executed N tests, with [S tests skipped and ]F failures`
+/// lines, the skipped neither passed nor failed. Each suite ends with one:
+/// a test bundle's whole run's are summed (`All tests`, `Selected tests`),
+/// the last taken where none is named.
 fn xctest_counts(output: &str) -> Option<(u32, u32)> {
-    output.lines().rev().find_map(|line| {
-        let rest = line.trim().strip_prefix("Executed ")?;
-        let (run, rest) = rest.split_once(" test")?;
-        let failed = rest.split_once("with ")?.1.split(' ').next()?;
-        let run: u32 = run.parse().ok()?;
-        let failed: u32 = failed.parse().ok()?;
-        Some((run.saturating_sub(failed), failed))
-    })
+    let first = |words: &str| words.split(' ').next()?.parse::<u32>().ok();
+    let executed = |line: &str| {
+        let run = first(line.trim().strip_prefix("Executed ")?)?;
+        let with = line.split_once("with ")?.1;
+        let (skipped, failures) = match with.split_once(" skipped and ") {
+            Some((skipped, failures)) => (first(skipped)?, failures),
+            None => (0, with),
+        };
+        let failed = first(failures)?;
+        Some((run.saturating_sub(failed + skipped), failed))
+    };
+    let (mut whole, mut last, mut bundles) = (false, None, None);
+    for line in output.lines() {
+        if let Some(suite) = line.trim().strip_prefix("Test Suite '") {
+            whole = suite.starts_with("All tests'") || suite.starts_with("Selected tests'");
+        } else if let Some((passed, failed)) = executed(line) {
+            last = Some((passed, failed));
+            if whole {
+                let (before, broke) = bundles.unwrap_or_default();
+                bundles = Some((before + passed, broke + failed));
+            }
+        }
+    }
+    bundles.or(last)
 }
 
 /// Passed and failed summed over a Gradle task's `TEST-*.xml` results;
@@ -95,6 +121,27 @@ mod tests {
             Some((1, 0))
         );
         assert_eq!(xcode_counts("** BUILD FAILED **"), None);
+        // The skipped are neither passed nor failed.
+        assert_eq!(
+            xcode_counts("Executed 5 tests, with 2 tests skipped and 0 failures (0 unexpected)"),
+            Some((3, 0))
+        );
+        assert_eq!(
+            xcode_counts("Executed 5 tests, with 1 test skipped and 1 failure (0 unexpected)"),
+            Some((3, 1))
+        );
+    }
+
+    #[test]
+    fn two_test_bundles_are_summed() {
+        let bundle = |name: &str, whole: &str, run: u32, failed: u32, swift: u32| {
+            format!(
+                "Test Suite '{whole}' started at 2026-12-24 10:00:00.000.\nTest Suite '{name}.xctest' started at 2026-12-24 10:00:00.000.\nTest Suite '{name}Tests' passed at 2026-12-24 10:00:00.100.\n\t Executed {run} tests, with {failed} failures (0 unexpected) in 0.1 (0.1) seconds\nTest Suite '{name}.xctest' passed at 2026-12-24 10:00:00.100.\n\t Executed {run} tests, with {failed} failures (0 unexpected) in 0.1 (0.1) seconds\nTest Suite '{whole}' passed at 2026-12-24 10:00:00.100.\n\t Executed {run} tests, with {failed} failures (0 unexpected) in 0.1 (0.1) seconds\n✔ Test run with {swift} tests in 1 suite passed after 0.1 seconds.\n"
+            )
+        };
+        let output =
+            bundle("App", "All tests", 5, 1, 2) + &bundle("Core", "Selected tests", 3, 0, 4);
+        assert_eq!(xcode_counts(&output), Some((13, 1)));
     }
 
     #[test]

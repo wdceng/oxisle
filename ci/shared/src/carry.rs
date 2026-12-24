@@ -4,7 +4,13 @@
 
 use std::path::Path;
 
-use crate::{Settings, git::git, glob, notes};
+use crate::{
+    Settings,
+    git::git,
+    glob,
+    notes::{self, Mark},
+    run,
+};
 
 /// How far back the watcher looks for a green run to carry from.
 const LOOK_BACK: &str = "20";
@@ -15,7 +21,8 @@ pub struct Refused(pub u8, pub String);
 
 /// `from` checked as the carry's source for `full`: marked green by a run
 /// of its own, an ancestor, nothing changed since outside the carry paths,
-/// no test changed, onto a hash no run marked red. Its short hash.
+/// no test changed, onto a hash no run marked red, a browser change's lane
+/// note run there. Its short hash.
 pub fn checked(
     root: &Path,
     settings: &Settings,
@@ -35,23 +42,25 @@ pub fn checked(
         ],
     )
     .map_err(|_| Refused(2, format!("{from} is not in {}", root.display())))?;
-    let verdict = notes::verdict_of(root, &carried);
-    if verdict.starts_with("green: carried ") {
-        return Err(refused(format!(
-            "{carried} is itself carried: carry from the hash it names"
-        )));
-    }
-    if !verdict.starts_with("green:") {
-        return Err(refused(format!(
-            "{carried} is not marked green: nothing to carry"
-        )));
+    match Mark::of(&notes::verdict_of(root, &carried)) {
+        Some(Mark::Green) => {}
+        Some(Mark::Carried) => {
+            return Err(refused(format!(
+                "{carried} is itself carried: carry from the hash it names"
+            )));
+        }
+        Some(Mark::Red | Mark::Waiting) | None => {
+            return Err(refused(format!(
+                "{carried} is not marked green: nothing to carry"
+            )));
+        }
     }
     if git(root, &["merge-base", "--is-ancestor", &carried, full]).is_err() {
         return Err(refused(format!(
             "{carried} is not an ancestor of {hash}: nothing to carry"
         )));
     }
-    if notes::verdict_of(root, full).starts_with("red:") {
+    if Mark::of(&notes::verdict_of(root, full)) == Some(Mark::Red) {
         return Err(refused(format!(
             "{hash} is marked red: a carry never covers it"
         )));
@@ -80,6 +89,15 @@ pub fn checked(
             tests.join(" ")
         )));
     }
+    // A browser change's own lane note: its tests ran at the source, or run now.
+    if run::browser_changed(root, settings, full)
+        && let Some(wanted) = notes::lane_note(root, full)
+        && !notes::filter_ran(&wanted, &notes::lines_of(root, &carried))
+    {
+        return Err(refused(format!(
+            "{hash}'s lane note names {wanted}, which {carried} never ran"
+        )));
+    }
     Ok(carried)
 }
 
@@ -99,12 +117,10 @@ pub fn found(root: &Path, settings: &Settings, full: &str, hash: &str) -> Option
     )
     .ok()?;
     for ancestor in ancestors.lines() {
-        let verdict = notes::verdict_of(root, ancestor);
-        if verdict.starts_with("red:") {
-            return None;
-        }
-        if verdict.starts_with("green:") && !verdict.starts_with("green: carried ") {
-            return checked(root, settings, ancestor, full, hash).ok();
+        match Mark::of(&notes::verdict_of(root, ancestor)) {
+            Some(Mark::Red) => return None,
+            Some(Mark::Green) => return checked(root, settings, ancestor, full, hash).ok(),
+            Some(Mark::Carried | Mark::Waiting) | None => {}
         }
     }
     None

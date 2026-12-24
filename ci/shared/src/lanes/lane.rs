@@ -76,21 +76,24 @@ struct Lane<'a> {
 }
 
 /// The lane `lane` run with nextest's `given` arguments; its exit code.
-pub fn run(root: &Path, settings: &Settings, lane: &str, given: &[String]) -> Result<u8, String> {
-    let lanes = settings
-        .lanes
-        .ok_or("no lanes in this project's settings (lanes)")?;
-    let named = table::named(&lanes, lane)?;
-    let site = settings
-        .site
-        .ok_or("no site in this project's settings (site)")?;
+pub fn run(
+    root: &Path,
+    settings: &Settings,
+    (lanes, site): (&Lanes, &Site),
+    lane: &str,
+    given: &[String],
+) -> Result<u8, String> {
+    let named = table::named(lanes, lane)?;
     steps::watch_signals().map_err(|error| format!("{error:#}"))?;
-    let mut others = running::running(root, &running::held_here());
-    others.retain(|other| other != lane);
-    table::beside(&lanes, lane, &others)?;
+    // Its name taken before the look beside it: of two lanes started
+    // together, one that runs alone sees the other.
     let _held = running::take(root, lane, std::process::id())?;
-    let app = table::app(&lanes, lane).map(|app| (app, app_for::release()));
-    let ran = held_run(root, settings, &lanes, &site, named, app, given);
+    let mut held = running::held_here();
+    held.push(lane.to_owned());
+    table::beside(lanes, lane, &running::running(root, &held))?;
+    running::still_at(root)?;
+    let app = table::app(lanes, lane).map(|app| (app, app_for::release()));
+    let ran = held_run(root, settings, lanes, site, named, app, given);
     let folder = folder(lane, app);
     // A lane that stopped before its boot says so where a bar and the
     // results log read it: its boot.txt and its summary's line.
@@ -128,6 +131,25 @@ fn folder(lane: &str, app: Option<(&AppLane, bool)>) -> String {
     }
 }
 
+/// `folder` of the lane `lane` as this run's environment has it, for a bar.
+pub(super) fn folder_of(lanes: &Lanes, lane: &str) -> String {
+    folder(
+        lane,
+        table::app(lanes, lane).map(|app| (app, app_for::release())),
+    )
+}
+
+/// Refused where the Mac's Safari `app` is open: its windows hold up the
+/// test session, and the lane quits it at its end.
+fn not_open(app: &str) -> Result<(), String> {
+    if steps::quiet("pgrep", &["-xq", app]) {
+        return Err(format!(
+            "{app} is open: quit it first (its windows hold up the test session)"
+        ));
+    }
+    Ok(())
+}
+
 /// The lane, its name held: everything from its driver's check on; `app`
 /// an app lane's settings and whether its build is the release.
 fn held_run(
@@ -144,14 +166,16 @@ fn held_run(
     held.push(lane.to_owned());
     let ports = table::ports(lanes, &named);
     let driven = drivers::driven(lanes, &named, ports.driver)?;
+    // The Mac's one Safari claimed as a device is, across every repo.
     let safari = safari_app(lane);
-    if let Some(app) = safari
-        && steps::quiet("pgrep", &["-xq", app])
-    {
-        return Err(format!(
-            "{app} is open: quit it first (its windows hold up the test session)"
-        ));
-    }
+    let _safari = match safari {
+        Some(app) => {
+            let claim = claim::wait_for_app(app, &claim::holder(root, lane))?;
+            not_open(app)?;
+            Some(claim)
+        }
+        None => None,
+    };
     let folder = folder(lane, app);
     let dir = root.join(site::TARGET).join(&folder);
     // An app lane's start read first: a config with no id refuses the lane.
@@ -175,19 +199,19 @@ fn held_run(
         let left = dir.join(name);
         let _ = fs::remove_file(&left).or_else(|_| fs::remove_dir_all(&left));
     }
+    // An emulator's chromedriver, known once it has booted, takes the
+    // driver's port too.
+    let emulator = matches!(table::device(lanes, lane), Some(Given::Emulator { .. }));
     let mut taken = vec![ports.site, ports.smtp, ports.web];
-    if !driven.driver.is_empty() {
+    if !driven.driver.is_empty() || emulator {
         taken.push(ports.driver);
     }
     if lanes.appium.contains(&lane) {
         taken.push(ports.wda);
     }
     site::ports_free(&taken)?;
-    let mut booting = Instant::now();
-    if table::given("E2E_BUILT", "").is_empty() {
-        site::build(root, site, &[lane.to_owned()])?;
-        booting = Instant::now();
-    }
+    site::build(root, site, &[lane.to_owned()])?;
+    let booting = Instant::now();
     let lane_dir = format!("{}/{folder}", site::TARGET);
     let env = vec![
         ("E2E_HELD", held.join(" ")),
@@ -213,12 +237,18 @@ fn held_run(
         booted: None,
         serving: None,
         driving: None,
-        safari,
+        safari: None,
     };
     run.serve()?;
     run.build_app()?;
-    run.boot_device()?;
+    run.boot_device(None)?;
     run.start_over()?;
+    // Looked at again: the build and the seed took minutes. Quit at the end
+    // only once this lane drives it.
+    if let Some(app) = safari {
+        not_open(app)?;
+        run.safari = safari;
+    }
     run.drive(false);
     run.up()?;
     run.tests_env();
@@ -391,14 +421,18 @@ impl Lane<'_> {
         app::start_over(&app.start, device, booted, built)
     }
 
-    /// The lane's device booted, an emulator's chromedriver its driver.
-    fn boot_device(&mut self) -> Result<(), String> {
+    /// The lane's device booted, an emulator's chromedriver its driver;
+    /// `claim` its claim where the lane holds it already.
+    fn boot_device(&mut self, claim: Option<claim::Claim>) -> Result<(), String> {
         let Some(device) = &self.device else {
             return Ok(());
         };
         let used = devices::use_of(self.lanes, self.named.lane)?;
-        let holder = claim::holder(self.root, self.named.lane);
-        let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used, &holder)?;
+        let claim = match claim {
+            Some(claim) => claim,
+            None => claim::wait(device, &claim::holder(self.root, self.named.lane))?,
+        };
+        let booted = devices::boot(self.lanes, device, self.dir, self.ports.site, used, claim)?;
         // Under Appium, an emulator's chromedriver is not the lane's driver.
         if !booted.driver.is_empty() && !self.appium() {
             self.driver = vec![
@@ -426,8 +460,12 @@ impl Lane<'_> {
         };
         let out = log.try_clone().map_or(Stdio::null(), Stdio::from);
         let err = log.try_clone().map_or(Stdio::null(), Stdio::from);
-        match self
-            .command(program)
+        let mut driver = self.command(program);
+        // Appium's UiAutomator2 finds the SDK by this alone.
+        if matches!(self.device, Some(Given::Emulator { .. })) {
+            driver.env("ANDROID_HOME", devices::android_sdk());
+        }
+        match driver
             .args(args)
             .stdout(out)
             .stderr(err)
@@ -544,8 +582,11 @@ impl Lane<'_> {
         while site::port_taken(self.ports.driver) && Instant::now() < until {
             thread::sleep(steps::TICK);
         }
+        // Its claim kept: another run waiting for the device never gets it
+        // between the two boots.
+        let claim = self.booted.as_mut().and_then(devices::Booted::claim_kept);
         self.booted = None;
-        self.boot_device()?;
+        self.boot_device(claim)?;
         self.drive(true);
         self.up()
     }
@@ -649,7 +690,9 @@ impl Lane<'_> {
         println!();
         let output = nextest::read(&self.path("nextest.txt"));
         print!("{}", summary::said(self.dir, &self.folder, &output));
-        let mut failed = !passed;
+        // Red too where every test skipped itself, as its line is judged.
+        let ran = nextest::counts(&output).map_or(0, |counts| counts.passed + counts.flaky);
+        let mut failed = !passed || usize::try_from(ran).unwrap_or(0) <= skipped.len();
         if let Some(app) = &self.app
             && let Some(built) = &app.built
         {
@@ -672,13 +715,14 @@ impl Lane<'_> {
 
     /// nextest's run with `args`, its output both shown and in nextest.txt.
     fn tee(&self, args: &[String]) -> Result<bool, String> {
-        tee(self.nextest(args), &self.path("nextest.txt")).map(|code| code == 0)
+        tee(self.nextest(args), &self.path("nextest.txt"), steps::run).map(|code| code == 0)
     }
 }
 
-/// A command run as a step, its output both shown and kept in `out`: its
-/// exit code; `stopped` on a stop.
-pub fn tee(mut command: Command, out: &Path) -> Result<u8, String> {
+/// A command run as a step by `run` (`steps::run`, or `steps::run_lane` for
+/// a bar), its output both shown and kept in `out`: its exit code;
+/// `stopped` on a stop.
+pub fn tee(mut command: Command, out: &Path, run: steps::Runner) -> Result<u8, String> {
     let mut kept = File::create(out).map_err(|error| format!("{}: {error}", out.display()))?;
     let (mut reader, writer) = std::io::pipe().map_err(|error| format!("a pipe: {error}"))?;
     let err = writer.try_clone().map_err(|error| error.to_string())?;
@@ -695,7 +739,7 @@ pub fn tee(mut command: Command, out: &Path) -> Result<u8, String> {
             let _ = kept.write_all(&buffer[..read]);
         }
     });
-    let outcome = steps::run(&mut command, None);
+    let outcome = run(&mut command, None);
     // The pipe's writing ends the command's alone: dropped, the copy ends
     // with the step.
     drop(command);
@@ -716,9 +760,8 @@ impl Drop for Lane<'_> {
         if let Some(mut serving) = self.serving.take() {
             if let Some(pid) = i32::try_from(serving.id()).ok().and_then(Pid::from_raw) {
                 let _ = kill_process(pid, Signal::CONT);
-                let _ = kill_process(pid, Signal::TERM);
             }
-            let _ = serving.wait();
+            let _ = steps::stop(&mut serving);
         }
         if let Some(app) = self.safari {
             steps::quiet("osascript", &["-e", &format!("quit app \"{app}\"")]);

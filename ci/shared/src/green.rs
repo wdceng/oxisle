@@ -3,7 +3,8 @@
 //! the run Mac's checkout; a merge's own commit with no mark reads the tip
 //! it merged, only where their trees are the same. Prints the verdict and
 //! exits as `wait` does (0 green, 1 red, 3 waiting); with no verdict at
-//! all, the checks run instead (`check`), their exit its own.
+//! all, the checks run instead (`check`), their exit its own, where it is
+//! the commit checked out; any other commit is refused, exit 1.
 
 use std::ffi::OsString;
 
@@ -42,10 +43,14 @@ pub fn green(settings: &Settings, args: &[OsString]) -> Result<u8> {
         verdict = notes::verdict_of(&root, &tip);
     }
     if verdict.is_empty() {
-        println!(
-            "{}: no verdict, the checks run instead",
-            git::short(&root, &full)?
-        );
+        let short = git::short(&root, &full)?;
+        if git::full_hash(&root, "HEAD")? != full {
+            eprintln!(
+                "shared-ci green: {short}: no verdict, and it is not the commit checked out here, which the checks would look at"
+            );
+            return Ok(1);
+        }
+        println!("{short}: no verdict, the checks run instead");
         return check::check(settings, &[OsString::from("check")]);
     }
     println!("{verdict}");
