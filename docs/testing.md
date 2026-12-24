@@ -1455,7 +1455,8 @@ curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' -d 'name=Ana&email=ana2@
 
 Expected: `200` in well under a second, and 5 s later (`SEND_LIMIT` in
 `src/mailers/auth.rs`) the WARN line saying the mail was not sent within
-5 s. Stop the copy with Ctrl-C in its own terminal, never by name: the
+5 s. That mail may still arrive, so `/verify`'s "Send it again" mails a new
+one only 10 minutes later (`CUT_LINK_MINUTES`). Stop the copy with Ctrl-C in its own terminal, never by name: the
 watch loop runs the same binary.
 
 ### Secrets and the SMTP login at boot

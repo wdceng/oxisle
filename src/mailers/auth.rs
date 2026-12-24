@@ -33,20 +33,36 @@ use crate::{
 /// Public for the order of the timeouts (tests/config.rs).
 pub const SEND_LIMIT: Duration = Duration::from_secs(5);
 
-/// `send` within [`SEND_LIMIT`], a mail that takes longer counted as not
-/// sent, its sending dropped.
-///
-/// # Errors
-/// `send`'s own, or the limit passed.
-async fn within(send: impl Future<Output = Result<()>>) -> Result<()> {
-    cut_after(SEND_LIMIT, send).await
+/// A mail not known to be sent.
+#[derive(Debug)]
+enum Unsent {
+    /// Refused, or its server not reached: it never arrives.
+    Failed(Error),
+    /// Its server had not answered within this limit: it may arrive.
+    Cut(Duration),
+}
+
+impl From<Unsent> for Error {
+    fn from(unsent: Unsent) -> Self {
+        match unsent {
+            Unsent::Failed(e) => e,
+            Unsent::Cut(limit) => Self::Message(format!("mail not sent within {limit:?}")),
+        }
+    }
 }
 
 /// `send` within `limit`, dropped once it passes.
-async fn cut_after(limit: Duration, send: impl Future<Output = Result<()>>) -> Result<()> {
-    tokio::time::timeout(limit, send)
-        .await
-        .map_err(|_| Error::Message(format!("mail not sent within {limit:?}")))?
+///
+/// # Errors
+/// `send`'s own, or the limit passed.
+async fn cut_after(
+    limit: Duration,
+    send: impl Future<Output = Result<()>>,
+) -> std::result::Result<(), Unsent> {
+    match tokio::time::timeout(limit, send).await {
+        Ok(sent) => sent.map_err(Unsent::Failed),
+        Err(_) => Err(Unsent::Cut(limit)),
+    }
 }
 
 /// `email` sent through the configured sender, its failure told by its kind
@@ -118,8 +134,10 @@ impl AuthMailer {
     /// [`Self::send`], the mail carrying `link`, its kind and its token,
     /// if any: a send that fails takes the link back
     /// (`Model::take_back_link`), so the next ask mails a new one at once
-    /// and none waits out `LINK_MAIL_MINUTES` for a mail that never came.
-    /// On Loco's queue a failure is the queue's, the link kept.
+    /// and none waits out `LINK_MAIL_MINUTES` for a mail that never came;
+    /// one cut at [`SEND_LIMIT`] may still arrive, so its link stays a
+    /// shorter while (`Model::shorten_link`). On Loco's queue a failure is
+    /// the queue's, the link kept.
     async fn send_with(
         ctx: &AppContext,
         user: &users::Model,
@@ -143,14 +161,20 @@ impl AuthMailer {
         let id = user.id;
         let link = link.map(|(kind, token)| (kind, token.to_owned()));
         after::answer_first(ctx, "auth mailer: a mail was not sent", async move {
-            let sent = within(send_now(&owned, &email)).await;
-            if let (Err(_), Some((kind, token))) = (&sent, link) {
+            let sent = cut_after(SEND_LIMIT, send_now(&owned, &email)).await;
+            if let (Err(unsent), Some((kind, token))) = (&sent, link) {
                 let pool = sql::pool(&owned);
-                if let Err(e) = users::Model::take_back_link(pool, id, kind, &token).await {
+                let changed = match unsent {
+                    Unsent::Failed(_) => {
+                        users::Model::take_back_link(pool, id, kind, &token).await
+                    }
+                    Unsent::Cut(_) => users::Model::shorten_link(pool, id, kind, &token).await,
+                };
+                if let Err(e) = changed {
                     tracing::warn!(error = %e, "auth mailer: an unsent link not taken back");
                 }
             }
-            sent
+            sent.map_err(Error::from)
         })
         .await
     }
@@ -346,13 +370,15 @@ mod tests {
     #[tokio::test]
     async fn a_mail_that_takes_too_long_is_cut() {
         let cut = cut_after(Duration::from_millis(10), std::future::pending()).await;
-        assert!(cut.is_err_and(|e| e.to_string().contains("not sent within 10ms")));
+        assert!(matches!(cut, Err(Unsent::Cut(_))), "{cut:?}");
+        let told = cut.map_err(Error::from);
+        assert!(told.is_err_and(|e| e.to_string().contains("not sent within 10ms")));
     }
 
     #[tokio::test]
     async fn a_mail_in_time_keeps_its_own_answer() {
         assert!(cut_after(SEND_LIMIT, async { Ok(()) }).await.is_ok());
         let refused = cut_after(SEND_LIMIT, async { Err(Error::string("refused")) }).await;
-        assert!(refused.is_err_and(|e| e.to_string() == "refused"));
+        assert!(matches!(refused, Err(Unsent::Failed(e)) if e.to_string() == "refused"));
     }
 }

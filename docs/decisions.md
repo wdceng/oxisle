@@ -752,6 +752,9 @@ moves to `tried-and-dropped.md`.
   for 30 minutes, a new account's too, while the page said one was on its
   way. A mail cut at 5 s and delivered all the same carries a dead link;
   the next ask mails a new one. On a queue the failure is the queue's.
+  Since 2026-12-24 a mail cut at 5 s keeps its link for 10 minutes
+  (`Model::shorten_link`) and a new one waits as long: with a slow mail
+  service anyone could fill an inbox with mails whose links were all dead.
 - 2026-12-23: **A reset link verifies the address:** it is mailed to an
   account not verified yet on purpose, and the page then said "sign in"
   to someone the sign-in refused. The token proves the mailbox as the

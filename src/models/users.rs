@@ -23,11 +23,17 @@ pub const RESET_TOKEN_EXPIRATION_MIN: i64 = 30;
 pub const EMAIL_VERIFICATION_EXPIRATION_HOURS: i64 = 24;
 
 /// A new reset or verification link at most once in this many minutes an
-/// account ([`Model::link_mailed_lately`]): the link mailed stays the one
-/// that works, so whoever knows the address can neither replace it before
-/// it is used nor fill the inbox. A reset link lasts as long, so a live one
-/// is never replaced.
+/// account ([`Model::link_mailed_lately`]), so whoever knows the address
+/// can't fill the inbox, and a link stays the one that works that long. A
+/// reset link lasts no longer, so a live one is never replaced; a
+/// verification link lasts a day, so a new one asked for after these
+/// minutes takes its place (docs/security.md, "Accepted risks").
 pub const LINK_MAIL_MINUTES: i64 = 30;
+
+/// The same after a mail cut before its server answered
+/// ([`Model::shorten_link`]): it may have arrived or not, so its link works
+/// this long, and a new one waits no longer.
+pub const CUT_LINK_MINUTES: i64 = 10;
 
 /// A mailed link's kind ([`Model::renew_link`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -362,6 +368,49 @@ impl Model {
             .rows_affected(),
         };
         Ok((renewed > 0).then_some(token))
+    }
+
+    /// The link of kind `link` whose `token` went into a mail cut before its
+    /// server answered: its time moved back, so [`CUT_LINK_MINUTES`] are
+    /// left of [`LINK_MAIL_MINUTES`]. Taken back whole, a mail delivered all
+    /// the same would carry a dead link, and one after another could be
+    /// asked for. A newer link, or one used meanwhile, stays as it is.
+    ///
+    /// # Errors
+    /// The database refused the write.
+    pub async fn shorten_link(
+        pool: &SqlitePool,
+        id: i64,
+        link: Link,
+        token: &str,
+    ) -> sqlx::Result<()> {
+        let digest = secret::digest(token);
+        let now: DateTimeWithTimeZone = Local::now().into();
+        let sent_at = now - Duration::minutes(LINK_MAIL_MINUTES - CUT_LINK_MINUTES);
+        match link {
+            Link::Reset => {
+                sqlx::query!(
+                    "UPDATE users SET reset_sent_at = ? WHERE id = ? AND reset_token = ?",
+                    sent_at,
+                    id,
+                    digest,
+                )
+                .execute(pool)
+                .await?
+            }
+            Link::Verification => {
+                sqlx::query!(
+                    "UPDATE users SET email_verification_sent_at = ?
+                     WHERE id = ? AND email_verification_token = ?",
+                    sent_at,
+                    id,
+                    digest,
+                )
+                .execute(pool)
+                .await?
+            }
+        };
+        Ok(())
     }
 
     /// The link of kind `link` whose `token` went into a mail that was not

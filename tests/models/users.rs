@@ -5,7 +5,9 @@ use app::{
 };
 use chrono::{Duration, offset::Local};
 use insta::assert_debug_snapshot;
-use loco_rs::{model::ModelError, testing::prelude::*};
+use loco_rs::{
+    config::SmtpMailer, mailer::EmailSender, model::ModelError, testing::prelude::*,
+};
 use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel};
 use serial_test::serial;
 
@@ -357,6 +359,65 @@ async fn a_link_whose_mail_failed_is_taken_back() {
             .expect("asked");
         let again = Model::renew_link(pool, user.id, link).await.expect("asked");
         assert_eq!(again, None, "{link:?}: the newer link stays");
+    }
+}
+
+/// A mail cut before its server answered may still arrive: its link works,
+/// and a new one waits `CUT_LINK_MINUTES`, not the whole `LINK_MAIL_MINUTES`
+/// nor none at all. The server here takes the connection and says nothing,
+/// for both links at once, so the test waits out one `SEND_LIMIT`.
+#[tokio::test]
+#[serial]
+async fn a_link_whose_mail_was_cut_stays_a_while() {
+    let boot = boot_test::<App>().await.expect("the app boots");
+    seed::<App>(&boot.app_context).await.expect("seeded");
+    let mut ctx = boot.app_context.clone();
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    ctx.mailer = Some(
+        EmailSender::smtp(&SmtpMailer {
+            enable: true,
+            host: "127.0.0.1".into(),
+            port: silent.local_addr().expect("bound").port(),
+            secure: false,
+            tls: None,
+            auth: None,
+            hello_name: None,
+        })
+        .expect("a sender"),
+    );
+    let pool = app::sql::pool(&ctx);
+    let user = Model::find_by_pid(&ctx.db, "11111111-1111-1111-1111-111111111111")
+        .await
+        .expect("the user");
+    let mut tokens = Vec::new();
+    for link in [users::Link::Reset, users::Link::Verification] {
+        let token = Model::renew_link(pool, user.id, link).await.expect("asked");
+        tokens.push(token.expect("a link"));
+    }
+    let (reset, welcome) = tokio::join!(
+        AuthMailer::forgot_password(&ctx, &user, &tokens[0]),
+        AuthMailer::send_welcome(&ctx, &user, &tokens[1]),
+    );
+    for sent in [reset, welcome] {
+        assert!(sent.is_err_and(|e| e.to_string().contains("not sent within")));
+    }
+
+    let row = Model::find_by_reset_token(&ctx.db, &tokens[0])
+        .await
+        .expect("the reset link works");
+    Model::find_by_verification_token(&ctx.db, &tokens[1])
+        .await
+        .expect("the verification link works");
+    let held = Duration::minutes(users::LINK_MAIL_MINUTES - users::CUT_LINK_MINUTES);
+    for sent_at in [row.reset_sent_at, row.email_verification_sent_at] {
+        let ago = Local::now() - sent_at.expect("a time").with_timezone(&Local);
+        assert!(
+            ago >= held && ago < held + Duration::minutes(1),
+            "sent {ago} ago"
+        );
+        assert!(Model::link_mailed_lately(sent_at), "no new one yet");
     }
 }
 
