@@ -117,7 +117,7 @@ fn left(failures: i64, last: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Optio
 #[must_use]
 pub fn seconds_left(left: Duration) -> Option<i64> {
     let millis = left.num_milliseconds();
-    (millis > 0).then(|| (millis + 999) / 1000)
+    (millis > 0).then_some((millis + 999) / 1000)
 }
 
 /// The account's wrong codes and passwords asked again since its last
