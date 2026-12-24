@@ -259,7 +259,7 @@ The browser lanes' table (the settings' `lanes`): each lane by name and number, 
 cargo xtask lane-ports firefox
 ```
 
-This Mac readied for the lanes (from `v1.34.0`). From `v1.37.0` it checks the toolchain first: the wasm32 target and cargo-leptos 0.3.13 where `release` is set, sqlx-cli 0.9.1 where `prepare` is, Node 24 or newer where `npm: true`; a project with no lanes gets these alone. It fetches the low bar's Chrome for Testing (with its chromedriver) and Firefox at their floors where missing, into `E2E_LOW` (else `~/Library/Caches/e2e-floor`), and the newest good Chrome Beta into `E2E_BETA` (else `e2e-beta`). It checks the beta apps, each AVD and each Simulator the lanes name (on the iOS its lane boots, from `v1.42.0`), and names what is missing with how it is made. Prints a line each, `ok` or `missing`; 1 where anything is missing:
+This Mac readied for the lanes (from `v1.34.0`). From `v1.37.0` it checks the toolchain first: the wasm32 target and cargo-leptos 0.3.13 where `release` is set, sqlx-cli 0.9.1 where `prepare` is, Node 24 or newer where `npm: true`; a project with no lanes gets these alone. It fetches the low bar's Chrome for Testing (with its chromedriver) and Firefox at their floors where missing, into `E2E_LOW` (else `~/Library/Caches/e2e-floor`), and the newest good Chrome Beta into `E2E_BETA` (else `e2e-beta`). From `v1.44.0` every browser and driver comes over https alone, and a Firefox not signed by Mozilla is not kept (Chrome for Testing has no such signature to check). It checks the beta apps, each AVD and each Simulator the lanes name (on the iOS its lane boots, from `v1.42.0`), and names what is missing with how it is made. Prints a line each, `ok` or `missing`; 1 where anything is missing:
 
 ```bash
 cargo xtask setup
@@ -394,8 +394,8 @@ cargo xtask scan
 
 - **Refused forged posts go at least 1.1 s apart** (from `v1.4.0`), so a site that logs one refusal a second logs each.
 - **A lane's guard against a running scan** is the `scan` name `scan-site` holds; a site command of the project's own holds it with `lane-hold scan <pid>`.
-- **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.3`), checked before the site starts.
-- **What is missing is fetched** (from `v1.37.0`): an image missing from Docker is pulled by its digest, and missing templates are cloned at their tag, each said, before the site starts. Templates at another tag are refused, never touched. The pins live in shared CI alone, so no project's docs paste them.
+- **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag and, from `v1.44.0`, its commit (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.3`), checked before the site starts.
+- **What is missing is fetched** (from `v1.37.0`): an image missing from Docker is pulled by its digest, and missing templates are cloned at their tag, each said, before the site starts. Templates at another commit are refused, never touched. The pins live in shared CI alone, so no project's docs paste them.
 - **Docker on the PATH first** (from `v1.6.0`): over ssh it is there only in a login shell, `ssh <mac> 'bash -lc "cargo xtask scan"'`; the scan names it, never a missing image.
 
 ## The scripts' words
