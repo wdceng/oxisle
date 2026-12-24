@@ -280,7 +280,7 @@ comes with an epic's first task.
 | E3t2s9 | Merged | Shared CI re-pinned to `v1.39.0` (by ci, the maintainer's go, 2026-12-20): `native: None`; a new shell script refused by `cargo xtask check` | 911950c4 |
 | E3t2s10 | Merged | Shared CI re-pinned to `v1.40.0` (by ci, the maintainer's go, 2026-12-23): `cargo xtask check` refuses every script tracked or new in every script language, but `scripts.allowed` (Gradle's wrapper), no kept shell here (`scripts.kept: false`); E3t3s11 can delete the guard | 9232c4cc |
 | E3t2s11 | Merged | Shared CI re-pinned to `v1.41.0` (by ci, the maintainer's go, 2026-12-23): the advisories read Gradle's own for the wrapper's version (OSV), an accepted id under `### Gradle` in `.claude/deps.md`; no front-end size limit (`budget: &[]`) | cbd65dfa |
-| E3t2s12 | Testing | Shared CI re-pinned to `v1.42.0` (by ci, the maintainer's "go all" on shared CI's own review, 2026-12-24): the ways a run, a lane or the scan could read green when it was not are closed; `check` lints and tests the xtask itself; a missing setting exits 2; `wasm-size` refuses beside a watch loop | — |
+| E3t2s12 | Merged | Shared CI re-pinned to `v1.42.0` (by ci, the maintainer's "go all" on shared CI's own review, 2026-12-24): the ways a run, a lane or the scan could read green when it was not are closed; `check` lints and tests the xtask itself; a missing setting exits 2; `wasm-size` refuses beside a watch loop | 2c9bc260 |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
@@ -300,6 +300,7 @@ comes with an epic's first task.
 |---|---|---|---|
 | E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
 | E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
+| E4t3 | Coding | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | |
 
 ## E5: dependencies
 
@@ -317,7 +318,7 @@ comes with an epic's first task.
 | E6t1s2 | Merged | Its review: the emulator's pin and way back at 37.3.10; the renderer-crash test not retried | 23423680 |
 | E6t2 | Merged | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | 4b91c544 |
 | E6t3 | Merged | The whole review of 2026-12-23, the apps: the iPhone's camera sentence, Back after Android remakes the activity, a failed page back to the start page, the Linux box's CLI | 1e5234d6 |
-| E6t3s2 | Testing | The app's lost-load test really cut off: the webview offline too, as its open connections outlive airplane mode | |
+| E6t3s2 | Merged | The app's lost-load test really cut off: the webview offline too, as its open connections outlive airplane mode | 8052f99f |
 
 ## E7: the site
 
