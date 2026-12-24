@@ -343,3 +343,4 @@ comes with an epic's first task.
 | E8t3 | Merged | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | 6fbaa34f |
 | E8t4 | Merged | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | ca2b5829 |
 | E8t5 | Testing | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | |
+| E8t6 | Testing | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | |

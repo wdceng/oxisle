@@ -1,22 +1,15 @@
 # Testing
 
-What the tests cover, and how to check things by hand. The why is in
-`architecture.md`.
+How to run the tests, what each kind covers, and what to check by hand.
+What a test file covers in detail is its own head comment's to say. The
+why is in `architecture.md`.
 
 ## Automated Tests
 
-All, the usual way: faster than `cargo test`, the same tests:
+All, the usual way:
 
 ```bash
 time cargo nextest run
-```
-
-They use `app_test.sqlite` in the repo, emptied at every boot; another
-file by `TEST_DATABASE_URL` on the command, never `DATABASE_URL`, which
-the tests don't read:
-
-```bash
-TEST_DATABASE_URL="sqlite:///tmp/app-test.sqlite?mode=rwc" cargo nextest run
 ```
 
 Those whose name holds a word:
@@ -25,7 +18,7 @@ Those whose name holds a word:
 cargo nextest run reset
 ```
 
-All, the plain way:
+All, the plain way, slower:
 
 ```bash
 cargo test
@@ -37,298 +30,66 @@ The same, showing `println!` output:
 cargo test -- --nocapture
 ```
 
-All, with each file's coverage, only on the maintainer's word:
+On another database file, never through `DATABASE_URL`, which the tests
+don't read:
+
+```bash
+TEST_DATABASE_URL="sqlite:///tmp/app-test.sqlite?mode=rwc" cargo nextest run
+```
+
+Each file's coverage, only on the maintainer's word:
 
 ```bash
 cargo llvm-cov nextest --summary-only
 ```
 
-Request tests use Loco's harness, `request::<App, _, _>(|request, ctx| ...)`.
-It boots the app in-process with `config/test.yaml`. No server, port or
-browser. The database is `app_test.sqlite`, rebuilt on every boot
-(`dangerously_truncate` and `dangerously_recreate` in `config/test.yaml`).
+Request tests use Loco's harness, `request::<App, _, _>(|request, ctx| ...)`:
+the app booted in-process with `config/test.yaml`, no server, port or
+browser, on `app_test.sqlite`, emptied at every boot.
 
 - **Every request test needs `#[serial]`.** Two app boots at once fight over
   the shared context.
 - **`#[serial]` does nothing under nextest.** Each test is its own process,
   so `.config/nextest.toml` runs the binary built from `tests/mod.rs` on one
-  thread. Unit tests and the config canary stay parallel. Without it you get
-  `UNIQUE constraint failed: seaql_migrations.version` or `no such table`.
-
-**Test files:**
-
-- `tests/mod.rs`: module root, wires the folders below.
-- `tests/config.rs`: the config canary. Loads each `config/<env>.yaml` with
-  Loco's own loader. Edit a config file, run this first. Every environment
-  must have:
-  - an empty `ident`
-  - `secure_headers` with the seven overrides, plus the strict CSP for
-    anything that isn't a page
-  - a CSP with `'wasm-unsafe-eval'` and no `unsafe-inline`
-  - a 15 s `timeout_request` and a 64 KB `limit_payload`
-  - `remote_ip` on, compression and fallback off
-  - a `settings` block that parses
-  - a mail sender (production's from `MAILER_FROM`)
-
-  Differences on purpose:
-  - three `cache_control` values, all valid headers (else Loco silently
-    falls back to a year)
-  - dev-server, staging and production: `CfConnectingIp`, burst 120
-  - locally: `ConnectInfo`, the live-reload socket
-  - dev-server and staging only: `X-Robots-Tag`
-  - staging shaped like production (`staging_is_shaped_like_production`);
-    the dev server keeps its debug logs and mail placeholders
-    (`the_dev_server_keeps_its_debug_logs_and_placeholders`)
-  - test: burst 20
-  - test and deployed: the auth forms' own bucket, ten at once, then one
-    per 30 s; the code's, ten at once, then one a minute; the site's one
-    mail bucket, a hundred at once, then one a minute
-  - nightly restart: off locally, on (hour 3) when deployed
-  - static-file limit: off locally, on when deployed (burst 300, one token
-    per 100 ms)
-
-  And the app: `connect-src` in `src-tauri/tauri.conf.json` is its start
-  page's `SITE`, alone. And both two-week rules by value, once each:
-  cargo's in `.cargo/config.toml`, npm's in `.npmrc`.
-- `tests/models/users.rs`: the users model against the test database.
-  Create with password, find by e-mail and pid, validation, duplicate
-  e-mail, and the verification, reset and magic-link token flows (the
-  model's, kept with it; no page sends a magic link). `insta` snapshots in
-  `tests/models/snapshots/`.
-- `tests/models/sql_pool.rs`: SQLx reads, through `sql::pool`, a user
-  Sea-ORM just wrote. It uses a real `query_scalar!`, so it also proves the
-  `.sqlx/` cache works.
-- `tests/requests/account.rs`: the account page, signed in through the
-  sign-in page (`session_cookie`): the browsers listed and signed out, a
-  new password, the account deleted with the password or a fresh proof,
-  and another site's posts refused.
-- `tests/requests/register.rs`, `forgot.rs`, `verify.rs`: the auth pages
-  a person uses, end to end. Users come from `prepare_data.rs` (the model,
-  not a page); mails are read back through `mails.rs`. Also:
-  - The sign-up and `/forgot` read their mail back. `From:` is
-    `settings.mail.from`, and the link starts with `server.host` and carries
-    the user's token.
-  - Passwords of 7 and 129 characters are refused; a taken email, in any
-    case, signs up like a new one; `/forgot` and a new welcome mail answer
-    every address alike (`without_nonce` compares the pages).
-  - Markup in the name arrives escaped in the HTML part; the subject is
-    the app's.
-  - A name over 100 characters signs up nobody and sends nothing.
-  - A body over 64 KB is a 413.
-  - `/verify` without a token sends the mail again, with a fresh link.
-- `tests/requests/not_found.rs` keeps Loco's `/api/auth` a miss.
-- `tests/requests/error_page.rs`: a browser's `POST /` is a 405 with the
-  Leptos error page, `Allow` kept, the page CSP with its nonce and
-  `no-store`. Without an HTML `Accept` it stays Loco's empty 405, and the
-  JSON API answers a browser in JSON. A handler that fails gives a browser
-  the page with status 500 and anything else Loco's JSON; no route of the
-  app fails on purpose, so that one mounts the layer on a small router.
-- `tests/requests/links.rs`: every address written as a string leads
-  somewhere, since the compiler checks none of them.
-  - Every `href` and `src` on the home page, the 404 page, the error page
-    and the 429 page. An asset path must be a file in `public/`, checked on
-    disk, because the test environment serves no files, and must carry its
-    current `?v=`: a plain or stale string fails with the constant to use.
-    Anything else must be a route that answers 200, and a `#id` must exist
-    on the page. `/pkg/…` is cargo-leptos's output, which `home.rs` checks.
-  - The web manifest (a route, `no-cache`) is JSON with `APP_NAME`,
-    `BRAND_HEX`, `SURFACE_HEX`, `standalone`, and icons that are current
-    versioned files in `public/`.
-  - The two auth mails (welcome, reset) are sent and each link is
-    requested: both answer 200.
-- `tests/requests/reset.rs`: the reset page as a person uses it. The mail's
-  link shows the form (`no-store`, `no-referrer`, `noindex`); a short
-  password shows it again with the reason; a good one changes the password,
-  the old one stops working, every session of the user closes, and the
-  link is spent. Another site's post changes nothing (403).
-- `tests/requests/verify.rs`: the verify page as a person uses it. The
-  welcome mail's link shows the button (`no-store`, `no-referrer`,
-  `noindex`) and verifies nothing; the press verifies, the account signs
-  in, and the link is spent. Another site's post verifies nothing (403).
-- `tests/requests/login.rs`: the sign-in as a person uses it. The form
-  (`no-store`); the right password opens a session, its cookie
-  `HttpOnly; SameSite=Lax`, 12 hours, and a 303 home; the page then says
-  who, with the sign-out. An unknown email, a wrong password and an
-  unverified account get one answer, a 400 with the email typed and no
-  cookie, and an unknown email takes as long as a known one. The sign-out closes the row and takes the cookie; the old
-  cookie opens nothing. Another site's post signs nobody in or out. The
-  eleventh try in a row is a 429, visits to the page spending none.
-- `tests/models/sessions.rs`: a session found by its secret alone, the
-  row holding its SHA-256 and never the secret, a run-out one not found and
-  swept, closing one or all of a user's.
-- `tests/models/sign_ins.rs`: a right code closes its sign-in, so a second
-  post of it opens nothing; a sign-in closed meanwhile counts no wrong try.
-- `tests/requests/home.rs`: a 200 with an HTML content type, a real document
-  (doctype, `lang="en"`), the app name (`APP_NAME`), exactly one `<h1>`, the
-  skip link and its target, the islands loader script, the wasm file it
-  loads (`app.wasm`, guarding the compile-time `LEPTOS_OUTPUT_NAME` gotcha),
-  the loader going on past an island that fails, and the footer
-  year computed at render time.
-- `tests/requests/not_found.rs`: unknown paths. As HTML, a 404 with the
-  not-found page inside the shell and `cache-control: no-store`. Without an
-  HTML `Accept`, a 404 with one line of text and no page. Both carry the
-  security headers and a request id. Twenty misses in a row are answered,
-  the twenty-first is a 429, and routes still answer: misses have their own
-  bucket, with the site-wide numbers.
-- `tests/requests/robots.rs`: `/robots.txt` in the test environment (200,
-  `text/plain`, `Disallow: /`).
-- `tests/requests/llms.rs`: `/llms.txt` is Markdown starting with
-  `# APP_NAME`, its links start with `server.host`, and each one answers
-  200.
-- `tests/requests/sitemap.rs`: `/sitemap.xml` is XML, its addresses the
-  public pages on `server.host`.
-- `tests/requests/home.rs`: each public page names its own canonical and
-  is never `noindex`; the home page alone carries the `WebSite` JSON-LD
-  block, its name and URL; a GET's page carries its head's address in two
-  htmx partials for a move, without a mail link's token, a post's answer
-  none.
-- Robots tags and the manifest: the home page has no
-  `<meta name="robots">` and its manifest link asks for credentials
-  (`home.rs`); the 404 and error pages say `noindex` (`not_found.rs`,
-  `error_page.rs`).
-- `tests/requests/rate_limit.rs`:
-  - With `burst: 20` from `config/test.yaml`, twenty requests pass with no
-    `x-ratelimit-limit` or `x-ratelimit-remaining`: a bot can't read its
-    tries left. The next is a 429 HTML page with `retry-after: 1` (under a
-    second, rounded up, never 0), the same in `x-ratelimit-after`,
-    `cache-control: no-store`, the security headers, the strict CSP for
-    non-page responses and a request id, so the limiter sits inside
-    `secure_headers` and `request_id`. An unmatched path is still a 404:
-    the limiter only covers routes.
-  - The auth bucket (`auth.burst: 10`): the four forms (sign-in, sign-up,
-    forgot, a new welcome mail) taking turns are answered as themselves,
-    no bucket state on them; then each of them and the account's three
-    posts are the 429 page with about 30 s in `retry-after`. `/robots.txt`
-    still answers, since the site-wide bucket has tokens left.
-  - The code's own bucket (`second_step.burst: 10`): ten posts of a code
-    or a new one pass, the next is the 429 with the code's wait, while
-    the sign-in's password still answers.
-- `tests/requests/security_headers.rs`:
-  - On the home page, the CSP nonce matches every inline script. The CSP
-    has `'wasm-unsafe-eval'` and `frame-ancestors 'none'`, no
-    `unsafe-inline`.
-  - The preset headers and overrides are there (`x-frame-options: DENY`,
-    referrer, permissions, COOP, CORP, COEP, nosniff, HSTS). No
-    `x-powered-by`.
-  - Any `style=` attribute fails it, since `style-src` is `'self'`.
-  - `/robots.txt` and a miss get the strict CSP from the config
-    (`default-src 'none'`, no scripts).
-- `tests/requests/canaries.rs`: every route the app mounts, read from
-  `Hooks::routes`, so a new route is checked the day it is added: every
-  account page sends a signed-out visitor to the sign-in, every POST
-  refuses another site's page, and no page has an id twice. Every guest
-  page in its list (`GUEST`) sends a signed-in person to the account.
-- `tests/requests/stack.rs`: the site's own layers where they must stand
-  in the middleware stack, and the request log the site's own, since
-  Loco's helpers only log a warning for a name they don't find.
+  thread. Without it: `UNIQUE constraint failed: seaql_migrations.version`
+  or `no such table`.
+- `tests/config.rs` and the auth tests use `rstest`: one body, many
+  `#[case]` inputs.
 - Every page request says `Accept: text/html` through `wants_page`
-  (`prepare_data.rs`).
-- `tests/requests/cross_site.rs`: another site's posts refused through the
-  whole stack, by `Sec-Fetch-Site`, by `Origin` where an old browser sends
-  no such header, neither passing; a safe method always passes.
-- `tests/requests/files.rs`: a deployed config's static files, their
-  `Cache-Control` and their own bucket, its 429 never cached.
-- `tests/requests/html.rs`: a refused form, read one way: the refused
-  field alone marked, focused and pointing at its line.
-- `tests/requests/races.rs`: no click that asks for a page flips Alpine's
-  state (`open = true`, never `open = !open`).
-- `tests/requests/roles.rs`: an admin's page: signed out to the sign-in, a
-  member the 403 page, an admin the page.
-- `tests/requests/security_txt.rs`: `/.well-known/security.txt`, RFC
-  9116's fields, `Expires` ahead.
-- `tests/requests/sign_in_code.rs`: an admin's second step, six digits by
-  mail, the tries counted, a new code at most once a minute.
-- `tests/requests/up.rs`: `/up` answers ok to any origin and is never
-  cached.
-- `tests/models/auth_events.rs`: the wrong codes' streak starting again
-  after a sign-in or a new password, the old rows purged at start.
-- `tests/printed.rs`: no secret in a `Debug`: a password, a token, a
-  mailed code, a user's row.
-- `tests/one_job.rs`: the guards, each pattern of a job in its one home
-  (`docs/one-job.md`).
-- `tests/skills.rs`: the Loco skill's indexes name the locked versions.
-- `tests/tasks/user_create.rs`: the `user_create` CLI task.
-- `tests/workers/`: an empty Loco starter module.
+  (`prepare_data.rs`); mails are read back through `mails.rs`.
 
-**Unit tests in `src/`:**
-
-- `src/assets.rs`: the served folder, the hash file's lines, a build
-  without `--split` refused, the lazy islands' loaders found plain and
-  hashed (one missing refused), and the build's name. The stale hash file
-  check is manual, see "Hashed asset names". They're skipped in the test
-  environment, so
-  `cargo test` passes whatever the last build left in `target/site`.
-  Request tests run without a hash file, so they expect the plain
-  `/pkg/app.css`.
-- `src/controllers/llms.rs`: the body starts with the app name and the
-  description, and a host with a trailing `/` gives no `//` in the links.
-- `src/controllers/robots.rs`: `/robots.txt` on production (`Allow: /` and
-  its `Sitemap:` line) and on staging. The harness only boots the `test`
-  environment.
-- `src/controllers/sitemap.rs`: every public page listed absolute, no
-  `//`, and an address escaped.
-- `src/views/layout.rs`: a JSON-LD block's words can't end it
-  (`</script>`) and it reads back the same.
-- `src/views/mail.rs`: a mail is a whole HTML document with its link and no
-  `<!>` hydration markers, and markup in a visitor's name arrives escaped.
-- `src/deploy_checks.rs`: real secret values pass, and empty, blank and
-  `replace_me` values are named. The boot itself (production refusing,
-  the SMTP login warning) is a manual check below.
-- `src/views/error.rs`: server errors, the 405, the 408 and other client
-  errors each have their own wording.
-- `src/views/too_many_requests.rs`: the 429 page links the stylesheet,
-  keeps the `{wait}` placeholder for each refusal, and carries no script.
-- `src/middleware/error_page.rs`: only a browser asking for a page outside
-  `/api/` gets one, only error answers without HTML are replaced, and the
-  page keeps the status and the original headers.
-- `src/maintenance.rs`: the nightly restart's arithmetic. The next restart
-  is today while the hour is ahead, tomorrow from the hour on. In
-  Europe/Zagreb, 2026-03-29 02:30 (the spring-forward gap) is `None` but
-  03:00 exists, and 2026-10-25 02:30 (repeated in autumn) resolves to the
-  later, CET one. Development and test never restart, production and
-  staging may. The stop itself is Loco's ordinary SIGTERM shutdown, checked
-  by hand below.
-- `src/middleware/rate_limit.rs`: the key extractor (IPv6 keyed by its /64
-  network, IPv4 written as IPv6 keyed as IPv4), the 429 page (the wait
-  rounded up, in words: "1 second", "6 seconds"; the stylesheet resolved at
-  boot), and the config-to-key-source mapping.
-- `src/paths.rs`: every generated address is a file in `public/` with a
-  16-hex version from `build.rs`. Any `public/` file `style/tailwind.css`
-  names (none today) is its current versioned URL; if not, the failure
-  names the value to write.
-- `src/render.rs`: the nonce substitution.
-- `src/settings.rs`: the `settings:` block parses. Unknown keys, a CSP
-  template without `{nonce}` and a zero rate-limit burst are refused. The
-  auth bucket is required, and refuses zeros while the limiter is on. The
-  static-file limit is off without its block, parses when on, and refuses
-  zeros when enabled.
-  `mail.from` is parsed the way the mailer parses it: `Name <address>`, a
-  bare address and a quoted name pass, a bare comma in the name
-  (`Doe, John <…>`) fails like any malformed sender. `nightly_restart`
-  parses a zone name, refuses an unknown one and an hour above 23, and is
-  off when the block is missing.
-
-`tests/config.rs` and the auth tests use `rstest`: one body, many `#[case]`
-inputs.
+| Where | What it holds |
+|---|---|
+| `tests/config.rs` | The config canary: every `config/<env>.yaml` through Loco's own loader, what all share and what differs on purpose. Edit a config file, run this first |
+| `tests/one_job.rs` | The guards: each job's pattern in its one home (`one-job.md`) |
+| `tests/scripts.rs`, `tests/skills.rs` | The CI files' rules (below); the Loco skill's indexes name the locked versions |
+| `tests/printed.rs` | No secret in a `Debug` |
+| `tests/models/` | The models on the test database: users and their links, sessions, the code's sign-ins, the events, SQLx's pool and cache |
+| `tests/requests/register.rs`, `forgot.rs`, `verify.rs`, `reset.rs`, `login.rs`, `sign_in_code.rs`, `account.rs`, `roles.rs` | The accounts' pages, the way a person uses them, their mails among them |
+| `tests/requests/home.rs`, `links.rs`, `html.rs`, `alpine.rs`, `races.rs` | The pages' markup: the shell, every address leading somewhere, a refused form, Alpine's expressions |
+| `tests/requests/not_found.rs`, `error_page.rs`, `up.rs`, `robots.rs`, `sitemap.rs`, `llms.rs`, `security_txt.rs`, `files.rs` | The answers that are no page of the visitor's: misses, errors, the files, the machines' addresses |
+| `tests/requests/canaries.rs` | Every mounted route, a new one checked the day it is added: the sign-in asked, another site's post refused, no `id` twice |
+| `tests/requests/stack.rs`, `security_headers.rs`, `cross_site.rs`, `rate_limit.rs`, `scan_posts.rs` | The middleware: its order, the headers and the CSP, the cross-site check, the buckets, the scan's own posts |
+| `tests/tasks/`, `tests/workers/` | The `user_create` task; an empty Loco starter module |
+| `src/`, each file's `mod tests` | What needs no app: parsing, arithmetic (the nightly restart's clock changes), the settings, the hash file, the mails' HTML |
 
 ### Shared CI
 
 The run, merge, watch and check are shared CI's, one Rust crate for
 every project, run by this project's `xtask` (`cargo xtask <word>`;
 `cargo xtask` lists them). Its repo is private, so this template ships
-the crate's copy in `ci/shared/` and builds it by path; a project made
-from it needs no access.
+the crate's copy and builds it by path; a project made from it needs no
+access.
 
 | File | Holds |
 |---|---|
 | `xtask/src/main.rs` | this project's settings, every one set |
 | `xtask/Cargo.toml`, `xtask/Cargo.lock` | shared CI by path to its copy, a workspace of its own |
 | `xtask/pin` | the full hash of shared CI, then its tag where it has one |
-| `ci/shared/` | shared CI's crate at that hash (`Cargo.toml`, `README.md`, `src/`), never edited here |
+| `ci/shared/` | shared CI's crate at that hash, never edited here (`the_shared_copy_is_the_pinned_tree`) |
 
-A new version of shared CI, from its repo on this Mac
-(`SHARED_CI_REPO`, else `~/Developer/shared-ci`); prints the hash it
-brought:
+A new version, from its repo on this Mac (`SHARED_CI_REPO`, else
+`~/Developer/shared-ci`); prints the hash it brought:
 
 ```bash
 cargo xtask pin <hash> [<tag>]
@@ -340,14 +101,9 @@ Then the lock, its pin moved:
 cargo update --manifest-path xtask/Cargo.toml -p shared-ci
 ```
 
-- **The copy is held to the pin:** `the_shared_copy_is_the_pinned_tree`
-  compares `ci/shared/` with shared CI's crate at the pin, file for
-  file, where this Mac has its repo; a project with none skips it, said.
-- **A run stays exact:** a hash's run is that hash's own xtask, its
-  settings and its copy.
-- **`pin` runs from the copy it replaces:** where that copy no longer
-  builds, bring the same files by hand, then write the hash and tag in
-  `xtask/pin`:
+**`pin` runs from the copy it replaces.** Where that copy no longer
+builds, bring the files by hand, then write the hash and tag in
+`xtask/pin`:
 
 ```bash
 rm -rf ci/shared && mkdir ci/shared && git -C ~/Developer/shared-ci archive <hash> -- Cargo.toml README.md src | tar -x -C ci/shared
@@ -355,11 +111,10 @@ rm -rf ci/shared && mkdir ci/shared && git -C ~/Developer/shared-ci archive <has
 
 ### The runs at a hash
 
-Every commit handed over, in a checkout of its own (its Mac named in
-`CLAUDE.local.md`), never the working folder: an edit made meanwhile
-never lands in what is tested, and the suite's database is its own
-(`TEST_DATABASE_URL`, in `/tmp`), never the folder's `app_test.sqlite`.
-Its `target/` is kept between runs.
+Every commit handed over is run by its hash in a checkout of its own (its
+Mac named in `CLAUDE.local.md`), never the working folder: an edit made
+meanwhile never lands in what is tested, and the suite's database is its
+own.
 
 The checkout, made once, a clone of the working folder; prints nothing:
 
@@ -367,24 +122,13 @@ The checkout, made once, a clone of the working folder; prints nothing:
 git clone -q ~/Developer/<project> ~/Developer/<project>-ci
 ```
 
-`cargo xtask run`, the hash's own xtask in that checkout: one run at a
-time (a lock in
-`target/ci/`, the next run waiting on it), the hash and `main` fetched
-and the hash checked out, its npm packages installed (`npm ci`, which the
-suite's Alpine test reads too), then the suite (`--workspace`, every
-crate), the lint, the app's Rust tests after a change in `src-tauri/`,
-the advisories and the lane, each run
-whatever the one before found, its output kept in
-`target/ci/<hash>/<run>.txt`, its line in the results log (below), and
-last the hash's verdict marked on it (below). Exits 1 when a line is
-red. The branch fetched, from the checkout:
+A run, from the checkout; exits 1 when a line is red:
 
 ```bash
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch>
 ```
 
-The same with a change's own tests on the lane, the flag after the
-branch:
+The same with a change's own browser tests on the lane:
 
 ```bash
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
@@ -396,95 +140,51 @@ The whole lane, on the maintainer's word or where a plan names it:
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane all
 ```
 
-A commit of docs alone after a run, its suite's line carried from that
-run's hash, its advisories audited, refused unless that run marked it
-green and the commit comes from it, with docs alone changed since:
+A commit of docs alone after a green run, its suite's line carried from
+that run's hash, its advisories audited afresh:
 
 ```bash
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --carried-from <earlier hash> <why>
 ```
 
-- **The suite runs on:** `fail-fast = false` in `.config/nextest.toml`,
-  so a red test hides none after it.
-
-- **Where origin is the Mac's own repo,** push main beside the branch:
-  the app's tests read the branch's change against `origin/main`.
-- **The log:** the one on the Mac that keeps it, from any Mac (shared
-  CI's `log`); `E2E_RESULTS_LOG` on the command names another path
-  there.
-- **The project's values,** `xtask/src/main.rs`, the one file another
-  project changes: the Mac (`run_mac`, another refused), the lane
-  (`lane`, chrome) and the app's folder (`app`, `src-tauri`), `None` for
-  none; the files outside it its tests read (`app_sources`, none here,
-  held to their `include_str!` by
-  `the_apps_sources_are_what_its_tests_read`); `main`, the branch
-  compared with; a browser change's paths (`browser_paths`) and the
-  watcher on battery (`battery`, `Battery::Wait`); the merge's below.
-- **The app's tests:** run where `src-tauri/`, or a file in
-  `app_sources`, differs from `origin/main` since the branch left it
-  (or there is none to compare with); `--app`
-  or `--no-app` after the branch says so instead. No app, none run, and
-  `--app` is refused.
-- **The lane:** `--lane <part of a test's name>` runs a browser change's
-  own tests on the project's lane (`--lane swaps::`), the part named in
-  the lane's line; `--lane all` the whole lane, on the maintainer's word
-  or where a plan names it; none by default. No lane,
-  `--lane` is refused.
-- **A browser change runs its own lane:** where the branch changes a path
-  in `browser_paths` (`xtask/src/main.rs`: the islands, the views, `public/`,
-  `style/`, `e2e/`) and no `--lane` was given, the lane takes its tests
-  from the hash's note `refs/notes/ci-lane`, fetched from origin once
-  the suite is done; no note, the lane's line is red and says how to add
-  one, in the repo the checkout fetches from:
+- **What a run does:** `npm ci`, the suite (`--workspace`), the lint, the
+  app's Rust tests after a change in `src-tauri/`, the advisories and the
+  lane, each whatever the one before found. One run at a time, by a lock
+  in `target/ci/`; its output in `target/ci/<hash>/<run>.txt`, each line in
+  the results log (below).
+- **The verdict is a mark on the hash,** a git note (`refs/notes/ci`):
+  `green`, `red`, or `waiting` for a lane note's filter not run yet.
+  `cargo xtask merge` reads it, never the log, and merges `green` alone. A
+  rerun takes the place of its own part's line only, so a later green run
+  never hides a red one.
+- **A browser change names its tests** (`browser_paths` in
+  `xtask/src/main.rs`: the islands, the views, `public/`, `style/`,
+  `e2e/`) in the hash's note, or the lane's line is red. The word is a part
+  of a test's name, never an `-E` expression, which matches none:
 
 ```bash
 git notes --ref=ci-lane add -m 'swaps::' <hash>
 ```
 
-- **`--lane`'s word is never an `-E` expression:** it reaches nextest as
-  one word, a part of a test's name, so `test(/^swaps::/)` matches none
-  and the lane's line is red with 0 tests.
-- **A lane's line is green only where it booted** (its
-  `target/e2e/<lane>/boot.txt` says `booted`), passed none below zero,
-  ran tests and none failed; the runner's and a full run's alike.
-- **A lane is judged on the Mac it ran on,** in its checkout: its
-  `boot.txt` is read from there, so judged anywhere else every lane
-  reads "did not boot".
-- **The verdict is a mark on the hash,** a git note in the checkout
-  (`refs/notes/ci`): its first line `green: <runs>`, `red: <runs>` or
-  `waiting: <runs>; …`, then the lines of every run at the hash. A
-  rerun of a part and filter takes its earlier line's place; another
-  filter's line stays, so a later green run never hides a red one.
-  `waiting` is a browser change whose lane note's filter has not run
-  yet (a run by hand of another filter came first): the watcher runs it.
-  `cargo xtask merge` reads it, never the log, and merges `green` alone.
-- **A commit that needs no run** (docs alone, the settings'
-  `carry_paths`; a changed test always runs again): `--carried-from <hash> <why>` writes its
-  `suite … carried:` line from the earlier hash and marks the commit
-  `green: carried from <hash>, <why>`, its advisories audited afresh
-  (red where they are). Refused unless that hash's own run marked it
-  green (a carry of a carry is refused), it is the commit's ancestor,
-  nothing outside `carry_paths` changed since, and no run marked the
-  commit red.
-- **A TERM or Ctrl-C stops the run's step first,** with everything it
-  started (shared CI's steps, an app lane's too), then the lock goes; the hash is left
-  unmarked (exit 130).
+- **A lane is green only where it booted,** ran tests and none failed,
+  judged on the Mac it ran on.
+- **What a commit may change and still be carried** is the settings'
+  `carry_paths` (docs); a changed test always runs again. Refused unless
+  the earlier hash is its ancestor and its own run was green.
+- **Where origin is the Mac's own repo,** push main beside the branch: the
+  app's tests read the branch's change against `origin/main`. `--app` or
+  `--no-app` after the branch says so instead.
+- **A TERM or Ctrl-C** stops the run's step and leaves the hash unmarked.
 - **A failed start is one red `run` line,** `did not run:` and why, no
-  mark, and nothing after it: another Mac, a tool not on the PATH (over
-  ssh, `bash -lc` gives the login PATH), the lock that cannot be made,
-  the checkout with changes, the fetch or the checkout, `npm ci`.
+  mark: another Mac, a tool not on the PATH (over ssh, `bash -lc` gives
+  the login PATH), a checkout with changes, the fetch, `npm ci`.
 
 ### The watcher
 
-A push starts its run: `cargo xtask watch`, main's own xtask built in
-`target/ci/main`, every 2 minutes under launchd on the run Mac
-(shared CI's plist, `ci/shared/src/watch.plist`, filled from the
-settings). Each pass fetches origin in the checkout and starts
-the hash's own run on
-the oldest task tip (`e<N>t<M>…`, `claude-<words>`) with no mark, one
-`waiting` for its lane note's filter, or one red for its lane not run
-alone whose lane note came after (once a note), that `main` doesn't hold,
-then ends. It never merges.
+A push starts its run: `cargo xtask watch`, every 2 minutes under launchd
+on the run Mac, fetches origin in the checkout and runs the oldest task tip
+(`e<N>t<M>…`, `claude-<words>`) that has no mark, or whose lane note came
+after a red or waiting lane. It never merges.
 
 Install it on the run Mac, from the project's repo; prints its label and
 log:
@@ -499,109 +199,63 @@ Stop it and remove its job:
 cargo xtask watcher remove
 ```
 
-- **Nothing starts** on another Mac, on battery (`Battery::Wait`),
-  or while a run holds the lock; the next pass looks again.
-- **A hash is tried once:** its start in `target/ci/watch-tried.txt`, so
-  a failed start is not retried every pass; a new commit is.
-- **Its output:** each pass's in `/tmp/oxisle-ci-watch.log`, each run's
-  in `target/ci/watch-<hash>.txt`.
-- **Its own runs are throttled** (launchd's default for an agent): a
-  run started by hand is faster.
-- **Main's advisories, once a day:** the day's first pass that starts no
-  run audits `main`'s tip (shared CI's advisories, as a run does) in
-  a worktree of its own, `target/ci/advisories-main`, removed after. One
-  line in the results log, `<hash> main advisories <Mac> green|red: …`,
-  its output in `target/ci/advisories-<day>.txt`; no mark on `main`. The
-  day is kept in `target/ci/advisories-day.txt`, written first, so a
-  failing audit waits for the next day. A quiet project's `main` is
-  checked between pushes.
+- **Origin is the checkout's:** a clone of the working folder sees a commit
+  before it is pushed, so add its lane note at once.
+- **Nothing starts** on another Mac, on battery, or while a run holds the
+  lock; the next pass looks again.
+- **A hash is tried once** (`target/ci/watch-tried.txt`); a new commit is
+  tried again.
+- **Its output:** each pass's in `/tmp/oxisle-ci-watch.log`, each run's in
+  `target/ci/watch-<hash>.txt`. Its runs are throttled by launchd: one
+  started by hand is faster.
+- **Main's advisories, once a day,** on the first pass that starts no run:
+  a `main advisories` line in the results log, no mark on `main`.
 
 ### Merging
 
-`cargo xtask merge` (main's own xtask) is the one way
-`main` moves: a task's branch
-(`e<N>t<M>…`), or the instruction files' (`claude-<words>`, the agent's
-rules written on a branch of their own), into `main`. An epic has no
-branch: it is its tasks' ids in `docs/epics.md`. From the project's
-repo, it prints the merge and its new tip:
+`cargo xtask merge` is the one way `main` moves: a task's branch
+(`e<N>t<M>…`), or the instruction files' (`claude-<words>`), into `main`.
+From the project's repo; prints the merge and its new tip:
 
 ```bash
 cargo xtask merge <hash> <source-branch> main
 ```
 
 - **Refused, nothing merged** (exit 1, one line why): the hash not the
-  source's tip on the remote, never run, marked red, a target but
-  `main`, or a source of neither shape. A docs-only tip is merged on its
-  carry (`--carried-from`, above).
-- **The verdicts come from the run Mac's checkout** (the settings'
-  `run_mac` and `run_repo`): its `refs/notes/ci` fetched, from the
-  folder there or over ssh, since that Mac has no GitHub login to push
-  them. The hash's own mark alone.
-- **Merged in a temporary worktree,** `--no-ff --no-edit`, `main`
-  pushed and read back holding the hash; exit 0 only then.
-- **Then the run checkout's origin gets the merged `main`,** so the runs
-  and the watcher read it: pushed to `run_origin` where that names
-  a repo; where it is `None` (the checkout's origin is this repo), this
-  repo's own `main` fast-forwarded, in the folder that has it checked
-  out if one does and is clean. One that can't move is said.
-- **Then the source branch goes:** on the remote and in `run_origin`
-  where that names a repo (its next fetch would bring it back to the
-  checkout), each only at the merged tip, a commit pushed after it
-  kept; here, and in the run Mac's
-  checkout; the worktree removed. A step that fails is said and the
-  rest goes on. A branch checked out here stays, said.
-- **The values,** in `xtask/src/main.rs`: the remote (`remote`), the
-  main branch (`main`), the run Mac's checkout (`run_repo`) and its
-  origin where that is not this repo (`run_origin`).
+  source's tip on the remote, not marked green, another target, or a
+  branch of neither shape.
+- **It merges in a temporary worktree,** `--no-ff`, pushes `main`, reads it
+  back, brings the run checkout's origin up to it, then deletes the source
+  branch everywhere, a commit pushed after the merged tip kept. A step that
+  fails is said and the rest goes on.
+- **"Unmarked" right after a green run:** the mark reaches origin a moment
+  later. Run it again.
 
 ### Advisories
 
-Run with the suite at every hash, its result a line of its own in the
-results log (`advisories`, green or red; the run writes it). Each
-lock and npm audited whatever the one before found, the allowed
-warnings printed (unmaintained and yanked alone; an unsound or a notice
-warning is red as a vulnerability is, unless `.cargo/audit.toml` ignores
-its id, since 2026-12-14); the last line green while only accepted advisories
-remain, else red with every id no one accepted (a crate's
-`<id> (<crate>) in <lock>`, a package's `<id> (<package>)`), exit 1.
-A lock or npm with no report keeps why, the first 300 bytes of its
-answer and its errors in the output. The locks are the settings'
-`locks`, npm on by its `npm` (shared CI's `ci/shared/src/advisories.rs`).
+Every run audits the four locks (`cargo audit`) and npm, a line of its own
+in the log: green while only accepted advisories remain, else red with
+every id no one accepted.
 
-- **It blocks the merge until it is fixed** (the maintainer's call,
-  2026-12-10): a red line marks the hash red, and `cargo xtask merge` merges
-  no red hash. The fix, or the advisory accepted with its reason (below),
-  turns it green.
-- **Main is audited daily too,** by the watcher (The watcher, above): a
-  red `main advisories` line blocks nothing itself, but every task run
-  from that `main` goes red until the fix is in.
-- **Audited afresh at every hash,** never carried over from another
-  ("as <hash>", "no lock changed"): an advisory is published with no
-  lock change.
-- **npm has no ignore file:** shared CI holds `npm audit`'s
-  ids against `.claude/deps.md`'s accepted list (its `### npm` part
-  alone, another kind's GHSA ids never npm's), names a new one, and
-  names in the last line an accepted one npm no longer reports, only
-  where npm answered.
-- **A red line is read the same day:** the advisory checked against the
-  code. Where it reaches us, its fix is taken at once, the one release not
+- **A red line blocks the merge** until it is fixed or accepted (the
+  maintainer's call, 2026-12-10), and is read the same day. Where the
+  advisory reaches the code, its fix is taken at once, the one release not
   held to the two weeks. Where it does not, it goes into
   `.claude/deps.md`'s accepted list with the release that ends it, and a
   crate's into `.cargo/audit.toml` with its reason.
-- **An accepted one goes on its end day:** its fix taken, its line in
-  `.claude/deps.md` and its ignore removed in the same commit.
-- `cargo audit` fetches RustSec's database at each run, so a new advisory
-  shows on a commit that changed nothing.
+- **An accepted one goes on its end day:** its fix taken, its line and its
+  ignore removed in the same commit.
+- **Audited afresh at every hash,** never carried over: an advisory is
+  published with no lock change.
+- Unmaintained and yanked crates are printed, not red; an unsound one is
+  red as a vulnerability is.
 
 ### The scan
 
-ZAP's plan, signed in as an admin and attacking, and Nuclei in Docker
-against a throwaway site, then our own forged cross-site posts, each
-with the answer it must get; about 45 min, on the maintainer's word,
-never with every suite.
-
-- **On a quiet Mac, alone:** never beside a lane, a suite or another
-  scan, a rule before it starts, not a remedy after a failure.
+ZAP signed in as an admin and attacking, Nuclei in Docker, then our own
+forged cross-site posts, against a throwaway site; about 45 min, on the
+maintainer's word, never with every suite. On a quiet Mac, alone, never
+beside a lane, a suite or another scan:
 
 ```bash
 cargo xtask scan
@@ -612,32 +266,12 @@ What it needs, reports and fails on: `security/README.md`.
 ### CI
 
 **GitHub Actions is off for this repo** (the maintainer's word,
-2026-10-19; kept off, `decisions.md`, 2026-12-09). The runs that count
-are `cargo xtask run`'s (The runs at a hash, above).
+2026-10-19; `decisions.md`). The runs that count are `cargo xtask run`'s.
 
 `.github/workflows/ci.yaml` is kept for a project made from the template
-that uses Actions: with it on, it runs on every push to `main` and on pull
-requests:
-
-- `cargo fmt --all -- --check`
-- `cargo clippy --all-targets -- -D warnings`
-- `cargo test`
-- the browser half's clippy (`development.md`, "Lint and Format")
-- a full `cargo leptos build --split`, with cargo-leptos 0.3.13
-- two hashed `--split` builds that must give the same file names, the main
-  script naming a split loader that exists (`development.md`, "Lazy
-  islands")
-- `cargo audit`
-- the `.sqlx/` cache check: a fresh test database, migrated, then
-  `cargo sqlx prepare --check -- --all-targets`
-- the browser tests in Chrome, `cargo xtask lane chrome` (below). A failed run
-  keeps `target/e2e/chrome/` as an artifact
-
-Every job builds with `SQLX_OFFLINE=true`, from the committed cache, like
-the server build.
-
-`cargo audit` fails on vulnerabilities. Advisories ignored on purpose are
-in `.cargo/audit.toml`, each with its reason.
+that uses Actions: fmt, clippy on both halves, the tests, two hashed
+`--split` builds compared, `cargo audit`, the `.sqlx/` cache check and the
+Chrome lane, on every push to `main` and on pull requests.
 
 ### Browser half lint
 
@@ -647,19 +281,9 @@ its command, and why it is the only pass that sees the islands:
 
 ### The hand-written JS's unit tests
 
-The hand-written scripts run on Node's own test runner, each against a
-page of its own (`tests/js/script.mjs`). `npm run lint` runs them too:
-
-- `htmx-islands.test.mjs`: `public/js/htmx-islands.js`, the islands woken
-  once after a swap, freed once as they leave, a moved one kept.
-- `safe-area.test.mjs`: `public/js/safe-area.js`'s mark at each angle and
-  size.
-- `alpine.test.mjs`: what Alpine's CSP build reads and refuses, and why
-  (`tests/js/alpine.mjs`, below).
-- `in-page.test.mjs`: the app's scripts in its page (`src-tauri/in-page/`):
-  the theme-color, the bars as one event, Bold text's mark.
-- `start.test.mjs`: the app's start page (`src-tauri/offline/start.js`):
-  when it opens the site, what it says offline, when it tries again.
+The hand-written scripts on Node's own test runner (`tests/js/`):
+`public/js/`, what Alpine's CSP build reads and refuses, and the app's
+start page and in-page scripts. `npm run lint` runs them too:
 
 ```bash
 npm test
@@ -667,23 +291,17 @@ npm test
 
 ### Alpine's expressions
 
-Every Alpine attribute on the site's pages, as the server renders them,
-parsed by the CSP build's own parser in Node (`tests/js/alpine.mjs`,
-`@alpinejs/csp` at the vendored version): an expression the CSP build
-refuses fails `every_alpine_expression_is_one_the_csp_build_reads`
-(`tests/requests/alpine.rs`), in the suite, not first in a browser. A
-view whose Alpine no page there renders fails it too. It needs `npm ci`.
+Every Alpine attribute on the site's pages is parsed by the CSP build's own
+parser in Node (`tests/requests/alpine.rs`, in the suite), so one it refuses
+fails there, not first in a browser. It needs `npm ci`.
 
 ### The scripts' own tests
 
-`tests/scripts.rs`, in the suite: the app's sources, the scan's ports,
-buckets and pins held to the settings and shared CI's, `opaque` given an
-icon, and the shared copy held to its pin; no site, browser or device.
-The runs, the watcher and its launchd job, the merge, the check, `prepare`, the scan,
-the app lanes, `app-for` and `screens` are tested in shared CI's own repo.
+`tests/scripts.rs`, in the suite, holds the settings to what they name and
+the shared copy to its pin. The runs, the merge, the scan and the lanes are
+tested in shared CI's own repo.
 
-The xtask's own unit tests (`pin`, the Linux build), after a change under
-`xtask/`; no run reaches them, a workspace of its own:
+The xtask's own unit tests, after a change under `xtask/`:
 
 ```bash
 cargo test --manifest-path xtask/Cargo.toml
@@ -691,9 +309,8 @@ cargo test --manifest-path xtask/Cargo.toml
 
 ### Format
 
-Prettier over the JS, JSON and CSS (`.prettierrc`; `.prettierignore`
-leaves out the vendored, generated and tool-written files). The check,
-which `npm run lint` runs too:
+Prettier over the JS, JSON and CSS. The check, which `npm run lint` runs
+too:
 
 ```bash
 npm run format:check
@@ -707,11 +324,9 @@ npm run format
 
 ### The results log
 
-Each run's verdict, one log on the Mac that keeps it (the settings'
-`log_mac` and `log`), one shape for every line, written by the run and
-the full run (`cargo xtask full`) through shared CI's `line`: on
-that Mac appended, from any other over ssh, never into a log of another
-Mac's own. A hand check's by hand:
+Every run's verdict, one log on the Mac that keeps it (the settings'
+`log_mac` and `log`; `E2E_RESULTS_LOG` for another), written through
+shared CI's `line`, over ssh from any other Mac:
 
 ```text
 2026-12-09 21:40 cd0e13a4 e1t2-words suite M5 green: 504 passed, 0 flaky, 0 failed
@@ -719,116 +334,33 @@ Mac's own. A hand check's by hand:
 2026-12-09 22:05 cd0e13a4 e1t2-words hand bold-text pixel-10 green: the page bolder at the switch
 ```
 
-- **The fields, in order:** the date (`date '+%Y-%m-%d %H:%M'`), the
-  hash in 8 characters (`git rev-parse --short=8`), the branch (`-` for
-  a hash alone), the run, where it ran, `green`
-  or `red` (`done` or `carried` where below), then a colon and what it
-  counted.
-- **The run, one of:** `run` (a start that failed), `suite` (`carried`
-  from a green hash, its reason after it), `lint`, `app` (the app's Rust
-  tests), `advisories`, a lane's name, `round` (a full run's round, green
-  only where every lane was green and its bar exited 0), `full` (a full
-  run's end, `done` in place of green), `scan`, `hand <check>` (two
-  fields, the check's name one word).
-- **Where:** the Mac, `M1` or `M5`, read from its chip; a hand check's
-  device.
-- **One run, one line:** the suite, the app's tests, the lint and the
-  advisories never share one.
-- **The count:** `N passed, N flaky, N failed`; a red line names what
-  failed, the tests or the advisories' ids.
-- **A hand check gets its line too** (Manual Testing), the device in the
-  Mac's place.
-- A script's exit code is no verdict where it exits 0 with failures
-  (a lane's): its summary lines are.
+- **The fields:** the date, the hash in 8 characters, the branch (`-` for
+  none), the run, where it ran, `green` or `red` (`done` or `carried` where
+  below), a colon and what it counted.
+- **The run, one of:** `run` (a start that failed), `suite`, `lint`, `app`,
+  `advisories`, a lane's name, `round` and `full` (a full run's), `scan`,
+  `hand <check>`. One run, one line.
+- **A hand check gets its line too,** the device in the Mac's place
+  (Manual Testing).
 
 ### An island freed as it leaves
 
-Leptos 0.9 keeps an island's state behind `$$dispose` on its element, and
+Leptos keeps an island's state behind `$$dispose` on its element, and
 `public/js/htmx-islands.js` calls it for every island a swap takes out
-(`architecture.md`). `an_island_that_leaves_is_freed`
-(`e2e/tests/memory.rs`) swaps `IslandsCheck` away and watches its element
-lose `$$dispose`, `Navigation` keeping its own;
-`no_island_schedules_through_leptos_timer_helpers` (`src/islands.rs`,
-native) refuses the timer helpers whose callbacks the tab would keep.
+(`an_island_that_leaves_is_freed`, `e2e/tests/memory.rs`).
 
-On a real page: keep the home page's island in the console
+By hand: keep the home page's island in the console
 (`x = document.querySelector('leptos-island[data-component^="IslandsCheck"]')`),
 follow any link, and `'$$dispose' in x` is `false`.
 
 ### Browser tests
 
-`e2e/` drives browsers over WebDriver (thirtyfour) against a real build:
-the moves in place, the memory and the health tests. A crate of its own,
-so `cargo test` in the root runs none of it. Eighteen browser lanes, as an
-islands app on this stack runs them: eight on the top bar (the four desktop
-browsers, Safari on two iOS Simulators, the iPhone and the iPad Air
-upright, Chrome on two Android emulators), six on the low bar ("The Low
-Bar", below), four on the beta
-bar; and three for the apps (`apps`, below). The lanes, the bars, the
-full run and each lane's throwaway site are shared CI's (`cargo xtask
-lane`, `ci/shared/src/lanes/`, `site.rs`), the security scan's site too;
-the app lanes, their app's build (`cargo xtask app-for`) and the app's
-pictures (`cargo xtask screens`) too. This project's part is its settings
-(`xtask/src/main.rs`, `lanes`, `site` and `tauri`).
-
-The eight top lanes, the high bar (`all` its old name, kept); at once on a
-48 GB test machine, else main then tablets:
-
-```bash
-cargo xtask lane high
-```
-
-A full run over two Macs, three rounds (high, low, then beta or the
-apps), each Mac's half in a checkout of its own at the commit, each
-lane's line to the results log (the settings' `full` and `halves`). The
-test machine's half, its Simulators and desktop browsers:
-
-```bash
-cargo xtask full m1
-```
-
-The development Mac's half, its emulators one at a time, its lines sent
-to the one log (shared CI's `line`):
-
-```bash
-cargo xtask full m5
-```
-
-Chrome, Edge, Firefox and Safari side by side:
-
-```bash
-cargo xtask lane desktop
-```
-
-The two phones and the four desktop browsers:
-
-```bash
-cargo xtask lane main
-```
-
-The iPhone and the Android phone:
-
-```bash
-cargo xtask lane phones
-```
-
-The iPad Air upright and the Android tablet:
-
-```bash
-cargo xtask lane tablets
-```
-
-The low bar's six, in two batches:
-
-```bash
-cargo xtask lane low
-```
-
-The browsers' next releases:
-
-```bash
-cargo xtask lane beta
-```
+`e2e/` drives browsers over WebDriver (thirtyfour) against a real build. A
+crate of its own, so `cargo test` in the root runs none of it. Eight lanes
+on the newest browsers, six on the oldest ("The Low Bar", below), four on
+the betas and three for the apps. The lanes, their throwaway site and the
+apps' builds are shared CI's; this project's part is its settings
+(`xtask/src/main.rs`: `lanes`, `site`, `tauri`).
 
 One lane:
 
@@ -836,51 +368,7 @@ One lane:
 cargo xtask lane chrome
 ```
 
-The Android app's own lane, after a change of the app: the app built for
-the lane's site, the boot and the app's tests, about 10 minutes with the
-builds:
-
-```bash
-cargo xtask lane app-android-17
-```
-
-The iOS app's lanes, the iPhone's, then the iPad's, never side by side:
-
-```bash
-cargo xtask lane app-ios-27
-```
-
-```bash
-cargo xtask lane app-ipad-27
-```
-
-- **An app's lane is named by its system:** each platform's newest alone
-  (the settings' `apps`); a Simulator runtime or an emulator's Android
-  other than the name's number is refused, and a new major renames its
-  lane.
-
-The three app lanes: Android's beside the iPhone's, then the iPad's, in
-this one checkout:
-
-```bash
-cargo xtask lane apps
-```
-
-- **One app build at a time** (shared CI's `lane-turn app-build`): the
-  lanes beside each other wait their turn to build.
-
-An app's lane on a release build, the tests R8 or a store's build could
-break, in `target/e2e/app-android-17-release/`:
-
-```bash
-E2E_APP_RELEASE=1 cargo xtask lane app-android-17
-```
-
-- **Each app lane starts the app twice first:** over the last green build
-  (kept in `target/e2e/kept/<lane>`), then fresh. Each start is a line in
-  the lane's `started.txt`; a crash fails the lane.
-
-One lane, its memory tests only (nextest's filter):
+One lane, the tests whose name holds a word:
 
 ```bash
 cargo xtask lane firefox memory
@@ -898,8 +386,38 @@ Some lanes, side by side:
 E2E_LANES="android chrome" cargo xtask lane main
 ```
 
-The harness's own tests, no browser; every run's build runs them first
-(the settings' `site.build`), a failure stopping it:
+A bar, the lanes of its family:
+
+```bash
+cargo xtask lane high
+```
+
+| Bar | Lanes |
+|---|---|
+| `desktop` | Chrome, Edge, Firefox, Safari |
+| `phones` | the iPhone, the Android phone |
+| `main` | the phones and the desktop's |
+| `tablets` | the iPad Air upright, the Android tablet |
+| `high` | the eight above; at once on a 48 GB Mac, else main then tablets |
+| `low` | the low bar's six, in two batches |
+| `beta` | the browsers' next releases |
+| `apps` | the three app lanes: Android's beside the iPhone's, then the iPad's |
+
+A full run over two Macs, three rounds (high, low, then beta or the apps),
+each half in a checkout of its own at the commit. The test machine's, its
+Simulators and desktop browsers:
+
+```bash
+cargo xtask full m1
+```
+
+The development Mac's, its emulators one at a time:
+
+```bash
+cargo xtask full m5
+```
+
+The harness's own tests, no browser; every run's build runs them first:
 
 ```bash
 cargo test --manifest-path e2e/Cargo.toml --lib
@@ -928,226 +446,110 @@ cargo test --manifest-path e2e/Cargo.toml --lib
 Never two families at once, nor beside another project's lanes: they
 share the Simulators and the emulators.
 
-**The app's lane:** the Android app itself, which no browser lane opens.
-The debug build for the lane's site (`cargo xtask app-for android
-http://localhost:5180`), installed on the Play image's emulator and
-started; the chromedriver of the webview's own version
-(`com.google.android.webview`) attaches to the running app
-(`androidUseRunningApp`, `Browser::App`), and the system's side goes
-through adb (`e2e/src/device.rs`). It runs the boot test and
-`e2e/tests/app.rs` alone, which every other lane leaves out; in no family
-but `apps`: the start page handing over, its "No internet connection" with the app
-started in airplane mode and the lane's `adb reverse` cut (which airplane
-mode leaves up), and its handover once both are back, another site's link
-going to the system, the system's buttons through a day-night switch, and
-Back: the page before, then the app to the background, its process kept.
-As an islands app on this stack tests its own.
+**How a lane runs.** The site is built into `target/e2e` with `--split`,
+once. Each lane starts its own (`LOCO_ENV=e2e`, `config/e2e.yaml`, a fresh
+SQLite file), its driver and its Mailpit on ports of its own, runs the boot
+test, then the rest one at a time, a failure tried once more and called
+flaky if it then passes. It never touches the watch loop's `target/site`,
+port 5150 or database, so it runs beside `cargo leptos watch`.
 
-- **The emulator draws in software there** (`-gpu swiftshader_indirect`):
-  on the Mac's GPU with no window the app's webview found no OpenGL ES
-  context and the app died at its first page ("Chrome runs only on top of
-  OpenGL ES"), where the browser lanes' Chrome draws on it.
-- **Its AVD is `cargo xtask screens`'s too, and an islands app's on this stack's
-  own app lane:** never two of them at once.
-- **The links to other apps are its own tests:** a call, a mail and a
-  text each open the Play image's app for it (the dialer, Gmail,
-  Messages), another site and a new tab the browser, the app back on the
-  same document.
-- **A filter given to it runs the app's tests alone** (shared CI adds
-  `and test(/^app::/)` to each `-E`, and `-E 'test(/^app::/)'` beside a
-  name alone): the browsers' tests ran inside the app, where no second tab
-  or site header stands.
-
-**The iOS app's lanes:** the iOS app on an iPhone Simulator of its own
-(`app-ios-27`), and the same universal app on an iPad Simulator in the iPad's
-own layout (`app-ipad-27`). The debug build for the lane's site
-(`cargo xtask app-for ios http://localhost:5182`), installed afresh on the
-booted Simulator; Appium's XCUITest driver starts the app for each test
-(`forceAppLaunch`), the page in the app's own webview, the system's side
-(the home screen, the app in front) on the native one
-(`e2e/src/appium.rs`, `e2e/src/device_ios.rs`). Each runs the boot test
-and `e2e/tests/app_ios.rs` alone, all its tests on both: the start page
-handing over, its "The site isn't reachable right now" with the lane's
-site paused and its handover once the site is back, another site's link
-going to Safari, the app woken on the same document, no other scheme
-opening, the text following the phone's size, no pinch, a turn keeping
-the page, and the page clear of the bars. As an islands app on this stack
-tests its own.
-
-- **An app's lane runs alone** (the settings' `alone`) but for Android's
-  beside one iOS app lane (`beside`): an app lane is refused while other
-  lanes of this repo run, the iPhone's and the iPad's never together; a
-  stopped lane stops its app's build too.
-
-- **The site is paused, not cut** (`kill -STOP` on the lane's
-  `server.pid`, resumed whatever happens): a Simulator shares the Mac's
-  network and has no airplane mode.
-- **WebDriverAgent on 8200 plus the lane's number** (`E2E_WDA_PORT`):
-  Appium's default 8100 is the chrome lane's Mailpit.
-- **A script's click leaves the app:** `Page::app_follows_out` sends it a
-  moment after the call answers, as the driver would wait on a load the
-  app cancels.
-- **The app's check is one on both platforms:** `window.isTauri`, which
-  Tauri sets on every page the app shows.
-
-Shared CI builds the site into `target/e2e` with `--split`, once. Each
-lane then starts its own site (`LOCO_ENV=e2e`, `config/e2e.yaml`, a fresh
-SQLite file) and driver on its own ports, runs the boot test alone, then
-the rest one at a time through cargo-nextest, a failure tried once more
-and called flaky if it then passes. It never touches the watch loop's
-`target/site`, port 5150 or database, so it runs beside `cargo leptos
-watch`. Each lane's files are in `target/e2e/<lane>/`: `run.txt`,
-`server.log`, `driver.log`, `skipped.txt` and `failures/`.
-
-- **Every lane raises its open files** (shared CI, for every lane word):
-  chromedriver keeps a connection to the adb server for each command, and
-  an adb server a shell started at 256 ran out mid-lane ("Too many open
-  files", then no session). An Android lane starts the adb server again
-  under the raised limit where no device is on it, an emulator or a phone.
-
-Each lane has its own Mailpit, which the site sends to (SMTP on 1100 plus
-the lane's number, its web side on 8100 plus it, `config/e2e.yaml`'s
-`E2E_SMTP_PORT`): the tests read the welcome mail's link and the sign-in
-code from its API (`e2e/src/mail.rs`), so no mail leaves a run. A Mac
-without `mailpit` refuses the lane (`prerequisites.md`).
-
-Chrome's driver is the one in `~/Library/Caches/chromedriver`, or
-`CHROMEDRIVER`, or the one on the `PATH`; the
-others are on the `PATH`, the beta bar's in `~/Library/Caches/e2e-beta`,
-and an emulator's is the one of its Chrome's version
-(`prerequisites.md`).
+**Each lane's files** are in `target/e2e/<lane>/`: `run.txt`, `server.log`,
+`driver.log`, `skipped.txt`, `engine.txt` (the engine the tests really ran
+on), and `failures/`, what a failed test's page showed: the screenshot, the
+HTML, the logs.
 
 - **What only DevTools can do runs in Chrome and Edge:** the safe-area
   insets, Reduce Motion asked for, a refused file, memory. The other lanes
-  skip those tests, each with its reason in the lane's `skipped.txt`,
-  counted apart in the summary.
-- **An answer is changed in the page itself** (`Page::answer_with`,
-  `window.fetch` wrapped, as the islands app on this stack does it): a
-  newer build, a gateway's 502, a 500, a slow answer, in every lane.
-- **A page's errors are heard in Chrome, Edge and Firefox**, Firefox's
-  through WebDriver BiDi's log, its CSP refusals by a recorder that runs
-  before the page's own scripts. Safari's driver has neither DevTools nor
-  BiDi, nor has Chrome's on an emulator: those lanes hear none.
+  skip those tests, each with its reason in `skipped.txt`.
+- **A page's errors are heard in Chrome, Edge and Firefox.** Safari's
+  driver has neither DevTools nor BiDi, nor has Chrome's on an emulator.
 - **A device's screen is its own:** a phone runs the phone's tests at its
-  screen, a tablet skips them, and a test that sizes the page reads what
-  the device has. A press there is a finger's tap.
-- **The devices' lanes start their device and shut it down after:** a
-  Simulator by name on its runtime, an emulator cold, with no window, its
-  port reversed to the Mac's. A Simulator lane whose first session fails
-  tries once more with the Simulator and its driver started afresh, what
-  it saw in `boot-why.txt`; an emulator that crashes is named in the
-  summary with its report.
+  screen, a tablet skips them.
 - **Quit Safari before its lane.** safaridriver waits behind an open
-  Safari's windows; the lane refuses to start beside one, and quits its
-  own at the end.
+  Safari's windows; the lane refuses to start beside one.
 - **A lane that stops opening sessions is marked broken** after two tests
-  in a row, or two whose page stopped answering: the rest fail at once,
-  kept in `not-run.txt`, and the summary says since when and how many.
-- **A session that won't close has its browser ended** after 15 s, by the
-  folder its own process holds (an emulator's Chrome stopped on its
-  device), so the next test opens. Every driver request waits 90 s at most.
-- **The summary names each lane's engine** as its first session's driver
-  reported it (`engine.txt`): what the tests really ran on.
+  in a row: the rest fail at once, kept in `not-run.txt`.
+- **Drivers:** Chrome's in `~/Library/Caches/chromedriver`, or
+  `CHROMEDRIVER`, or on the `PATH`; the betas' in
+  `~/Library/Caches/e2e-beta`; the rest, and Mailpit, in
+  `prerequisites.md`.
 
-- **Moves** (`e2e/tests/moves.rs`): the lazy island wakes; a link moves in
-  place with its title, the focus on `<main>` and the title read out; no
-  field takes the focus on the way (htmx's refocus by `id`, blurred
-  first); Back restores the scroll; after a move and after Back the head
-  names the page shown (its canonical and `og:url`); a 404, a 500 and a
-  403 show in the region; a
-  refused form swaps in, keeps the address and keeps the focus in its
-  field; a second press sends no second post; a sent form looks busy until
-  its slow answer; a newer build and a gateway's 502 load a link plainly,
-  while a post answered in place swaps in and goes once; a post failed by
-  the server's error, a gateway's or no answer keeps the form, what was
-  typed and the address, and says so until the next try; Back with no
-  answer at all loads plainly; a link a later move took off the page, one
-  of another method (`hx-delete`) and a page left with a link's request on
-  its way show no line that a page didn't load; a reload comes back
-  where it was scrolled;
-  a move fetches no WASM again and starts the page at its top, never
-  passing below, unless its address has a `#`; a desktop's move is asked for at the mouse's press, a hover
-  asking nothing.
-- **Waiting** (`e2e/tests/waiting.rs`): the loading bar shows for a move
-  alone and for Back, never a link with its own `hx-get` or `hx-delete`
-  nor a form with its own `hx-post`; it waits 200 ms and grows towards
-  four fifths; under Reduce Motion it shows whole at once (Chrome and
-  Edge); a link's or a GET form's move the network loses stays on the
-  page, says so in a line read out, and the next move hides it, as does
-  another move's page arriving while the lost one's line is up.
-- **Accounts** (`e2e/tests/accounts.rs`): a visitor signs up, verifies
-  through the welcome mail's link and signs in in place, the session's
-  cookie from htmx's answer signing the next page in; a wrong password
-  refused in the region, the field marked and focused; an admin's mailed
-  code typed; the account's deletion asked in a dialog, the focus on
-  Cancel; a large photo shrunk to a JPEG under 1 MB before it goes, a
-  small JPEG or an unreadable file left as it was, the last of two chosen
-  going, the form's buttons out of use meanwhile; a newer build's answer to
-  a sign-in loads its page plainly. Each
-  test signs up an account of its own (`mailbox`, a retry's its own), an
-  admin made one by its role in the lane's database (`make_admin`).
-- **Limits** (`e2e/tests/limits.rs`, Chrome's lane): a body sent by hand
-  slower than the 15 s limit is cut there with a 408 (`slow_post`).
-- **Blocked** (`e2e/tests/blocked.rs`, Chrome and Edge): with htmx refused
-  a link and a form are page loads; with Alpine or the WASM refused a move
-  and a refused form still stay in place; with a lazy island's chunk
-  refused the islands after it still wake, and it wakes after a move home
-  once the chunk is let through.
-- **Memory** (`e2e/tests/memory.rs`): an island that leaves is freed; twenty
-  moves and twenty Back and Forward steps keep the documents, detached
-  nodes, listeners, JS heap and WASM memory flat, measured three times;
-  the first page's own region, from home and from the sign-in page, let
-  go after three moves away and back.
-- **Health** (`e2e/tests/health.rs`), on one page of each kind (`PAGES`;
-  a new page goes in; the code's and the account's, behind a sign-in, for
-  the first three): no sideways scroll at 360 to 1440 px, every control
-  44px tall at a phone's width, nothing the accessibility audit (axe-core,
-  `e2e/vendor/`) finds, a turned phone's camera side alone kept clear
-  (DevTools' safe-area insets and angle; skipped where they lack them), the
-  header and the skip link below a 59px status bar and back (skipped
-  there too), the
-  Reduce Motion rule as the browser read it and a transition stopped by
-  it, twenty loads in one tab each with its islands awake, no script
-  error or CSP refusal (a recorder before the page's scripts), and the
-  skip link first on Tab, leading to `<main>`.
-- **Every test fails on a page error**: an exception, a console error or
-  warning, a CSP refusal. A test that causes a failed load on purpose
-  names its status and page (`page.allow_failed_load(404, "/no-such-page")`);
-  any other line still fails it. A test that refuses a script expects its
-  dependants' errors (`page.allow_errors()`).
+| Tests (`e2e/tests/`) | What they hold |
+|---|---|
+| `moves.rs` | Moves in place: the title, the focus, the scroll, Back, a refused or failed form, a newer build, a gateway's error, no answer |
+| `waiting.rs` | The loading bar and a failed move's line |
+| `accounts.rs` | Sign-up, sign-in, the mailed code, the deletion's dialog, a photo shrunk; each test an account of its own (`mailbox`) |
+| `limits.rs` | A body slower than the 15 s limit cut with a 408 (Chrome) |
+| `blocked.rs` | The page with htmx, Alpine, the WASM or an island's chunk refused (Chrome, Edge) |
+| `memory.rs` | An island that leaves is freed; twenty moves and twenty Backs keep the memory flat |
+| `health.rs` | Every kind of page (`PAGES`; a new one goes in): no sideways scroll, 44px controls, axe-core, the safe areas, Reduce Motion, no error over twenty loads, the skip link |
+| `app.rs`, `app_ios.rs` | The apps, on their own lanes alone |
 
-What a failed test's page showed (screenshot, HTML, the server log's tail,
-and every line the page logged) is in `target/e2e/<lane>/failures/`.
+Writing one:
 
-- **The memory tests turn DevTools' log off.** It keeps every element a
-  log entry names, and Chrome notes the reset form on each visit, which
-  looked like a leak of one `<main>` per Back.
+- **Every test fails on a page error:** an exception, a console error or
+  warning, a CSP refusal. A failed load on purpose is named
+  (`page.allow_failed_load(404, "/no-such-page")`); a refused script's
+  dependants expected (`page.allow_errors()`).
+- **An answer is changed in the page itself** (`Page::answer_with`,
+  `window.fetch` wrapped): a newer build, a 502, a slow answer, in every
+  lane.
 - **Count a page's requests where they leave, `window.fetch` wrapped.**
-  Chrome lists a request among the page's resources
-  (`performance.getEntriesByType`) only once its answer is read, and a
-  press's preload waits unread for the click.
-- **A press is a mouse's at a measured point** (`Page::press`, built on
-  `hold` and `let_go`): through DevTools in Chrome and Edge, WebDriver's
-  own pointer in Firefox, held 300 ms so it preloads, as a person's does.
-  Never the driver's element: chromedriver keeps each one it hands a test,
-  and that holds the old page in memory. Safari's driver sends no
-  `mousedown`, so there it's the page's own events, nothing held; on a
-  device a finger's tap.
+  Chrome lists one among the page's resources only once its answer is read.
+- **A press is a mouse's at a measured point** (`Page::press`), held 300 ms
+  so it preloads. Never the driver's element: chromedriver keeps each one
+  it hands out, and that holds the old page in memory.
+- **The memory tests turn DevTools' log off:** it keeps every element a log
+  entry names, which looked like a leak of one `<main>` per Back.
+
+**The apps' lanes.** The debug build for the lane's site, installed and
+started on a device of its own; each lane starts the app twice first, over
+the last green build, then fresh. About 10 minutes with the builds:
+
+```bash
+cargo xtask lane app-android-17
+```
+
+On a release build, the tests R8 or a store's build could break, in
+`target/e2e/app-android-17-release/`:
+
+```bash
+E2E_APP_RELEASE=1 cargo xtask lane app-android-17
+```
+
+- **A lane is named by its system:** a device on another major is refused,
+  and a new major renames its lane.
+- **An app's lane runs alone** but for Android's beside one iOS lane, one
+  app build at a time; the iPhone's and the iPad's never together.
+- **Android's:** the webview's own chromedriver attaches to the running
+  app, the system's side goes through adb (`e2e/src/device.rs`). Its
+  emulator draws in software (`-gpu swiftshader_indirect`): on the Mac's
+  GPU with no window the app died at its first page.
+- **Its AVD is `cargo xtask screens`'s too,** and another project's on this
+  Mac: never two of them at once.
+- **iOS's:** Appium's XCUITest driver, the page in the webview, the
+  system's side on the native one (`e2e/src/appium.rs`,
+  `e2e/src/device_ios.rs`). A Simulator has no airplane mode, so its site
+  is paused, not cut (`kill -STOP`).
+- **WebDriverAgent on 8200 plus the lane's number:** Appium's default 8100
+  is the chrome lane's Mailpit.
+- **A script's click that leaves the app** goes through
+  `Page::app_follows_out`: the driver would wait on a load the app cancels.
 
 ### The Low Bar
 
 The oldest browsers the template supports, about 30 months back: each top
-lane's twin with `-low`, the same tests on another binary or device.
-Edge and the Mac's Safari have none: no old Edge to download, and Safari
-comes with macOS.
+lane's twin with `-low`, the same tests on another binary or device. Edge
+and the Mac's Safari have none: no old Edge to download, and Safari comes
+with macOS. Each floor and its reason: `architecture.md`, "Browsers".
 
-The six: the phones and the desktop's, then the tablets:
+The six, the phones and the desktop's, then the tablets:
 
 ```bash
 cargo xtask lane low
 ```
 
-One of them, nextest's filter as on a top lane:
+One of them, filtered as on a top lane:
 
 ```bash
 cargo xtask lane chrome-low moves
@@ -1162,19 +564,12 @@ cargo xtask lane chrome-low moves
 | `android-low` | 5174 | 9529 | Chrome 124, `android-phone-low` emulator on 5564, Android 15 |
 | `android-tablet-low` | 5175 | 9530 | Chrome 124, `android-tablet-low` emulator on 5566 |
 
-Chrome for Testing 124 with chromedriver 124, and Firefox 128, from
-`~/Library/Caches/e2e-floor/` (below), or another folder in `E2E_LOW`,
-each lane refusing a browser whose `--version` is not its floor. The
-installed geckodriver drives Firefox from 115 on. Local only, never in
-`ci.yaml`. Where the low Chrome's DevTools lack them, the two leak tests
-and the two inset tests skip, saying why (no `DOM.getDetachedDomNodes`,
-no safe-area insets); the rest run. Each floor and its reason:
-`docs/architecture.md`, "Browsers".
+Each lane refuses a browser that is not its floor. Where the low Chrome's
+DevTools lack them, the leak and inset tests skip, saying why.
 
-Getting the browsers (macOS), in one folder and one shell.
-
-Chrome for Testing 124, unpacked by `ditto`, not unzip (the app holds
-links):
+Getting the browsers (macOS), in `~/Library/Caches/e2e-floor` (`E2E_LOW`
+names another). Chrome for Testing 124, unpacked by `ditto`, not unzip (the
+app holds links):
 
 ```bash
 F=~/Library/Caches/e2e-floor && mkdir -p "$F" && curl -fL -o "$F/c.zip" https://storage.googleapis.com/chrome-for-testing-public/124.0.6367.207/mac-arm64/chrome-mac-arm64.zip && mkdir -p "$F/chrome-124" && ditto -x -k "$F/c.zip" "$F/chrome-124" && rm "$F/c.zip"
@@ -1209,10 +604,9 @@ The Play Store off, so it cannot move Chrome again:
 $A shell pm disable-user --user 0 com.android.vending
 ```
 
-- **The low emulators' Play Store stays off.** It moved both to Chrome 156
-  on 2026-10-29, and the low lanes ran on 156's driver without a word;
-  the lane now stops a low lane whose Chrome is not 124. Going back
-  resets Chrome's data, so switch its translate offer off again after.
+- **The low emulators' Play Store stays off:** it moved both to Chrome 156
+  on 2026-10-29. Going back resets Chrome's data, so switch its translate
+  offer off again after.
 
 Traps that looked like site bugs and weren't:
 
@@ -1223,13 +617,11 @@ Traps that looked like site bugs and weren't:
 - **Boot emulators cold (`-no-snapshot`).** A snapshot a broken run saved
   lost Chrome's connection and every `adb` forward.
 - **Not all low lanes at once,** even on 64 GB: run them in two batches.
-- **iOS 17.5 opens new tabs empty:** no cookies, no `localStorage`. A
-  second-tab test checks first and skips with the reason.
+- **iOS 17.5 opens new tabs empty:** no cookies, no `localStorage`.
 - **iOS 27 Simulators time out "connecting to a Safari instance"** until
-  Xcode has been opened once after its update to install its parts.
+  Xcode has been opened once after its update.
 - **iOS 27.3 is drivable only added as its disk image**
-  (`xcrun simctl runtime add <the .dmg>`); its cryptex finds no session
-  hosts.
+  (`xcrun simctl runtime add <the .dmg>`).
 - **No driver sees a real iPhone's safe areas.** Turn a phone with Safari's
   Web Inspector open and run the measuring line (`development.md`, "Check
   a phone").
@@ -1239,8 +631,6 @@ Traps that looked like site bugs and weren't:
 - **`scrollIntoView({ behavior: 'instant' })` still glides in Chrome 114**
   under `scroll-behavior: smooth`: set `scrollBehavior = 'auto'` on
   `<html>` around it.
-- **Chrome 114's DevTools has no `DOM.getDetachedDomNodes`:** the memory
-  tests skip there, asked of the browser, not by version.
 - **A retried test reuses names** unless each try makes its own.
 
 Site bugs it found, for when an app uses these features:
@@ -1252,14 +642,13 @@ Site bugs it found, for when an app uses these features:
   `hidden [@supports_not_selector(:popover-open)]:block`, and every
   `[popover]` and `[popovertarget]` hidden, or the buttons do nothing.
 - **No anchor positioning (Chrome before 125, Firefox 128, Safari before
-  26):** a fallback placing dropdowns under the header.
-- **Ask for the property you use: `@supports not (position-area: bottom)`.**
-  Chrome 125 to 128 have `anchor-name` but only the old `inset-area`.
+  26):** a fallback placing dropdowns under the header. Ask for the
+  property you use, `@supports not (position-area: bottom)`: Chrome 125 to
+  128 have `anchor-name` but only the old `inset-area`.
 - **No subgrid in Chrome 114 to 116:** `grid-cols-subgrid` lists stack
   every value on its own line.
 - **Chrome 114 to 123 stop starting islands** after 9 to 14 whole loads
-  in one tab (idle time starved). Light pages never get there. Leptos
-  0.9's loader waits 2 s at most.
+  in one tab. Leptos 0.9's loader waits 2 s at most.
 
 Probe before fixing: a small test that prints what the page saw, on the
 failing lane and on its current twin. Rerun a failure alone before
@@ -1267,23 +656,20 @@ believing it.
 
 ## Manual Testing
 
-Each hand check done gets its line in the results log (The results log),
-`hand <check>` on the device it was done on, sent to the one log the way
-the runs send theirs (shared CI's `line`; `<check>` one word, `<device>`
-the device, then what it showed; the hash and the branch are the
-folder's):
+Each hand check done gets its line in the results log, on the device it was
+done on (`<check>` one word):
 
 ```bash
 CI_WHERE=<device> cargo xtask line "hand <check>" green "<what it showed>"
 ```
 
-- **Never a dated result in this file:** it keeps the checks, the log
-  their results, and so does a list of the checks still to do.
+**Never a dated result in this file:** it keeps the checks, the log their
+results.
 
 ### Full build served locally
 
 Build and start, the watch loop stopped (`pgrep -fl cargo-leptos` prints
-nothing): a build under a running loop rewrites its `target/site`:
+nothing), or the build rewrites its `target/site`:
 
 ```bash
 cargo leptos build --split && ./target/debug/app start
@@ -1302,23 +688,16 @@ for p in / /pkg/app.css /pkg/app.js /pkg/app.wasm /favicon/favicon.ico /robots.t
 done
 ```
 
-Expected: 200 for all but `/nope`, a 404 with one line of text, since curl
-doesn't ask for HTML. With `-H 'Accept: text/html'` it's the not-found
-page, still a 404, with `cache-control: no-store`. No `x-powered-by`
-anywhere.
+Expected: 200 for all but `/nope`, a 404 with one line of text; with
+`-H 'Accept: text/html'` it's the not-found page, still a 404.
 
 ### Islands in the browser
 
 Open http://localhost:5150 with the developer console open. Expected: no
-errors, no warning about a missing island function, and the wasm and JS
-requests in the network tab.
-
-The home page's last line is the `IslandsCheck` lazy island: "Islands:
-running" once its chunk has loaded and hydrated, "Islands: not running"
-before. The network tab shows the split loader (`__wasm_split.*.js`) and
-the island's own `split_islands_check_*.wasm`. If it says "running", the
-whole chain works: server markers, bundle load, the split chunk,
-`hydrate()`, hydration.
+errors, and the home page's last line, the `IslandsCheck` lazy island, says
+"Islands: running" once its chunk has loaded; "Islands: not running"
+before. Running, the whole chain works: server markers, bundle load, the
+split chunk, `hydrate()`, hydration.
 
 **Missing island function?** The island is in `views/`. Move it to
 `src/islands.rs`.
@@ -1327,9 +706,9 @@ whole chain works: server markers, bundle load, the split chunk,
 
 Start on `/reset?token=x`, console and network tab open, then:
 
-1. Click the app's name: the home page swaps in, no reload (the network
-   tab shows one document request marked by htmx, not a navigation), the
-   address and the tab's title follow, and "Islands: running" appears.
+1. Click the app's name: the home page swaps in, no reload (one document
+   request marked by htmx, not a navigation), the address and the title
+   follow, and "Islands: running" appears.
 2. Scroll a little, click a link, then Back: the page comes back where it
    was scrolled.
 3. Send the reset form with a short password: the form comes back with
@@ -1340,26 +719,22 @@ Start on `/reset?token=x`, console and network tab open, then:
    says the page didn't load. Back online, the next click hides it.
 6. Block the htmx script's request (network tab, Block request URL) and
    reload: the same links and the reset form still work, each a whole
-   page load (a navigation in the network tab).
+   page load.
 
-Expected: no console errors, no CSP violations. The request tests check
-the shell's markup (`the_shell_moves_between_pages_in_place`); the browser tests
-above check the swap, the focus, the scroll, a deploy, a gateway's 502,
-the loading bar and a failed move's line.
+Expected: no console errors, no CSP violations.
 
 ### Rate limiting
 
 Development allows a burst of 300 route requests per IP, refilling one per
 second (`settings.rate_limit` in `config/development.yaml`). Against
-`cargo loco start`, in one go:
+`cargo loco start`, in one go; `300 200` and `5 429`:
 
 ```bash
 seq 1 305 | xargs -I{} curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5150/robots.txt | sort | uniq -c
 ```
 
-Expected: `300 200` and `5 429`. Then the 429 page, with `retry-after: 1`,
-`x-ratelimit-after: 1` and `cache-control: no-store`; an allowed answer
-carries no `x-ratelimit-*`:
+Then the 429 page, with `retry-after: 1`, `x-ratelimit-after: 1` and
+`cache-control: no-store`; an allowed answer carries no `x-ratelimit-*`:
 
 ```bash
 curl -i http://localhost:5150/robots.txt
@@ -1378,37 +753,27 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5150/pkg/app.css
 cargo loco middleware -c
 ```
 
-Locally the key is the TCP peer, so a `CF-Connecting-IP` header is ignored.
-On staging and production the key is that header, set by the CDN and passed
-on by the proxy. On a deployed copy, a burst with
-`-H 'CF-Connecting-IP: 203.0.113.9'` against `http://127.0.0.1:<port>/`
-empties only that fake visitor's bucket. Hits without the header all share
-the proxy's bucket.
-
-An IPv6 visitor is keyed by its /64 network, not its address. On a deployed
-copy, a burst that changes the address inside one /64 still empties one
-bucket:
-
-```bash
-for i in $(seq 1 125); do curl -s -o /dev/null -w '%{http_code}\n' -H "CF-Connecting-IP: 2001:db8:1:2::$i" http://127.0.0.1:<port>/robots.txt; done | sort | uniq -c
-```
-
-Expected: `120 200` and `5 429`. With `2001:db8:1:$i::1` instead, every
-request is a different /64, so all 125 pass.
-
-The auth forms' posts share their own, smaller bucket:
-`settings.rate_limit.auth`, burst 30 in development. `cargo loco
-middleware -c` shows it under `auth` in the `rate_limit` entry, not as a
-middleware of its own. To see it, 35 sign-ins, `30 400` and `5 429`:
+The auth forms' posts share a smaller bucket (`settings.rate_limit.auth`,
+burst 30 in development). 35 sign-ins, `30 400` and `5 429`:
 
 ```bash
 seq 1 35 | xargs -I{} curl -s -o /dev/null -w '%{http_code}\n' -d 'email=nobody@example.com&password=x' http://localhost:5150/login | sort | uniq -c
 ```
 
-Then a page, a `200`: the site-wide bucket of 300 still has tokens:
+Then a page, a `200`: the site-wide bucket still has tokens:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5150/robots.txt
+```
+
+Locally the key is the TCP peer, so a `CF-Connecting-IP` header is ignored;
+on staging and production the key is that header. An IPv6 visitor is keyed
+by its /64 network: on a deployed copy, a burst that changes the address
+inside one /64 empties one bucket, `120 200` and `5 429`. With
+`2001:db8:1:$i::1` instead, all 125 pass:
+
+```bash
+for i in $(seq 1 125); do curl -s -o /dev/null -w '%{http_code}\n' -H "CF-Connecting-IP: 2001:db8:1:2::$i" http://127.0.0.1:<port>/robots.txt; done | sort | uniq -c
 ```
 
 ### Outgoing mail
@@ -1421,27 +786,20 @@ curl -s -o /dev/null -w '%{http_code}\n' -d 'name=Ana&email=ana@example.com&pass
 ```
 
 Expected: `200`, and in the catcher's inbox (http://localhost:8025) one
-mail from `TODO App <noreply@example.com>` (`settings.mail.from` in
-`config/development.yaml`, never Loco's `System <system@example.com>`),
-with a verification link starting `http://localhost:5150/verify?token=`
-(`server.host` as written, not `host:port`).
+mail from `TODO App <noreply@example.com>` (`settings.mail.from`), its link
+starting `http://localhost:5150/verify?token=` (`server.host` as written).
 
 ### Sign-up when mail is down
 
 The one branch the automated tests can't reach: their mailer is a stub.
-A mail goes after the answer (`BackgroundAsync`), so a mail server that is
-down or hung never holds the page.
 
 With the catcher stopped (`brew services stop mailpit`), sign up as above.
 Expected: the same `200` at once, and one WARN line in the server's log,
-"auth mailer: a mail was not sent". The lost mail is not sent again by
-itself. Start the catcher again: a new sign-up's mail arrives at once, and
-the first address gets its mail from `/verify`'s "Send it again" at once
-too: a failed send takes its link back (`Model::take_back_link`).
+"auth mailer: a mail was not sent". The catcher back on, `/verify`'s "Send
+it again" mails that address at once: a failed send takes its link back.
 
-A mail server that takes the connection and then says nothing is the
-other failure. Run a second copy on 5152 with the mailer pointed at an
-address that never answers (192.0.2.1, reserved for documentation):
+A mail server that takes the connection and says nothing: a second copy on
+5152, its mailer pointed at an address that never answers:
 
 ```bash
 PORT=5152 MAILER_HOST=192.0.2.1 ./target/debug/app start
@@ -1453,16 +811,16 @@ Sign up on it from another terminal, the time printed:
 curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' -d 'name=Ana&email=ana2@example.com&password=12341234' http://localhost:5152/register
 ```
 
-Expected: `200` in well under a second, and 5 s later (`SEND_LIMIT` in
-`src/mailers/auth.rs`) the WARN line saying the mail was not sent within
-5 s. That mail may still arrive, so `/verify`'s "Send it again" mails a new
-one only 10 minutes later (`CUT_LINK_MINUTES`). Stop the copy with Ctrl-C in its own terminal, never by name: the
-watch loop runs the same binary.
+Expected: `200` in well under a second, and 5 s later (`SEND_LIMIT`) the
+WARN line saying the mail was not sent within 5 s. That mail may still
+arrive, so "Send it again" mails a new one only 10 minutes later
+(`CUT_LINK_MINUTES`). Stop the copy with Ctrl-C in its own terminal, never
+by name: the watch loop runs the same binary.
 
 ### Secrets and the SMTP login at boot
 
-Production refuses a secret that is set but not filled in. Run it with a
-throwaway database so nothing lands in the repo:
+Production refuses a secret that is set but not filled in. With a throwaway
+database, so nothing lands in the repo:
 
 ```bash
 LOCO_ENV=production MAILER_HOST=replace_me MAILER_USER=u MAILER_PASSWORD= MAILER_FROM="App <a@example.com>" DATABASE_URL="sqlite:///tmp/prod-check.sqlite?mode=rwc" LEPTOS_SITE_ROOT=site UPLOADS_PATH=/tmp/prod-check-uploads ./target/debug/app start
@@ -1477,12 +835,11 @@ or password is a `WARN` with the reason, and the site still answers.
 
 ### Hashed asset names
 
+In its own folder, port (5153) and database, beside the watch loop:
+
 ```bash
 cargo xtask release-try
 ```
-
-Its own folder, port (5153) and database, so the watch loop runs on
-beside it.
 
 Then the page's `app.<hash>.css` and `app.<hash>.js`:
 
@@ -1496,21 +853,17 @@ And the same hashes in the hash file, plus `split:` and `manifest:`:
 cat target/release/hash.txt
 ```
 
-Both files must be in `target/site-release/pkg`, and `target/site` keeps
-the watch loop's plain names. Then check the three refusals:
+Then the three refusals:
 
 1. Stop the try, edit a hash in `target/release/hash.txt` and start the
-   release binary alone (`release-try` would build again and undo the
-   edit). It must refuse with "the hash file is stale":
+   release binary alone. "The hash file is stale":
    `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 ./target/release/app start`.
-2. Run `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 cargo loco start`. The debug
-   binary has no hash file next to it but `target/site-release` is hashed,
-   so it must refuse with "a hashed build must be deployed together with
-   its hash file".
-3. With the watch loop stopped (this one rebuilds its `target/site`), run
-   `cargo leptos build` (no `--split`), then `./target/debug/app start`. It must
-   refuse with "built without --split while a lazy island exists". Rebuild
-   with `cargo leptos build --split`.
+2. The debug binary on the hashed folder. "A hashed build must be deployed
+   together with its hash file":
+   `DATABASE_URL='sqlite://target/release-try.sqlite?mode=rwc' LEPTOS_SITE_ROOT=target/site-release PORT=5153 cargo loco start`.
+3. With the watch loop stopped, `cargo leptos build` (no `--split`), then
+   `./target/debug/app start`. "Built without --split while a lazy island
+   exists". Rebuild with `cargo leptos build --split`.
 
 ### Security headers
 
@@ -1518,25 +871,24 @@ the watch loop's plain names. Then check the three refusals:
 curl -sI http://localhost:5150/ | grep -iE '^(content-security|x-frame|referrer|permissions|cross-origin|strict-transport|x-content-type)'
 ```
 
-Expected: all seven. The CSP has `'nonce-…'`, and a second request shows a
-different one. `/robots.txt`, `/pkg/app.css` and `/nope` get the strict CSP
-from the config instead (`default-src 'none'; style-src 'self'; …`). On a
-deployed copy, run it against `http://127.0.0.1:<port>/`.
+Expected: all seven, the CSP's `'nonce-…'` different at each request.
+`/robots.txt`, `/pkg/app.css` and `/nope` get the strict CSP from the config
+instead (`default-src 'none'; …`). On a deployed copy, run it against
+`http://127.0.0.1:<port>/`.
 
 Under `cargo leptos watch --split -- start`, with the console open: no CSP
-violation, and live reload still works (the development `connect-src`
-allows its websocket).
+violation, and live reload still works.
 
 After a deploy, scan the public host on https://securityheaders.com and
 https://observatory.mozilla.org. CSP and X-Frame-Options must not fail.
 
-**HSTS and `nosniff` may come from the CDN.** A CDN such as Cloudflare adds
-its own in front of the app, so they show up even when the origin is down.
+**HSTS and `nosniff` may come from the CDN,** so they show up even when the
+origin is down.
 
 ### Nightly restart
 
-The timing is unit-tested. At the hour, the task sends SIGTERM to its own
-process. You can try that any time. Build:
+At the hour, the task sends SIGTERM to its own process. Try that any time.
+Build:
 
 ```bash
 cargo build
@@ -1551,15 +903,12 @@ Then start it and send SIGTERM after 5 s:
 Expected: `shutting down...` in the log and exit status 0, which the
 unit's `Restart=always` turns into a restart. On a deployed copy,
 `journalctl -u <unit>` shows `nightly restart scheduled for 03:00 UTC` at
-boot, then next morning `nightly restart: stopping`, `shutting down...` and
-a fresh boot.
+boot, then next morning `nightly restart: stopping` and a fresh boot.
 
 ### Request timeout
 
-`src/middleware/timeout.rs` tests the limit itself
-(`a_request_past_its_limit_is_answered_408_and_an_upload_has_its_own`).
-To check the 15 s `timeout_request` on a running server, add this to
-`src/controllers/home.rs` for a moment:
+`src/middleware/timeout.rs` tests the limit itself. To see the 15 s on a
+running server, add this to `src/controllers/home.rs` for a moment:
 
 ```rust
 async fn slow() -> Result<Response> {
@@ -1569,35 +918,25 @@ async fn slow() -> Result<Response> {
 // in routes(): .add("/slow", get(slow))
 ```
 
-Run the server and time a request:
+Run the server and time a request; `status=408 seconds=15.0…`:
 
 ```bash
 curl -s -o /dev/null -w 'status=%{http_code} seconds=%{time_total}\n' http://localhost:5150/slow
 ```
 
-Expected: `status=408 seconds=15.0…`, `latency=15002 ms status=408` in the
-server log, and `/` still answering in milliseconds. Remove the handler
-afterwards.
+Remove the handler afterwards.
 
 ### The app on the phones
 
-Beyond the app lanes' own tests (above), no driver runs the app on a
-phone: a script takes its pictures, and the rest is by hand. After an app change, and after a deploy that changes the
-shell's edges (the header, the footer, anything fixed). Eight devices: the
-iPhone 18 Pro, iPhone 17e, iPad Pro 13-inch (M5), iPad Air 11-inch (M4) and
-iPad mini (A20 Pro) Simulators (iOS 27.3; the 17e the newest "e" model the
-tools offer, the mini 756 wide upright, below `md`, so the phone's layout
-on an iPad), the iPhone Duo's, also on iOS 27.3 (Apple's
-foldable, open about 466×678 points, its status bar a strip at the right
-side; `prerequisites.md`), the `android-phone-full` and
-`android-tablet-full` emulators (a Pixel 10 and a Pixel Tablet at full
-density, the pictures' own; the browser tests keep the half-density
-`android-phone` and `android-tablet`). Then this Mac's own app. The site is
-the dev loop's by default.
+Beyond the app lanes' own tests, a script takes the app's pictures and the
+rest is by hand: after an app change, and after a deploy that changes the
+shell's edges (the header, the footer, anything fixed). The devices are the
+settings' `tauri.screens` (`xtask/src/main.rs`): six Simulators, the
+iPhone Duo and the iPad mini in its phone's layout among them, the two
+`-full` emulators at full density, then this Mac's own app.
 
-The dev loop's site (`host` in `config/development.yaml`): builds the app
-once a platform, then one device at a time: boots it if off, photographs
-the app, shuts it down if it booted it:
+The dev loop's site (`host` in `config/development.yaml`), one device at a
+time, booted if off and shut down after:
 
 ```bash
 cargo xtask screens
@@ -1628,60 +967,27 @@ By hand, an emulator up, the same for `android-tablet-full`:
 A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd android-phone-full -gpu swiftshader_indirect >/dev/null 2>&1 &)
 ```
 
-- **The links that leave the app are the Android app lane's tests**
-  (`e2e/tests/app.rs`): a call, a mail, a text, another site and a new
-  tab, each to its own app. The iPhone's call, mail and text links are
-  check 5 below, by hand: their apps aren't in a Simulator.
-- **`screens` is shared CI's:** its devices are the settings'
-  `tauri.screens` (`xtask/src/main.rs`), each emulator on its own console
-  port beside the lanes'; its builds are `cargo xtask app-for`'s, which
-  the app lanes build with too.
-- **The site is the run's alone:** the app is built with its address (a
-  copy of the start page and the CSP's `connect-src`, merged by the CLI's
-  `--config`); `offline/index.html` and `tauri.conf.json` stay as they
-  are. Its `/up` must answer `ok` before anything is built. An emulator
-  reaches the Mac's `localhost` through `adb reverse`, a Simulator
-  directly. From another Mac, give the dev loop's Mac by its `.local`
-  name, the loop run with `BINDING=0.0.0.0`. The Android emulator resolves
-  no `.local` name, so its app gets the address this Mac resolves it to;
-  iOS keeps the name (App Transport Security refuses plain `http` to a
-  bare IP). An emulator the script starts is kept awake for the run.
-- **The Mac's app comes last,** built in debug at two window sizes,
-  `tauri.conf.json`'s own and its smallest: `macos-1280x800.png` and
-  `macos-360x480.png`, the window alone. The first run asks for Screen
-  Recording for the terminal (System Settings, Privacy & Security); over
-  ssh it's skipped. Windows is left out.
-- The pictures land in `src-tauri/target/screens/`, emptied first: each
-  device's `<device>-upright.png` and `<device>-sideways.png` at the page's
-  top, each emulator's `<device>-bottom.png` at the page's foot too. A
-  build's output is printed only when it fails.
-- A device this Mac lacks is skipped with a line. One another project has
-  up is used as it is and left running.
-- An emulator turns by itself. A Simulator has no command to turn or
-  scroll it: a plain run takes its upright picture alone, `--turn` waits
-  at each for it to be turned. iOS's foot is check 3 by hand.
-- A picture waits for the site (the Simulator's WebKit log, the emulator's
-  webview asked over its debugging socket) and, on an emulator, for the
-  screen to stop changing: after a turn or a swipe the webview is white a
-  while. `SCREENS_WAIT=120` for a slow site, the longest wait in seconds,
-  60 by default.
+- **The pictures** land in `src-tauri/target/screens/`, emptied first:
+  `<device>-upright.png` and `<device>-sideways.png`, an emulator's
+  `<device>-bottom.png` at the page's foot, the Mac's
+  `macos-1280x800.png` and `macos-360x480.png`.
+- **The site is the run's alone:** the app is built with its address, the
+  repo's files left as they are. Its `/up` must answer `ok` first. From
+  another Mac, give the dev loop's Mac by its `.local` name, the loop run
+  with `BINDING=0.0.0.0`.
+- **The Mac's app asks for Screen Recording** for the terminal at its first
+  run (System Settings, Privacy & Security); over ssh it's skipped.
+- **`SCREENS_WAIT=120` for a slow site,** the longest wait in seconds, 60
+  by default. A device this Mac lacks is skipped with a line.
 - **A fresh emulator meets Cloudflare's challenge with a box to tick,**
-  which only a person passes: the script skips that emulator and prints
-  the line that opens it with its window, to open the app and tick the box
-  once. The pass stays as a cookie. A Simulator passes by itself.
-- **A Simulator is photographed by its own screens** (`primary`, and the
-  iPhone Duo's `primary-1`), a dark one dropped: after a cold boot the Duo
-  stands folded, its larger screen black. If the app is gone by its
-  picture, the script opens it once more.
+  which only a person passes: the script prints the line that opens it with
+  its window. Once is enough.
 - **On the half-density emulators the camera's inset is twice a real
-  Pixel's,** at the top upright and on the camera's side turned: 108 CSS
-  px against a real Pixel 10's 54. The cutout is set in the real screen's
-  pixels (`adb shell dumpsys display | grep -i cutout`). The `-full` pair
-  shows it at its real size.
+  Pixel's.** The `-full` pair shows it at its real size.
 - **The emulator's window stays grey on macOS 27 without `-gpu
   swiftshader_indirect`.** Android runs; its screen isn't drawn.
-- A `cargo tauri ios dev` or `android dev` run leaves its device up too;
-  stop it first, since it holds the app's install.
+- A `cargo tauri ios dev` or `android dev` run leaves its device up and
+  holds the app's install: stop it first.
 
 1. **The start page:** "Connecting…", then the site. The network off
    before the start: "No internet connection"; back on: the site at once.
@@ -1694,19 +1000,16 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
    (`development.md`, "The app"): write down what each device shows.
 4. **On its side, both ways round:** the camera's side clear, the other
    side at the column's gap.
-5. **A link that leaves the site:** a tap on a phone number opens the
-   dialer, on a mail address the mail app, on another site the browser,
-   and the page is still there when you come back (`destination`,
-   `src-tauri/src/lib.rs`). **On the iPhone and iPad, a real tap only.**
-   WebKit drops a script's click on a link that opens a new tab as a
-   popup, before the app is asked, so it proves nothing either way.
+5. **A link that leaves the site, on the iPhone and iPad:** a phone number
+   opens the dialer, a mail address the mail app, another site the browser,
+   and the page is still there when you come back. **A real tap only:**
+   WebKit drops a script's click on a link that opens a new tab. Android's
+   are its app lane's tests.
 
 **Until `SITE` is a real site, the app built by hand stops at "The site
 isn't reachable right now"** (example.com has no `/up`). The pictures
-don't: they open the dev loop.
-
-The same wait with the site up: the webview's console (`development.md`,
-"The app").
+don't: they open the dev loop. The same wait with the site up: the
+webview's console (`development.md`, "The app").
 
 ### The app on Linux
 
