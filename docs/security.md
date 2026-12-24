@@ -37,7 +37,7 @@ updates it in the same commit.
 | A file uploaded to hurt the server | Only the avatar's route takes more than 64 KB, 10 MB at most, on the auth bucket; decoding is the check, a JPEG, PNG or WebP at most 6000 pixels a side, refused from its header where it would take more than about 144 MB decoded (a 16-bit picture), a PNG's colour profile and texts held to 16 MB before that check, off the async threads, four uploads read and made at once, the rest waiting before their bodies are read (about 1.7 GB at the peak, four animated WebPs at the largest sides; four slow senders can hold every place until the timeout); one avatar's save, or an account's deletion with its file, at a time and in a task of its own, so two saves never take each other's file; only the JPEG the server made is kept, named by its hash, so no name a visitor sends reaches the disk; written to a part file, synced to the disk, then renamed, so a power cut leaves no short file under its name, a failed write no part; only such names are served | `src/uploads.rs`, `src/controllers/account.rs`, `src/controllers/uploads.rs` | `src/uploads.rs`, `tests/requests/account.rs` |
 | Bypassing the CDN | Firewall to Cloudflare only, the origin key, dropped from Caddy's log | `production.md`, "Caddy's log" in the three deploy docs | by hand |
 | The box itself | SSH from one address, by key alone, three tries, no forwarding; the kernel drops faked senders and ICMP redirects and hides its addresses; one-time jobs off; the journal 30 days and at most 1 GB | `production.md`, "Firewall", "The box", "Log retention" | by hand (`journalctl -u ssh`, `sysctl`) |
-| Another service on the box | Each unit's database its own user's alone (`0700`, `0600`); no capabilities, an ordinary service's system calls and sockets, no link-local address (a cloud's metadata service); the app on loopback even without its `BINDING`; Caddy's admin API a socket only `caddy` and root reach, so no process reads the origin key or loads a config; Caddy itself behind the same walls, its certificates the only thing it writes; the app's ports, 5150 to 5159, opened by root and Caddy alone (nftables), so no other process on the box names its own `CF-Connecting-IP` to the rate limiter; Caddy passes that header on only from Cloudflare's addresses, so a process holding the origin key can't either | the units, "Caddy's admin socket", "Caddy's hardening", "Cloudflare's addresses" and "The app's ports on loopback" in `production.md`, `staging.md`, `dev-server.md`; `config/*.yaml` | `tests/config.rs`; by hand (`stat`, `systemctl is-active`, `ss -ltn`, `runuser -u nobody -- curl`) |
+| Another service on the box | Each unit's database its own user's alone (`0700`, `0600`), and root copies nothing in its folder: a deploy, a rollback and a restore do it as that user, so a link a taken app plants leads root nowhere; the copies off the box out of its reach (`production.md`, Backups); no capabilities, an ordinary service's system calls and sockets, no link-local address (a cloud's metadata service); the app on loopback even without its `BINDING`; Caddy's admin API a socket only `caddy` and root reach, so no process reads the origin key or loads a config; Caddy itself behind the same walls, its certificates the only thing it writes; the app's ports, 5150 to 5159, opened by root and Caddy alone (nftables), so no other process on the box names its own `CF-Connecting-IP` to the rate limiter; Caddy passes that header on only from Cloudflare's addresses, so a process holding the origin key can't either | the units, "Caddy's admin socket", "Caddy's hardening", "Cloudflare's addresses" and "The app's ports on loopback" in `production.md`, `staging.md`, `dev-server.md`; `config/*.yaml` | `tests/config.rs`; by hand (`stat`, `systemctl is-active`, `ss -ltn`, `runuser -u nobody -- curl`) |
 | Secrets when deployed | Production's mail account required, and refused at boot while empty or a placeholder, its security contact, domain (`server.host`) and mails' sender too; no signing key anywhere to leak | `src/deploy_checks.rs`, `config/*.yaml` | `src/deploy_checks.rs`, `tests/config.rs` |
 | Personal data in logs | No email address in any log line, and no token: a request is logged by its route; a failed mail by its kind and code alone, never the SMTP server's text, which can name the recipient (`send_now`, not Loco's `deliver_now`, which logs it); the journal keeps 30 days | `src/controllers/`, `src/middleware/request_log.rs`, `production.md` | `src/middleware/request_log.rs`, by hand |
 | A secret in a `Debug` | A typed password is `hashing::Password`, which prints `Password(..)` and never serialises; a link's token, a mailed code and the signed-in user's row print none, so a log line or a panic shows no secret | `src/hashing.rs`, `src/controllers/` | `tests/printed.rs`, `tests/one_job.rs` |
@@ -47,7 +47,7 @@ updates it in the same commit.
 | A link in the app opening a file or another app | The app hands the system only the schemes it names; any other goes nowhere | `src-tauri/src/lib.rs` | `src-tauri/src/lib.rs` |
 | A script in the app's page opening the camera | The app refuses every permission a page asks for, the camera and the microphone among them: with no hook of ours wry grants them on Apple's webview, which reads no `Permissions-Policy`; the picture field's "Take Photo" is the system's own picker | `src-tauri/src/lib.rs` (`watched`) | `src-tauri/src/lib.rs`; "Take Photo" by hand on an iPhone |
 | The app's session on another phone | Android's backup and its transfer to a new phone are off (`allowBackup`, `res/xml/data_extraction_rules.xml`); the iPhone's plugin marks the folders of the defaults and the webview's store and cookies out of its backup at every start (`isExcludedFromBackup`): the webview keeps the session's cookie | `src-tauri/gen/android/app/src/main/`, `src-tauri/app-mark/ios/Sources/AppMarkPlugin.swift` | `src-tauri/src/lib.rs` |
-| Known-vulnerable crates and npm packages | `cargo audit` over the four locks and `npm audit`, against the accepted list (shared CI's advisories, `ci/shared/src/advisories.rs`), with every suite run (`testing.md`, Advisories); the same advisories as a production deploy's gate, in `cargo xtask dist production` before its build (`production.md`), and in CI when Actions is on | `.cargo/audit.toml`, `.claude/deps.md` | the suite's `advisories` line, `dist production` |
+| Known-vulnerable crates and npm packages | `cargo audit` over the four locks and `npm audit`, against the accepted list (shared CI's advisories, `ci/shared/src/advisories.rs`), with every suite run (`testing.md`, Advisories); the same advisories as a production deploy's gate, in `cargo xtask dist production` before its build (`production.md`); GitHub's workflow, when Actions is on, audits the root lock alone | `.cargo/audit.toml`, `.claude/deps.md` | the suite's `advisories` line, `dist production` |
 
 ## The review of 2026-10-18
 
@@ -87,6 +87,28 @@ configs, the app, the dependencies.
 | 11 | `unsafe-libyaml` unmaintained, through Loco's YAML | **Accepted:** a warning, no advisory; re-check when Loco moves |
 | 12 | The vendored htmx and Alpine | **Checked:** no advisory found. Checked again before going live (below) |
 | 13 | Every allowed answer carried `x-ratelimit-limit` and `x-ratelimit-remaining`: a bot reads its tries left and paces itself just under the limit | **Fixed** (2026-11-02, from an islands app on this stack): only the 429 says how long to wait |
+
+## The review of 2026-12-24
+
+The commits of 17 to 24 December, and what they touch.
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | A PNG's colour profile unpacked to 512 MB before the size check | **Fixed:** held to 16 MB |
+| 2 | A copy of a browser's cookie outlived a new password made in that browser | **Fixed:** a new session secret |
+| 3 | A taken app became root at the next database rollback, through a link root's `cp` followed | **Fixed:** the app's user copies |
+| 4 | A taken box could have every off-box backup deleted in one night | **Fixed:** one night's file asked for by name |
+| 5 | A mail cut at 5 s lost the 30-minute limit | **Fixed:** its link and the wait last 10 minutes |
+| 6 | The iPhone app granted a page's script the camera | **Fixed:** every permission refused |
+| 7 | A restore brought closed sessions back | **Fixed:** closed again in the restore and the rollback |
+| 8 | The origin key's file readable by all for a moment | **Fixed:** made `0600` |
+| 9 | One visitor can hold the welcome mails | **Accepted** (below) |
+| 10 | A new welcome mail replaces a live link | **Accepted** (below) |
+| 11 | The workflow's sqlx install lost a space; it audits one lock of four | **Fixed:** the space, and this page's words |
+| 12 | Rollback brings back neither config nor secrets | **Fixed:** said in the deploy docs |
+| 13 | A new password's `Debug` printed the link's token | **Fixed**, the guard reads enums too |
+| 14 | Downloads without a checksum | **Fixed** for the Linux app's box, but rustup's script; the browsers' and the scan's are shared CI's |
+| 15 | The maintainer's address in every commit | The maintainer's call |
 
 ## Accepted risks
 
@@ -194,10 +216,11 @@ Nothing left of the template's domain, the security contact included:
 grep -n "example\.com" config/production.yaml
 ```
 
-No new advisories:
+No new advisories, in the four locks and npm (a production deploy's gate
+runs them again, `production.md`):
 
 ```bash
-cargo audit
+cargo audit && cargo audit --file src-tauri/Cargo.lock && cargo audit --file e2e/Cargo.lock && cargo audit --file xtask/Cargo.lock && npm audit
 ```
 
 The nonce CSP is there:

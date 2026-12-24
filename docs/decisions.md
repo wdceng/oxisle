@@ -347,6 +347,20 @@ moves to `tried-and-dropped.md`.
   `db.restore/`, owned by the app's user before it is put in place. By
   Rollback's line it stayed root's, which the app can't open, could meet
   an older database's `-wal`, and took the last deploy's way back.
+- 2026-12-24: **Root copies nothing in the app's folder** (the
+  maintainer's go): `db.prev/`, the database's rollback and a restore are
+  made as the app's user, root only stopping the unit and deleting. Root's
+  `cp` followed a link planted there, so a taken app became root at the
+  next rollback (reproduced in a container). A restore waits in root's own
+  folder until the unit is stopped. Rollback and restore close every
+  session, waiting sign-in and mailed link the older copy brings back.
+- 2026-12-24: **The off-box pull asks for one night's file by name**, with
+  a key that reads the backups' folder alone, in place of `rsync -a` of
+  the whole folder with root's key and a prune by the files' times: a
+  taken box could send seven newer files and have every real copy deleted
+  in one night. The first of each month is kept for a year too. Each
+  database is backed up by a run of its own, so one broken file stops no
+  other's.
 
 ## Islands
 

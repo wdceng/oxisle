@@ -80,7 +80,7 @@ cargo xtask dist production &&
 ssh <server> "mkdir -p /srv/app/prod/config" &&
 ssh <server> "systemctl stop app-prod" &&
 ssh <server> "cd /srv/app/prod && { [ -f app ] && cp app app.prev; [ -f hash.txt ] && cp hash.txt hash.txt.prev; [ -d site ] && rm -rf site.prev && mv site site.prev; true; }" &&
-ssh <server> "[ -d /var/lib/app-prod ] || exit 0; cd /var/lib/app-prod && rm -rf db.prev && mkdir -m 700 db.prev && { cp -p app_production.sqlite* db.prev/ 2>/dev/null; true; }" &&
+ssh <server> "[ -d /var/lib/app-prod ] || exit 0; cd /var/lib/app-prod && rm -rf db.prev && runuser -u app-prod -- sh -c 'umask 077 && mkdir db.prev && { cp -p app_production.sqlite* db.prev/ 2>/dev/null; true; }'" &&
 scp dist/app <server>:/srv/app/prod/app &&
 scp dist/hash.txt <server>:/srv/app/prod/hash.txt &&
 scp -r dist/site <server>:/srv/app/prod/ &&
@@ -102,13 +102,16 @@ ssh <server> "journalctl -u app-prod -f"
 - A failing step stops the chain. A failed build never touches the server.
 - **A chain cut during the uploads is rolled back first** (Rollback, its
   second line), then run again. Run again straight away, it would keep the
-  half-sent binary as the way back.
+  half-sent binary as the way back. Rollback brings back neither the config
+  nor the secrets: cut in its last two uploads, send both files again.
 - `--release` is a full, slow build every time. glibc 2.31 is the oldest
   the binary needs (Step 0); `target/zig` keeps this build apart from the
   Mac's own.
 - The previous deploy is kept as `*.prev` for the rollback below, the
   database as `/var/lib/app-prod/db.prev/`, copied while the app is
   stopped (its `-wal` and `-shm` with it).
+- **Root copies nothing in the app's folder:** the app's user does, since
+  root would follow a link a taken app left there.
 - **`db.prev/` is no backup:** one generation on the same disk (Backups,
   below). The uploads' folder is neither copied nor rolled back.
 - `hash.txt` must travel with the binary and match `site/`, or the app
@@ -116,11 +119,12 @@ ssh <server> "journalctl -u app-prod -f"
 
 ### Rollback
 
-Only past a deploy that ran a new migration, first the database back; it
-lists the files put back and leaves the app stopped for the next line:
+Only past a deploy that ran a new migration, first the database back, every
+session, waiting sign-in and mailed link in it closed; it lists the files
+put back and leaves the app stopped for the next line:
 
 ```bash
-ssh <server> 'cd /var/lib/app-prod && if [ -s db.prev/app_production.sqlite ]; then systemctl stop app-prod && rm -rf db.bad && mkdir -m 700 db.bad && mv app_production.sqlite* db.bad/ && cp -p db.prev/* . && ls -l app_production.sqlite*; else echo "database rollback: nothing changed"; fi'
+ssh <server> 'cd /var/lib/app-prod && if command -v sqlite3 >/dev/null && runuser -u app-prod -- test -s db.prev/app_production.sqlite; then systemctl stop app-prod && rm -rf db.bad && runuser -u app-prod -- sh -c "umask 077 && mkdir db.bad && mv app_production.sqlite* db.bad/ && cp -p db.prev/app_production.sqlite* . && sqlite3 app_production.sqlite \"DELETE FROM sessions; DELETE FROM sign_ins; UPDATE users SET reset_token = NULL, reset_sent_at = NULL, email_verification_token = NULL, email_verification_sent_at = NULL, magic_link_token = NULL, magic_link_expiration = NULL;\" && ls -l app_production.sqlite*"; else echo "database rollback: nothing changed"; fi'
 ```
 
 The binary, `hash.txt` and `site/` back; it prints the unit's status:
@@ -133,6 +137,12 @@ ssh <server> 'cd /srv/app/prod && if [ -f app.prev ] && [ -f hash.txt.prev ] && 
 - **An older binary refuses a database with a migration it doesn't
   know,** hence the database first. Accounts made since the deploy are not
   in the old copy; `db.bad/` keeps them.
+- **Passwords, roles and deletions since the copy are undone:** a changed
+  password is the old one again, an admin taken off is one again, a
+  deleted account is back. Do them again.
+- The first line says `nothing changed`: the box has no `sqlite3`
+  (Backups), or `db.prev/` is missing or root's, made by a
+  deploy before 2026-12-24.
 - The second line says `nothing changed` and the first ran: start the app
   again, `systemctl start app-prod`.
 
@@ -894,7 +904,7 @@ Every night at 02:30 UTC, before the restart, a timer backs up every app
 database on the box, each environment's, with its uploads' folder:
 `.backup` as the database's own user, then `age`-encrypted to a public key
 whose private half never touches the box, seven nights kept. Then a
-machine off the box pulls them.
+machine off the box pulls that night's.
 
 The key pair, made once on your own machine, never on the box; it prints
 the public key, `age1…`:
@@ -926,20 +936,26 @@ ssh <server> -t "nano /usr/local/sbin/app-backup"
 set -euo pipefail
 out=/var/backups/app
 day=$(date -u +%F)
-mkdir -p -m 700 "$out"
-rm -f "$out"/*.part
-for db in /var/lib/app-*/app_*.sqlite; do
-  dir=$(dirname "$db")
-  env=$(basename "$dir")
-  rm -f "$dir/backup.sqlite"
-  runuser -u "$(stat -c %U "$db")" -- sqlite3 "$db" ".backup $dir/backup.sqlite"
-  extra=
-  [ -d "$dir/uploads" ] && extra=uploads
-  { tar -C "$dir" -cf - backup.sqlite $extra || [ $? -eq 1 ]; } | age -R /etc/app-backup.pub > "$out/$env-$day.tar.age.part"
-  mv "$out/$env-$day.tar.age.part" "$out/$env-$day.tar.age"
-  rm -f "$dir/backup.sqlite"
-done
-find "$out" -name '*.tar.age' -mtime +6 -delete
+if [ $# -eq 0 ]; then
+  mkdir -p -m 700 "$out"
+  rm -f "$out"/*.part
+  failed=0
+  for db in /var/lib/app-*/app_*.sqlite; do
+    "$0" "$db" || { echo "no backup of $db" >&2; failed=1; }
+  done
+  find "$out" -name '*.tar.age' -mtime +6 -delete
+  exit "$failed"
+fi
+db=$1
+dir=$(dirname "$db")
+env=$(basename "$dir")
+rm -f "$dir/backup.sqlite"
+runuser -u "$(stat -c %U "$db")" -- sqlite3 "$db" ".backup $dir/backup.sqlite"
+extra=
+[ -d "$dir/uploads" ] && extra=uploads
+{ tar -C "$dir" -cf - backup.sqlite $extra || [ $? -eq 1 ]; } | age -R /etc/app-backup.pub > "$out/$env-$day.tar.age.part"
+mv "$out/$env-$day.tar.age.part" "$out/$env-$day.tar.age"
+rm -f "$dir/backup.sqlite"
 ```
 
 Its unit:
@@ -982,12 +998,76 @@ night's files:
 ssh <server> "chmod 700 /usr/local/sbin/app-backup && systemctl daemon-reload && systemctl enable --now app-backup.timer && systemctl start app-backup && systemctl list-timers app-backup --no-pager && ls -l /var/backups/app"
 ```
 
-Off the box, every night after 02:30, on a machine of the maintainer's
-choice (`<backup-folder>` there, a placeholder until it is picked): the
-copies pulled, `0600`, the newest seven of each environment kept:
+Off the box, on a machine of the maintainer's choice (`<backup-folder>`
+there, a placeholder until it is picked), the copies are pulled with a key
+that reads that one folder and nothing else. The key, made on that machine;
+it prints the public half:
 
 ```bash
-rsync -a <server>:/var/backups/app/ <backup-folder>/ && chmod 600 <backup-folder>/*.tar.age && for e in app-prod app-stg app-dev; do ls -1t <backup-folder>/$e-*.tar.age 2>/dev/null | tail -n +8 | xargs rm -f --; done
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/app-backup && cat ~/.ssh/app-backup.pub
+```
+
+On the box, one more line in root's keys, that public half after the
+command:
+
+```bash
+ssh <server> -t "nano /root/.ssh/authorized_keys"
+```
+
+```text
+restrict,command="/usr/bin/rrsync -ro /var/backups/app" ssh-ed25519 AAAA… app-backup
+```
+
+On that machine, the box under a name of its own:
+
+```bash
+nano ~/.ssh/config
+```
+
+```text
+Host app-backup
+  HostName <the server's address>
+  User root
+  IdentityFile ~/.ssh/app-backup
+  IdentitiesOnly yes
+```
+
+The pull:
+
+```bash
+nano ~/app-pull
+```
+
+```bash
+#!/bin/bash
+set -uo pipefail
+umask 077
+to=<backup-folder>
+day=$(date -u +%F)
+failed=0
+for env in app-prod app-stg app-dev; do
+  file=$env-$day.tar.age
+  rsync --ignore-existing "app-backup:$file" "$to/"
+  if [ -s "$to/$file" ]; then chmod 600 "$to/$file"; else echo "no backup came: $file" >&2; failed=1; fi
+  names=$(cd "$to" && ls | grep -E "^$env-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.age$" | sort -r)
+  { grep -v -e '-01\.tar\.age$' <<< "$names" | tail -n +8; grep -e '-01\.tar\.age$' <<< "$names" | tail -n +13; } |
+    while read -r old; do rm -f "$to/$old"; done
+done
+exit "$failed"
+```
+
+Run once by hand, then every night after 02:30 UTC by that machine's own
+timer; it prints the night's files, and exits 1 naming each that did not
+come:
+
+```bash
+chmod 700 ~/app-pull && ~/app-pull && ls -l <backup-folder>
+```
+
+The key opens nothing but that folder: it prints a refusal, never `root`:
+
+```bash
+ssh app-backup whoami
 ```
 
 A restore tried, on the machine with the private key; it prints `ok` and
@@ -1002,28 +1082,43 @@ a quarter.
 
 - **As the database's own user,** so SQLite never leaves a root-owned
   `-shm` the app can't open.
-- **The box holds no key to the copies off it:** they are pulled, so a
-  taken box can't delete them.
-- A failed night shows in `systemctl status app-backup --no-pager`; the
-  timer runs a missed night at the next boot (`Persistent=true`).
+- **A taken box can't touch the copies already off it:** the machine asks
+  for tonight's name alone, replaces no file it has, and deletes by the
+  dates in the names it gave. The box can still send a bad file each night,
+  so the first of each month is kept for a year beside the last seven, and
+  only a restore tried proves a copy.
+- **A night that did not come must reach you:** have that machine's timer
+  mail or notify on the pull's exit 1.
+- `rrsync` comes with Debian 11's and Ubuntu 22.04's `rsync` and newer, on
+  the box too: `apt install -y rsync`. The firewall lets SSH in from one
+  address (Firewall): the machine pulls from there, or gets a line of its
+  own.
+- Each database is backed up by a run of its own, so a broken one stops no
+  other. A failed night shows in `systemctl status app-backup --no-pager`;
+  the timer runs a missed night at the next boot (`Persistent=true`).
 - **tar may say a file changed as it read it:** a picture replaced that
   minute. The night's archive is still kept, the database in it whole.
 
 A real restore, in two lines. The archive opened on the machine with the
-private key and sent to a folder of its own beside the live database; it
-lists what came:
+private key and sent to root's own folder on the box, the app still
+running; it prints the database in it, with its size:
 
 ```bash
-age -d -i <backup-key-file> <backup-folder>/app-prod-<date>.tar.age | ssh <server> 'cd /var/lib/app-prod && rm -rf db.restore && mkdir -m 700 db.restore && tar -C db.restore -xf - && ls -l db.restore'
+age -d -i <backup-key-file> <backup-folder>/app-prod-<date>.tar.age | ssh <server> 'umask 077 && mkdir -p /var/backups/app && cat > /var/backups/app/restore.tar && tar -tvf /var/backups/app/restore.tar backup.sqlite'
 ```
 
-Only once that line ended without an error, put in place; it prints the
-unit's status:
+Only once that line ended without an error, put in place, every session,
+waiting sign-in and mailed link in it closed; it prints the unit's status:
 
 ```bash
-ssh <server> 'cd /var/lib/app-prod && if [ -s db.restore/backup.sqlite ]; then chown -R app-prod:app-prod db.restore && chmod 600 db.restore/backup.sqlite && systemctl stop app-prod && rm -rf db.bad uploads.bad && mkdir -m 700 db.bad && { ! ls app_production.sqlite* >/dev/null 2>&1 || mv app_production.sqlite* db.bad/; } && mv db.restore/backup.sqlite app_production.sqlite && { [ ! -d db.restore/uploads ] || { { [ ! -d uploads ] || mv uploads uploads.bad; } && mv db.restore/uploads uploads; }; } && rm -rf db.restore && systemctl start app-prod && systemctl status app-prod --no-pager; else echo "restore: nothing changed"; fi'
+ssh <server> 'cd /var/lib/app-prod && if command -v sqlite3 >/dev/null && tar -tf /var/backups/app/restore.tar backup.sqlite >/dev/null; then systemctl stop app-prod && rm -rf db.bad uploads.bad db.restore && runuser -u app-prod -- sh -c "umask 077 && mkdir db.bad db.restore && tar -C db.restore -xf - && [ -s db.restore/backup.sqlite ] && { ! ls app_production.sqlite* >/dev/null 2>&1 || mv app_production.sqlite* db.bad/; } && mv db.restore/backup.sqlite app_production.sqlite && { [ ! -d db.restore/uploads ] || { { [ ! -d uploads ] || mv uploads uploads.bad; } && mv db.restore/uploads uploads; }; } && sqlite3 app_production.sqlite \"DELETE FROM sessions; DELETE FROM sign_ins; UPDATE users SET reset_token = NULL, reset_sent_at = NULL, email_verification_token = NULL, email_verification_sent_at = NULL, magic_link_token = NULL, magic_link_expiration = NULL;\"" < /var/backups/app/restore.tar && rm -rf db.restore /var/backups/app/restore.tar && systemctl start app-prod && systemctl status app-prod --no-pager; else echo "restore: nothing changed"; fi'
 ```
 
+- **Passwords, roles and deletions since that night are undone:** a changed
+  password is the old one again, an admin taken off is one again, a
+  deleted account is back. Do them again.
+- `restore.tar` is the database unencrypted, for root alone: the second
+  line deletes it. Not going on? Delete it by hand.
 - What was live is in `db.bad/` and `uploads.bad/`: delete both once the
   site is right. `db.prev/`, the last deploy's copy, is left alone.
 - Another environment: its own folder, unit, user and database name in
@@ -1094,10 +1189,12 @@ addresses.
 Once per server, one key for every site on it. Create the key and the
 snippet on the box; it prints the file's mode and owner, `640 root:caddy`,
 never the key. Where the key is already there it says so and changes
-nothing: go on to the Cloudflare rule below.
+nothing: go on to the Cloudflare rule below. Another mode or owner there is
+a run cut half way: delete the file and run it again, before the key is in
+Cloudflare.
 
 ```bash
-ssh <server> 'if [ -e /etc/caddy/origin-check.caddy ]; then echo "origin key: already there, nothing changed"; else K=$(openssl rand -hex 32) && printf "(origin_check) {\n\t@no_key not header X-Origin-Key %s\n\tabort @no_key\n}\n" "$K" > /etc/caddy/origin-check.caddy && chown root:caddy /etc/caddy/origin-check.caddy && chmod 640 /etc/caddy/origin-check.caddy && stat -c "%a %U:%G" /etc/caddy/origin-check.caddy; fi'
+ssh <server> 'if [ -e /etc/caddy/origin-check.caddy ]; then echo "origin key: already there, nothing changed" && stat -c "%a %U:%G" /etc/caddy/origin-check.caddy; else umask 077 && K=$(openssl rand -hex 32) && printf "(origin_check) {\n\t@no_key not header X-Origin-Key %s\n\tabort @no_key\n}\n" "$K" > /etc/caddy/origin-check.caddy && chown root:caddy /etc/caddy/origin-check.caddy && chmod 640 /etc/caddy/origin-check.caddy && stat -c "%a %U:%G" /etc/caddy/origin-check.caddy; fi'
 ```
 
 Then add `import /etc/caddy/origin-check.caddy` near the top of
