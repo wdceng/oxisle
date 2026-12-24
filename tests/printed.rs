@@ -6,7 +6,10 @@
 use app::{
     controllers::{auth::ResetParams, login, reset, signed::Signed, verify},
     hashing::Password,
-    models::{_entities::users, sessions::Session},
+    models::{
+        _entities::users,
+        sessions::{NewPassword, Session},
+    },
     views::auth::LoginResponse,
 };
 use chrono::{DateTime, Utc};
@@ -60,6 +63,19 @@ fn a_mailed_code_never_prints() {
 fn a_reset_links_token_never_prints() {
     let token = SECRET.to_owned();
     hidden(&format!("{:?}", reset::Link { token }));
+}
+
+#[test]
+fn a_new_passwords_token_and_secret_never_print() {
+    let set = NewPassword::Set { token: SECRET };
+    hidden(&format!("{set:?}"));
+    let changed = NewPassword::Changed {
+        kept: 3,
+        secret: SECRET,
+    };
+    let printed = format!("{changed:?}");
+    hidden(&printed);
+    assert_eq!(printed, "Changed { kept: 3, .. }");
 }
 
 #[test]

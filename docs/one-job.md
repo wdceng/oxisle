@@ -66,8 +66,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The person told their password changed: the account page's or the reset link's | `AuthMailer::password_changed`, `PasswordChangedMail` | `src/mailers/auth.rs`, `src/views/mail.rs` |
 | A code drawn, two digests compared | `secret::drawn`, `secret::same` | `src/secret.rs` |
 | What a user may do; a page for one role. Another role's request is a 403, the error page's | `Role` (`users.role`, read by SQLx); the extractor `Admin`, one an app adds a role | `src/models/roles.rs`, `src/controllers/signed.rs` |
-| Asking for the password before a sensitive step, unless the person proved who they are within 15 minutes | `Session::proven`, `Session::prove` (`PROVEN_MINUTES`) | `src/models/sessions.rs` |
-| A password asked again in a session: counted per account, the wait, the owner mailed at the fifth, the session proven when right. Guarded | `Signed::confirm_password` (`Confirmed`), `AuthMailer::password_failures`, `PasswordFailuresMail` | `src/controllers/signed.rs`, `src/mailers/auth.rs`, `src/views/mail.rs` |
+| Asking for the password before a sensitive step, unless the person proved who they are within 15 minutes | `Session::proven` (`PROVEN_MINUTES`), proven by the sign-in and a new password | `src/models/sessions.rs` |
+| A password asked again in a session: counted per account, the wait, the owner mailed at the fifth. Guarded | `Signed::confirm_password` (`Confirmed`), `AuthMailer::password_failures`, `PasswordFailuresMail` | `src/controllers/signed.rs`, `src/mailers/auth.rs`, `src/views/mail.rs` |
 | Sign up: the form, "check your mail" | `RegisterForm`, `RegisterSent`; the address `register::PATH` | `src/views/register.rs`, `src/controllers/register.rs` |
 | A forgotten password: the form that mails the reset link | `ForgotForm`, `ForgotSent`; the address `forgot::PATH` | `src/views/forgot.rs`, `src/controllers/forgot.rs` |
 | A link's 44px tap target, the shell's own links too. Guarded (`every_small_link_is_a_tap_target`) | `tap_target!` | `src/views/classes.rs` |

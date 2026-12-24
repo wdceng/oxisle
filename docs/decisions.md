@@ -972,6 +972,13 @@ moves to `tried-and-dropped.md`.
   signed in isn't asked again, and the code, an app or a passkey can prove
   it later. A session's last use is written once in five minutes, not on
   every request. As an islands app on this stack has it.
+- 2026-12-24: **A new password gives this browser a new session secret,**
+  and "Sign out every other browser" too (`Session::renew`). The secret
+  stayed before, so a copy of the browser's own cookie lived on up to 12
+  hours, on no list, and could delete the account for 15 minutes (ASVS
+  5.0, 7.2.4). The button is always there, since a copy shows as no other
+  browser. A right password typed again no longer proves the session: the
+  proof would hold for the copy too.
 - 2026-11-04: **An admin signs in with a second step,** six digits by
   mail after the password, as an islands app on this stack asks of its
   staff; a member signs in with the password alone, unless they add an

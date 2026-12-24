@@ -19,7 +19,7 @@ use serial_test::serial;
 use super::{
     html::assert_field_refused,
     mails::{assert_from_the_configured_sender, subject, unfolded},
-    prepare_data::{PASSWORD, WantsPage, session_cookie, signs_in, user},
+    prepare_data::{PASSWORD, WantsPage, cookie_from, session_cookie, signs_in, user},
 };
 
 const EMAIL: &str = "account@example.com";
@@ -330,11 +330,75 @@ async fn a_password_asked_again_waits_after_five_and_tells_the_owner() {
     .await;
 }
 
-/// A right password asked again proves the session: the deletion that
-/// follows asks for none.
+/// A copy of this browser's cookie is signed out with the other browsers,
+/// by a new password and by "Sign out every other browser": the browser
+/// itself gets a new one. With no other browser listed the button is there
+/// all the same, as a copy is not listed.
 #[tokio::test]
 #[serial]
-async fn a_right_password_asked_again_proves_the_session() {
+async fn a_copied_cookie_is_signed_out_with_the_rest() {
+    request::<App, _, _>(|request, ctx| async move {
+        user(&ctx, EMAIL, true).await;
+        let mut here = session_cookie(&request, EMAIL, MAC).await;
+        let page = request
+            .get("/account")
+            .add_header("cookie", here.clone())
+            .await;
+        assert!(
+            page.text().contains("Sign out every other browser"),
+            "one browser listed"
+        );
+
+        for (path, form, status) in [
+            (
+                "/account/password",
+                serde_json::json!({ "current": PASSWORD, "password": "a-new-password" }),
+                200,
+            ),
+            ("/account/browsers/close-others", serde_json::json!({}), 303),
+        ] {
+            let copied = here.clone();
+            let done = request
+                .post(path)
+                .add_header("cookie", here)
+                .form(&form)
+                .await;
+            assert_eq!(done.status_code(), status, "{path}");
+            here = cookie_from(&done);
+            assert_ne!(here, copied, "{path}: a new cookie");
+
+            let page = request
+                .get("/account")
+                .add_header("cookie", here.clone())
+                .await;
+            assert_eq!(page.status_code(), 200, "{path}: this browser stays");
+            let stale = request
+                .get("/account")
+                .add_header("cookie", copied.clone())
+                .wants_page()
+                .await;
+            assert_eq!(stale.status_code(), 303, "{path}: the copy signed out");
+            assert_eq!(stale.header("location"), "/login", "{path}");
+            // The session is proven, so a deletion asks for no password.
+            request
+                .post("/account/delete")
+                .add_header("cookie", copied)
+                .form(&serde_json::json!({}))
+                .await;
+            assert!(
+                users::Model::find_by_email(&ctx.db, EMAIL).await.is_ok(),
+                "{path}: the copy deleted the account"
+            );
+        }
+    })
+    .await;
+}
+
+/// A right password asked again answers its own form alone: a deletion
+/// that follows asks again, as a copy of the cookie would delete with it.
+#[tokio::test]
+#[serial]
+async fn a_right_password_asked_again_proves_nothing_after_it() {
     request::<App, _, _>(|request, ctx| async move {
         let user = user(&ctx, EMAIL, true).await;
         let here = session_cookie(&request, EMAIL, MAC).await;
@@ -348,7 +412,7 @@ async fn a_right_password_asked_again_proves_the_session() {
         .execute(pool)
         .await
         .expect("proved an hour ago");
-        // Right, then the new password's rule refuses it: the proof stays.
+        // Right, then the new password's rule refuses it.
         let short = request
             .post("/account/password")
             .add_header("cookie", here.clone())
@@ -360,12 +424,19 @@ async fn a_right_password_asked_again_proves_the_session() {
             0,
             "a right one is no failure"
         );
-        let deleted = request
+        let asked = request
             .post("/account/delete")
             .add_header("cookie", here)
             .form(&serde_json::json!({}))
             .await;
-        assert_eq!(deleted.status_code(), 303, "{}", deleted.text());
+        assert_eq!(asked.status_code(), 400);
+        assert!(
+            asked
+                .text()
+                .contains("Type your password to delete the account."),
+            "{}",
+            asked.text()
+        );
     })
     .await;
 }

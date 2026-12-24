@@ -2337,9 +2337,9 @@ fn a_password_is_read_as_text_in_its_homes_alone() {
 /// and its links' tokens).
 const SECRET_FIELDS: [&str; 5] = ["token:", "code:", "secret:", "key:", "users::Model"];
 
-/// A struct holding a secret writes its own `Debug`, which leaves the
-/// secret out (`tests/printed.rs`, a test each); as an islands app on this
-/// stack keeps them (2026-12-08). The generated entities aside.
+/// A struct or an enum holding a secret writes its own `Debug`, which
+/// leaves the secret out (`tests/printed.rs`, a test each); as an islands
+/// app on this stack keeps them (2026-12-08). The generated entities aside.
 #[test]
 fn no_derived_debug_prints_a_secret() {
     let mut found = Vec::new();
@@ -2350,9 +2350,12 @@ fn no_derived_debug_prints_a_secret() {
         let mut derived = false;
         let mut inside = false;
         for (number, line) in code_lines(&text) {
+            // The type's own closing brace, at the margin; a variant's is
+            // indented.
+            let ends = line.trim_end() == "}";
             let line = line.trim();
             if inside {
-                if line == "}" {
+                if ends {
                     inside = false;
                 } else if SECRET_FIELDS.iter().any(|field| line.contains(field)) {
                     found.push(format!("src/{relative}:{number}: {line}"));
@@ -2360,14 +2363,16 @@ fn no_derived_debug_prints_a_secret() {
             } else if line.starts_with("#[derive(") {
                 derived = line.contains("Debug");
             } else if !line.starts_with("#[") {
-                inside = derived && line.contains("struct ") && line.ends_with('{');
+                inside = derived
+                    && (line.contains("struct ") || line.contains("enum "))
+                    && line.ends_with('{');
                 derived = false;
             }
         }
     }
     assert!(
         found.is_empty(),
-        "a secret in a struct that derives `Debug`; write its `Debug` without it, with a test in tests/printed.rs:\n{}",
+        "a secret in a type that derives `Debug`; write its `Debug` without it, with a test in tests/printed.rs:\n{}",
         found.join("\n")
     );
 }

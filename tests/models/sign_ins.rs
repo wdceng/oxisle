@@ -11,7 +11,7 @@ use app::{
         sign_ins::{Checked, SignIn},
         users,
     },
-    sql,
+    secret, sql,
 };
 use chrono::{Duration, Utc};
 use loco_rs::testing::prelude::*;
@@ -42,7 +42,10 @@ async fn no_sign_in_opens_after_a_new_password() {
         .expect("written")
         .expect("a session");
 
-    let how = NewPassword::Changed { kept: kept.id };
+    let how = NewPassword::Changed {
+        kept: kept.id,
+        secret: &secret::fresh(),
+    };
     let set = Session::set_password(pool, checked.id, &"a-new-password".into(), how)
         .await
         .expect("set");
@@ -126,9 +129,10 @@ async fn a_code_for_a_sign_in_closed_meanwhile_counts_nothing() {
         .await
         .expect("opened")
         .expect("a session");
-    Session::close_other_ways_in(pool, id, kept.id)
+    let closed = Session::close_other_ways_in(pool, id, kept.id, &secret::fresh())
         .await
         .expect("closed");
+    assert!(closed, "the kept session is open");
 
     let checked = sign_in.check(pool, &secret, &code).await.expect("checked");
     assert_eq!(checked, Checked::Gone);

@@ -120,14 +120,7 @@ pub async fn every_page(ctx: &AppContext) -> Vec<(String, String)> {
         .form(&sign_in(&admin.email, PASSWORD))
         .await;
     assert_eq!(res.status_code(), 303, "the password step");
-    let signin = res
-        .header("set-cookie")
-        .to_str()
-        .expect("a cookie")
-        .split(';')
-        .next()
-        .expect("the pair")
-        .to_owned();
+    let signin = cookie_from(&res);
     let res = server
         .get("/login/code")
         .wants_page()
@@ -230,6 +223,12 @@ pub async fn session_cookie(
         .form(&sign_in(email, PASSWORD))
         .await;
     assert_eq!(res.status_code(), 303, "signed in: {}", res.text());
+    cookie_from(&res)
+}
+
+/// The `Cookie` header a browser sends after `res`, from its first
+/// `Set-Cookie`.
+pub fn cookie_from(res: &axum_test::TestResponse) -> String {
     let set = res.header("set-cookie");
     let set = set.to_str().expect("a cookie");
     set.split(';').next().expect("the pair").to_string()
