@@ -10,7 +10,7 @@ use crate::{
         login,
         verify::{PATH, RESEND},
     },
-    models::users::{EMAIL_VERIFICATION_EXPIRATION_HOURS, LINK_MAIL_MINUTES},
+    models::{links::LINK_MAIL_MINUTES, users::EMAIL_VERIFICATION_EXPIRATION_HOURS},
     views::{
         layout::{APP_NAME, BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, Notice, TITLE},
         pages,

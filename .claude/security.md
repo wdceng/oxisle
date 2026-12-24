@@ -4,7 +4,7 @@ Read by `/security-audit`. The routes: `CARGO_TARGET_DIR=target/claude cargo loc
 
 ## Areas
 
-1. **Sign-in and sessions**: `src/controllers/{login,register,verify,forgot,reset,account}.rs`; `src/models/{users,sessions,sign_ins,auth_events,roles}.rs`; `src/cookies.rs`, `src/secret.rs`, `src/hashing.rs`; the auth buckets in `src/middleware/rate_limit.rs`; Loco's JWT API unmounted (`src/controllers/auth.rs`, kept compiled).
+1. **Sign-in and sessions**: `src/controllers/{login,register,verify,forgot,reset,account}.rs`; `src/models/{users,links,sessions,sign_ins,auth_events,roles}.rs`; `src/cookies.rs`, `src/secret.rs`, `src/hashing.rs`; the auth buckets in `src/middleware/rate_limit.rs`; Loco's JWT API unmounted (`src/controllers/auth.rs`, kept compiled).
 2. **The public side**: no shop. The token pages (`/verify`, `/reset`, `render_token_page`), the 404 fallback (`not_found.rs`, `src/middleware/error_page.rs`), `/up`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/.well-known/security.txt`, the manifest.
 3. **The staff side**: no back office yet. The checks every post goes through: `Signed` and `Admin` (`src/controllers/signed.rs`), the `CrossSite` layer on every route (`src/middleware/cross_site.rs`); the canaries in `tests/requests/canaries.rs`. The avatar upload: `src/uploads.rs`, `src/controllers/uploads.rs`.
 4. **The browser and the app**: Leptos's escaping, the islands (`src/islands.rs`, `src/islands/`), the two helpers in `public/js/`, htmx's config (`src/views/layout.rs`); the app in `src-tauri/` (no capabilities file: the page calls nothing; `src/lib.rs`, the schemes handed to the system).

@@ -15,7 +15,7 @@ use loco_rs::{config::WorkerMode, prelude::*};
 use crate::{
     after,
     app::stored_with,
-    models::users::{self, Link},
+    models::{links::Link, users},
     settings::{Settings, site_address},
     sql,
     views::{

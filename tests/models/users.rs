@@ -1,7 +1,10 @@
 use app::{
     app::App,
     mailers::auth::AuthMailer,
-    models::users::{self, Model, RegisterParams},
+    models::{
+        links::{self, Link},
+        users::{self, Model, RegisterParams},
+    },
 };
 use chrono::{Duration, offset::Local};
 use insta::assert_debug_snapshot;
@@ -279,7 +282,7 @@ async fn a_new_link_goes_once_in_its_minutes() {
         .await
         .expect("the user");
 
-    for link in [users::Link::Reset, users::Link::Verification] {
+    for link in [Link::Reset, Link::Verification] {
         let first = Model::renew_link(pool, user.id, link)
             .await
             .expect("written");
@@ -292,11 +295,11 @@ async fn a_new_link_goes_once_in_its_minutes() {
     let row = Model::find_by_pid(&ctx.db, "11111111-1111-1111-1111-111111111111")
         .await
         .expect("the user");
-    let past = Local::now() - Duration::minutes(users::LINK_MAIL_MINUTES + 1);
+    let past = Local::now() - Duration::minutes(links::LINK_MAIL_MINUTES + 1);
     let mut active = row.into_active_model();
     active.reset_sent_at = ActiveValue::set(Some(past.into()));
     active.update(&ctx.db).await.expect("moved into the past");
-    let token = Model::renew_link(pool, user.id, users::Link::Reset)
+    let token = Model::renew_link(pool, user.id, Link::Reset)
         .await
         .expect("written")
         .expect("a new link");
@@ -306,12 +309,12 @@ async fn a_new_link_goes_once_in_its_minutes() {
     let row = Model::find_by_pid(&ctx.db, "11111111-1111-1111-1111-111111111111")
         .await
         .expect("the user");
-    let lately = Local::now() - Duration::minutes(users::LINK_MAIL_MINUTES - 1);
+    let lately = Local::now() - Duration::minutes(links::LINK_MAIL_MINUTES - 1);
     let mut active = row.into_active_model();
     active.reset_sent_at = ActiveValue::set(Some(lately.into()));
     active.update(&ctx.db).await.expect("moved");
     assert_eq!(
-        Model::renew_link(pool, user.id, users::Link::Reset)
+        Model::renew_link(pool, user.id, Link::Reset)
             .await
             .expect("asked"),
         None
@@ -337,14 +340,14 @@ async fn a_link_whose_mail_failed_is_taken_back() {
         .await
         .expect("the user");
 
-    for link in [users::Link::Reset, users::Link::Verification] {
+    for link in [Link::Reset, Link::Verification] {
         let token = Model::renew_link(pool, user.id, link)
             .await
             .expect("written")
             .expect("a link");
         let sent = match link {
-            users::Link::Reset => AuthMailer::forgot_password(&ctx, &user, &token).await,
-            users::Link::Verification => AuthMailer::send_welcome(&ctx, &user, &token).await,
+            Link::Reset => AuthMailer::forgot_password(&ctx, &user, &token).await,
+            Link::Verification => AuthMailer::send_welcome(&ctx, &user, &token).await,
         };
         assert!(sent.is_err(), "{link:?}: the mail failed");
         let next = Model::renew_link(pool, user.id, link)
@@ -390,7 +393,7 @@ async fn a_link_whose_mail_was_cut_stays_a_while() {
         .await
         .expect("the user");
     let mut tokens = Vec::new();
-    for link in [users::Link::Reset, users::Link::Verification] {
+    for link in [Link::Reset, Link::Verification] {
         let token = Model::renew_link(pool, user.id, link).await.expect("asked");
         tokens.push(token.expect("a link"));
     }
@@ -408,7 +411,7 @@ async fn a_link_whose_mail_was_cut_stays_a_while() {
     Model::find_by_verification_token(&ctx.db, &tokens[1])
         .await
         .expect("the verification link works");
-    let held = Duration::minutes(users::LINK_MAIL_MINUTES - users::CUT_LINK_MINUTES);
+    let held = Duration::minutes(links::LINK_MAIL_MINUTES - links::CUT_LINK_MINUTES);
     for sent_at in [row.reset_sent_at, row.email_verification_sent_at] {
         let ago = Local::now() - sent_at.expect("a time").with_timezone(&Local);
         assert!(

@@ -29,7 +29,7 @@ use crate::{
     after,
     mailers::auth::AuthMailer,
     middleware::rate_limit::{self, auth_limited},
-    models::users,
+    models::{links, users},
     render::{RequestHead, render_private_page, render_token_page},
     sql,
     views::{
@@ -134,7 +134,7 @@ async fn resend(
             return Ok(());
         }
         let renewed =
-            users::Model::renew_link(sql::pool(&owned), user.id, users::Link::Verification)
+            users::Model::renew_link(sql::pool(&owned), user.id, links::Link::Verification)
                 .await
                 .map_err(Error::wrap)?;
         match renewed {

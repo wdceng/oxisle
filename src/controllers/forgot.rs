@@ -21,7 +21,7 @@ use crate::{
     after,
     mailers::auth::AuthMailer,
     middleware::rate_limit::{self, auth_limited},
-    models::users::{self, Link},
+    models::{links::Link, users},
     render::{RequestHead, render_private_page},
     sql,
     views::{

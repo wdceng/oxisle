@@ -138,7 +138,7 @@ async fn the_mail_comes_again_with_a_fresh_link() {
             assert!(body.contains(wanted), "{wanted}: {body}");
         }
 
-        // Within `users::LINK_MAIL_MINUTES` of the welcome mail: the same
+        // Within `links::LINK_MAIL_MINUTES` of the welcome mail: the same
         // page, no mail, the link kept.
         let soon = request
             .post("/verify/resend")

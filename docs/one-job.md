@@ -204,7 +204,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A mail's HTML part, never a Tera template. Guarded (`a_mail_is_a_view`) | a component in `views/mail.rs`, wrapped by `document` | `src/views/mail.rs` |
 | Send a mail: sender, link origin, subject and text, 5 s at most, after the answer, its failure logged without the server's text | `AuthMailer`'s `send` (`send_now`) | `src/mailers/auth.rs` |
 | A mail to an address nobody verified, under the site's one mail bucket, asked before its link is written (the sign-up, a new welcome mail, a reset link) | `rate_limit::mail_allowed` (`MailLimit`, `settings.rate_limit.mail`) | `src/middleware/rate_limit.rs` |
-| A new reset or welcome link, at most one in `LINK_MAIL_MINUTES`, decided in the one write | `users::Model::renew_link` (`Link`) | `src/models/users.rs` |
+| A new reset or welcome link, at most one in `LINK_MAIL_MINUTES`, decided in the one write; one whose mail failed taken back, one whose mail was cut kept `CUT_LINK_MINUTES` | `users::Model::renew_link` (`Link`), `take_back_link`, `shorten_link` | `src/models/links.rs` |
 | Work after the answer, or that must outlive a dropped request, waited for at a stop. Guarded (`work_after_the_answer_is_waited_for_at_a_stop`, its list `SPAWNS`) | `after::spawn` | `src/after.rs`, `src/app.rs` (`serve`) |
 | Work after the answer where the workers run in the background, awaited in the foreground (a mail, a form whose time must tell nothing) | `after::answer_first` | `src/after.rs` |
 
