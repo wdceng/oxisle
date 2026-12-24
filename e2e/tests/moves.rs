@@ -748,6 +748,57 @@ async fn back_with_no_answer_loads_the_page_plainly() {
     .await;
 }
 
+/// Back whose answer never comes, the connection held open, loads the page
+/// plainly once htmx's wait has passed, a second here: htmx 4.0.2's own
+/// wait can't end Back's request (`back_out_of_time`,
+/// src/islands/waiting.rs).
+#[tokio::test]
+async fn back_that_hangs_loads_the_page_plainly_after_the_wait() {
+    browse(|page| async move {
+        page.open("/").await?;
+        page.mark().await?;
+        page.add_link(RESET).await?;
+        page.move_to("#e2e-link", RESET).await?;
+        assert!(page.in_place().await?, "the move in place");
+        page.eval("htmx.config.defaultTimeout = 1000").await?;
+        page.answer_with("/", "return new Promise(() => {});")
+            .await?;
+        page.eval("history.back()").await?;
+        page.until(
+            "the home page loaded plainly",
+            "return window.__e2eMark !== true && location.pathname === '/'
+                 && document.readyState === 'complete'",
+        )
+        .await?;
+        page.ready().await
+    })
+    .await;
+}
+
+/// Back answered in time stays in place, the wait passed or not: a page
+/// that came is never loaded again under the visitor.
+#[tokio::test]
+async fn back_answered_in_time_stays_after_the_wait() {
+    browse(|page| async move {
+        page.open("/").await?;
+        page.mark().await?;
+        page.add_link(RESET).await?;
+        page.move_to("#e2e-link", RESET).await?;
+        page.eval("htmx.config.defaultTimeout = 2000").await?;
+        page.eval("history.back()").await?;
+        page.until(
+            "the home page",
+            "return location.pathname === '/' && !document.querySelector('#password')",
+        )
+        .await?;
+        page.settled().await?;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        assert!(page.in_place().await?, "Back's page left as it came");
+        Ok(())
+    })
+    .await;
+}
+
 /// Whether the line a move that never loaded shows is on the screen.
 async fn not_loaded_shown(page: &Page) -> WebDriverResult<bool> {
     Ok(page.eval(&format!("return {NOT_LOADED_SHOWN}")).await? == Value::Bool(true))
