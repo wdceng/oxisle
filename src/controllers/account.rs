@@ -312,8 +312,8 @@ async fn close_others(State(ctx): State<AppContext>, signed: Signed) -> Result<R
 
 /// `POST /account/password`: the current password, then the new one's
 /// rule; a new password signs out every other browser, proves this session
-/// and gives it a new cookie. Refused, the page again with the reason, its title starting
-/// "Error: ".
+/// and gives it a new cookie. Refused, the page again with the reason, its
+/// title starting "Error: ".
 async fn password(
     State(ctx): State<AppContext>,
     mut signed: Signed,

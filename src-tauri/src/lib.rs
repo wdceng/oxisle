@@ -7,15 +7,16 @@
 //! to the device: no Tauri command is exposed to it (no capabilities file),
 //! and a page's script that asks for the camera, the microphone or another
 //! permission is refused (`watched`). The account's picture field still
-//! offers the iPhone's "Take Photo", the system's own picker. An address the page follows that is not the site's goes to the system
-//! instead of the webview (`destination`): a call, a mail, a text or
-//! another app's link to that app, which the webview cannot open and shows
-//! its error page with no way back (Android, in an islands app on this
-//! stack, 2026-10-29), and another site to the browser, from which there
-//! was no way back either. Any other scheme (`file:`, `intent:`) goes
-//! nowhere: the system opens only the ones named in `SYSTEM_SCHEMES`. On
-//! Android the status bar takes the page's colour as each page loads
-//! (`page_loaded`), read by a script of `in-page/` (`in_page`).
+//! offers the iPhone's "Take Photo", the system's own picker. An address
+//! the page follows that is not the site's goes to the system instead of
+//! the webview (`destination`): a call, a mail, a text or another app's
+//! link to that app, which the webview cannot open and shows its error page
+//! with no way back (Android, in an islands app on this stack, 2026-10-29),
+//! and another site to the browser, from which there was no way back
+//! either. Any other scheme (`file:`, `intent:`) goes nowhere: the system
+//! opens only the ones named in `SYSTEM_SCHEMES`. On Android the status bar
+//! takes the page's colour as each page loads (`page_loaded`), read by a
+//! script of `in-page/` (`in_page`).
 
 mod in_page;
 
