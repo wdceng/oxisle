@@ -61,6 +61,13 @@ pub fn short(root: &Path, rev: &str) -> Result<String> {
     git(root, &["rev-parse", "--short=8", rev])
 }
 
+/// The tracked files of the checkout `at` with edits not committed, staged
+/// or not. A file never added is not among them.
+pub fn uncommitted(at: &Path) -> Result<Vec<String>> {
+    let files = git(at, &["diff", "--no-renames", "--name-only", "HEAD"])?;
+    Ok(files.lines().map(str::to_owned).collect())
+}
+
 /// Whether a branch is one the runs and the merge take: a task's
 /// (`e<N>t<M>…`) or the instruction files' (`claude-…`).
 pub fn is_task_branch(name: &str) -> bool {

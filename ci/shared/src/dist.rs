@@ -1,6 +1,7 @@
 //! `dist <deploy>`: the Mac's half of a deploy build, from the project's
-//! root. The deploy's secrets file there; on `production` the advisories
-//! green and no placeholder in the sources; then the release front end,
+//! root. The deploy's secrets file there; no edit not committed outside the
+//! carry paths; on `production` the advisories green and no placeholder in
+//! the sources; then the release front end,
 //! within the settings' budget, the server binary for Linux (`cargo
 //! zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` its commit), and
 //! `dist/` made afresh: the binary, `hash.txt` and `site/`. The server's
@@ -10,7 +11,9 @@ use std::{ffi::OsString, fs, path::Path, process::Stdio};
 
 use anyhow::{Context, Result};
 
-use crate::{Release, Settings, advisories, git, log, prepare::copied, release, steps, words};
+use crate::{
+    Release, Settings, advisories, carry, git, log, prepare::copied, release, steps, words,
+};
 
 const USAGE: &str = "usage: cargo xtask dist <deploy>, from the project's root";
 
@@ -55,6 +58,9 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let dist = root.join("dist");
     if dist.exists() {
         fs::remove_dir_all(&dist).with_context(|| format!("{} not removed", dist.display()))?;
+    }
+    if carry::edited("dist", &root, settings)? {
+        return Ok(1);
     }
     if deploy == "production" {
         let gated = gates(&root, settings, &release)?;

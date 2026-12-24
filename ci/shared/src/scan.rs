@@ -122,8 +122,9 @@ const NETWORK: [&str; 8] = [
     "port closed or filtered",
     "EOF",
 ];
-/// The rate limits raised past what the attacks send.
-const RAISED: &str = "100000000";
+/// The rate limits raised past what the attacks send, small enough for a
+/// bucket refilled every half hour (the test says why).
+const RAISED: &str = "10000000";
 /// The line the site logs for each cross-site post it refuses.
 const REFUSED_LINE: &str = "cross-site post refused";
 /// How long the site script may take to build and start the site.
@@ -1181,6 +1182,15 @@ mod tests {
         sign_in: None,
         probes: false,
     };
+
+    /// governor holds a bucket's refill times its size as nanoseconds in a
+    /// u64, and a debug build panics past it.
+    #[test]
+    fn a_raised_bucket_refilled_every_half_hour_fits_the_limiters_clock() {
+        let half_hour: u64 = 30 * 60 * 1_000_000_000;
+        let raised: u64 = RAISED.parse().expect("a number");
+        assert!(half_hour.checked_mul(raised).is_some(), "{RAISED}");
+    }
 
     #[test]
     fn zap_rules_are_the_plans_and_a_rule_not_read_refuses_the_scan() {

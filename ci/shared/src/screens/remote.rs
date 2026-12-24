@@ -56,9 +56,8 @@ pub(super) fn screens(root: &Path, folder: &str, on: &str, site: &str) -> Result
     ] {
         there::plain(what, text)?;
     }
-    let changed = git::git(root, &["status", "--porcelain", "--untracked-files=no"])
-        .map_err(|error| format!("git status: {error:#}"))?;
-    if !changed.trim().is_empty() {
+    let edited = git::uncommitted(root).map_err(|error| format!("{error:#}"))?;
+    if !edited.is_empty() {
         return Err(
             "the tree has uncommitted changes: the pictures are of a commit, commit first"
                 .to_owned(),
