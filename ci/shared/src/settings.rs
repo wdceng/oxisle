@@ -357,7 +357,8 @@ pub struct Scan {
     /// Mailpit's SMTP and web ports for `scan-site`.
     pub mail: (u16, u16),
     /// The rate limits' variables the site is started with, raised past
-    /// what the attacks send (`E2E_RATE_BURST`).
+    /// what the attacks send (`E2E_RATE_BURST`): to 10,000,000, which a
+    /// refill of up to half an hour fits.
     pub raised: &'static [&'static str],
     /// The site log's field that holds a request's path (`http.uri`).
     pub path_field: &'static str,
