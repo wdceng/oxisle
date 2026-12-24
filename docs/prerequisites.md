@@ -297,7 +297,7 @@ sudo "/Applications/Safari Technology Preview.app/Contents/MacOS/safaridriver" -
 `cargo xtask scan` (`security/README.md`): Docker Desktop (section 7,
 the app on Linux), ZAP's image, Nuclei's image and the templates at a
 tag, each pinned by the two-week rule (ZAP 2.17.1 qualifies 2026-12-13,
-the templates' v10.5.3 2026-12-11).
+the templates' v10.5.4 2026-12-18).
 
 Over ssh, Docker Hub's pull needs the login keychain unlocked first; it
 asks for the Mac's password:
@@ -315,10 +315,10 @@ docker pull ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a
 ```
 
 Nuclei's templates at their tag, read by the scan alone
-(`E2E_NUCLEI_TEMPLATES` for another folder); prints `v10.5.3`:
+(`E2E_NUCLEI_TEMPLATES` for another folder); prints `v10.5.4`:
 
 ```bash
-git clone --depth 1 --branch v10.5.3 https://github.com/projectdiscovery/nuclei-templates.git ~/nuclei-templates-v10.5.3 && git -C ~/nuclei-templates-v10.5.3 describe --tags
+git clone --depth 1 --branch v10.5.4 https://github.com/projectdiscovery/nuclei-templates.git ~/nuclei-templates-v10.5.4 && git -C ~/nuclei-templates-v10.5.4 describe --tags
 ```
 
 - A new version is shared CI's (`ZAP_IMAGE`, `NUCLEI_IMAGE`,

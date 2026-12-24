@@ -54,8 +54,8 @@ use crate::{
 /// be moved.
 const ZAP_IMAGE: &str = "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c";
 const NUCLEI_IMAGE: &str = "projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb";
-const TEMPLATES_TAG: &str = "v10.5.3";
-const TEMPLATES_COMMIT: &str = "06e2a782a9a17331248f1d5b970e155b825213df";
+const TEMPLATES_TAG: &str = "v10.5.4";
+const TEMPLATES_COMMIT: &str = "e7a2f7f0267cc447568b0463bf398a85685e6793";
 /// Where the templates are cloned from where they are missing.
 const TEMPLATES_REPO: &str = "https://github.com/projectdiscovery/nuclei-templates.git";
 

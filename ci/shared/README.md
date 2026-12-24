@@ -394,7 +394,7 @@ cargo xtask scan
 
 - **Refused forged posts go at least 1.1 s apart** (from `v1.4.0`), so a site that logs one refusal a second logs each.
 - **A lane's guard against a running scan** is the `scan` name `scan-site` holds; a site command of the project's own holds it with `lane-hold scan <pid>`.
-- **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag and, from `v1.44.0`, its commit (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.3`), checked before the site starts.
+- **The pins are the crate's:** ZAP and Nuclei by tag and digest, the templates by their tag and, from `v1.44.0`, its commit (`E2E_NUCLEI_TEMPLATES`, else `~/nuclei-templates-v10.5.4`), checked before the site starts.
 - **What is missing is fetched** (from `v1.37.0`): an image missing from Docker is pulled by its digest, and missing templates are cloned at their tag, each said, before the site starts. Templates at another commit are refused, never touched. The pins live in shared CI alone, so no project's docs paste them.
 - **Docker on the PATH first** (from `v1.6.0`): over ssh it is there only in a login shell, `ssh <mac> 'bash -lc "cargo xtask scan"'`; the scan names it, never a missing image.
 
