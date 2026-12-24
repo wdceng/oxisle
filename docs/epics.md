@@ -301,7 +301,8 @@ comes with an epic's first task.
 |---|---|---|---|
 | E4t1 | Merged | The whole review's auth fixes: a picture only from an open session, the code step's one extractor, the email checked as kept | 2250e2e0 |
 | E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
-| E4t3 | Testing | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | |
+| E4t3 | Merged | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | 06390778 |
+| E4t3s2 | Testing | The deploy docs' fixes carried to the projects built from the template: the changelog (`docs/changes/2026-12-24-deploy-copies.md`) and a plan for them | |
 
 ## E5: dependencies
 

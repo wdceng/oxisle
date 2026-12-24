@@ -108,7 +108,7 @@ The commits of 17 to 24 December, and what they touch.
 | 12 | Rollback brings back neither config nor secrets | **Fixed:** said in the deploy docs |
 | 13 | A new password's `Debug` printed the link's token | **Fixed**, the guard reads enums too |
 | 14 | Downloads without a checksum | **Fixed** for the Linux app's box, but rustup's script; the browsers' and the scan's are shared CI's |
-| 15 | The maintainer's address in every commit | The maintainer's call |
+| 15 | The maintainer's address in every commit | **Fixed** for new commits: GitHub's noreply address; the old ones keep it |
 
 ## Accepted risks
 
