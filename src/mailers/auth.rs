@@ -165,9 +165,7 @@ impl AuthMailer {
             if let (Err(unsent), Some((kind, token))) = (&sent, link) {
                 let pool = sql::pool(&owned);
                 let changed = match unsent {
-                    Unsent::Failed(_) => {
-                        users::Model::take_back_link(pool, id, kind, &token).await
-                    }
+                    Unsent::Failed(_) => users::Model::take_back_link(pool, id, kind, &token).await,
                     Unsent::Cut(_) => users::Model::shorten_link(pool, id, kind, &token).await,
                 };
                 if let Err(e) = changed {

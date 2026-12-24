@@ -5,9 +5,7 @@ use app::{
 };
 use chrono::{Duration, offset::Local};
 use insta::assert_debug_snapshot;
-use loco_rs::{
-    config::SmtpMailer, mailer::EmailSender, model::ModelError, testing::prelude::*,
-};
+use loco_rs::{config::SmtpMailer, mailer::EmailSender, model::ModelError, testing::prelude::*};
 use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel};
 use serial_test::serial;
 
