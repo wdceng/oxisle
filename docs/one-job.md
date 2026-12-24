@@ -66,8 +66,8 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | The person told their password changed: the account page's or the reset link's | `AuthMailer::password_changed`, `PasswordChangedMail` | `src/mailers/auth.rs`, `src/views/mail.rs` |
 | A code drawn, two digests compared | `secret::drawn`, `secret::same` | `src/secret.rs` |
 | What a user may do; a page for one role. Another role's request is a 403, the error page's | `Role` (`users.role`, read by SQLx); the extractor `Admin`, one an app adds a role | `src/models/roles.rs`, `src/controllers/signed.rs` |
-| Asking for the password before a sensitive step, unless the person proved who they are within 15 minutes | `Session::proven`, `Session::prove` (`PROVEN_MINUTES`) | `src/models/sessions.rs` |
-| A password asked again in a session: counted per account, the wait, the owner mailed at the fifth, the session proven when right. Guarded | `Signed::confirm_password` (`Confirmed`), `AuthMailer::password_failures`, `PasswordFailuresMail` | `src/controllers/signed.rs`, `src/mailers/auth.rs`, `src/views/mail.rs` |
+| Asking for the password before a sensitive step, unless the person proved who they are within 15 minutes | `Session::proven` (`PROVEN_MINUTES`), proven by the sign-in and a new password | `src/models/sessions.rs` |
+| A password asked again in a session: counted per account, the wait, the owner mailed at the fifth. Guarded | `Signed::confirm_password` (`Confirmed`), `AuthMailer::password_failures`, `PasswordFailuresMail` | `src/controllers/signed.rs`, `src/mailers/auth.rs`, `src/views/mail.rs` |
 | Sign up: the form, "check your mail" | `RegisterForm`, `RegisterSent`; the address `register::PATH` | `src/views/register.rs`, `src/controllers/register.rs` |
 | A forgotten password: the form that mails the reset link | `ForgotForm`, `ForgotSent`; the address `forgot::PATH` | `src/views/forgot.rs`, `src/controllers/forgot.rs` |
 | A link's 44px tap target, the shell's own links too. Guarded (`every_small_link_is_a_tap_target`) | `tap_target!` | `src/views/classes.rs` |
@@ -204,7 +204,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A mail's HTML part, never a Tera template. Guarded (`a_mail_is_a_view`) | a component in `views/mail.rs`, wrapped by `document` | `src/views/mail.rs` |
 | Send a mail: sender, link origin, subject and text, 5 s at most, after the answer, its failure logged without the server's text | `AuthMailer`'s `send` (`send_now`) | `src/mailers/auth.rs` |
 | A mail to an address nobody verified, under the site's one mail bucket, asked before its link is written (the sign-up, a new welcome mail, a reset link) | `rate_limit::mail_allowed` (`MailLimit`, `settings.rate_limit.mail`) | `src/middleware/rate_limit.rs` |
-| A new reset or welcome link, at most one in `LINK_MAIL_MINUTES`, decided in the one write | `users::Model::renew_link` (`Link`) | `src/models/users.rs` |
+| A new reset or welcome link, at most one in `LINK_MAIL_MINUTES`, decided in the one write; one whose mail failed taken back, one whose mail was cut kept `CUT_LINK_MINUTES` | `users::Model::renew_link` (`Link`), `take_back_link`, `shorten_link` | `src/models/links.rs` |
 | Work after the answer, or that must outlive a dropped request, waited for at a stop. Guarded (`work_after_the_answer_is_waited_for_at_a_stop`, its list `SPAWNS`) | `after::spawn` | `src/after.rs`, `src/app.rs` (`serve`) |
 | Work after the answer where the workers run in the background, awaited in the foreground (a mail, a form whose time must tell nothing) | `after::answer_first` | `src/after.rs` |
 

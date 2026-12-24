@@ -6,7 +6,7 @@ use leptos::prelude::*;
 
 use crate::{
     controllers::{forgot::PATH, login},
-    models::users::{LINK_MAIL_MINUTES, RESET_TOKEN_EXPIRATION_MIN},
+    models::{links::LINK_MAIL_MINUTES, users::RESET_TOKEN_EXPIRATION_MIN},
     views::{
         layout::{BUTTON, BusyForm, FIELD, LABEL, LEAD, NextSteps, Notice, TITLE},
         pages,

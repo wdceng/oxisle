@@ -149,7 +149,10 @@ async fn no_session_opens_after_a_new_password() {
     let checked = user(ctx, "outrun@example.com").await;
     let (_, kept) = open(pool, &checked, BROWSER).await;
 
-    let how = NewPassword::Changed { kept: kept.id };
+    let how = NewPassword::Changed {
+        kept: kept.id,
+        secret: &secret::fresh(),
+    };
     let set = Session::set_password(pool, checked.id, &"a-new-password".into(), how)
         .await
         .expect("set");
@@ -174,11 +177,19 @@ async fn a_new_password_from_a_session_closed_meanwhile_sets_nothing() {
     open(pool, &user, BROWSER).await;
     Session::close(pool, kept.id).await.expect("closed");
 
-    let how = NewPassword::Changed { kept: kept.id };
+    let how = NewPassword::Changed {
+        kept: kept.id,
+        secret: &secret::fresh(),
+    };
     let set = Session::set_password(pool, user.id, &"a-new-password".into(), how)
         .await
         .expect("asked");
     assert!(!set, "its session closed");
+    // "Sign out every other browser" from it closes nothing either.
+    let closed = Session::close_other_ways_in(pool, user.id, kept.id, &secret::fresh())
+        .await
+        .expect("asked");
+    assert!(!closed, "its session closed");
     let row = users::Model::find_by_email(&ctx.db, "closed-meanwhile@example.com")
         .await
         .expect("the user");
@@ -426,8 +437,8 @@ async fn a_long_list_of_browsers_is_cut_and_counted() {
     assert_eq!(listed[0].id, first.id, "this browser first");
 }
 
-/// A session is proven at its sign-in, for fifteen minutes; a password
-/// typed later proves it again.
+/// A session is proven at its sign-in, for fifteen minutes; a new password
+/// proves it again, under its new secret alone.
 #[tokio::test]
 #[serial]
 async fn a_proof_holds_fifteen_minutes() {
@@ -453,10 +464,21 @@ async fn a_proof_holds_fifteen_minutes() {
         .expect("live");
     assert!(!found.proven(), "sixteen minutes later");
 
-    Session::prove(pool, opened.id).await.expect("proven");
-    let found = Session::find(pool, &secret)
+    let renewed = secret::fresh();
+    let how = NewPassword::Changed {
+        kept: opened.id,
+        secret: &renewed,
+    };
+    let set = Session::set_password(pool, user.id, &"a-new-password".into(), how)
+        .await
+        .expect("set");
+    assert!(set);
+    let found = Session::find(pool, &renewed)
         .await
         .expect("read")
         .expect("live");
-    assert!(found.proven(), "a password typed again");
+    assert!(found.proven(), "a new password");
+    assert_eq!(found.expires_at, opened.expires_at, "its end stays");
+    let copied = Session::find(pool, &secret).await.expect("read");
+    assert_eq!(copied, None, "the secret before opens nothing");
 }

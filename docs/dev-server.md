@@ -76,7 +76,7 @@ cp -r target/site-release dist/site &&
 ssh <server> "mkdir -p /srv/app/dev/config" &&
 ssh <server> "systemctl stop app-dev" &&
 ssh <server> "cd /srv/app/dev && { [ -f app ] && cp app app.prev; [ -f hash.txt ] && cp hash.txt hash.txt.prev; [ -d site ] && rm -rf site.prev && mv site site.prev; true; }" &&
-ssh <server> "[ -d /var/lib/app-dev ] || exit 0; cd /var/lib/app-dev && rm -rf db.prev && mkdir -m 700 db.prev && { cp -p app_dev-server.sqlite* db.prev/ 2>/dev/null; true; }" &&
+ssh <server> "[ -d /var/lib/app-dev ] || exit 0; cd /var/lib/app-dev && rm -rf db.prev && runuser -u app-dev -- sh -c 'umask 077 && mkdir db.prev && { cp -p app_dev-server.sqlite* db.prev/ 2>/dev/null; true; }'" &&
 scp dist/app <server>:/srv/app/dev/app &&
 scp dist/hash.txt <server>:/srv/app/dev/hash.txt &&
 scp -r dist/site <server>:/srv/app/dev/ &&
@@ -90,7 +90,8 @@ ssh <server> "journalctl -u app-dev -f"
 - A failing step stops the chain. A failed build never touches the server.
 - **A chain cut during the uploads is rolled back first** (Rollback, its
   second line), then run again. Run again straight away, it would keep the
-  half-sent binary as the way back.
+  half-sent binary as the way back. Rollback brings back neither the config
+  nor the secrets: cut in its last two uploads, send both files again.
 - **No `secrets.dev-server.env`, no deploy.** The first line stops the
   chain before anything is built; without it the upload near the end would
   fail with the unit already stopped.
@@ -105,6 +106,8 @@ ssh <server> "journalctl -u app-dev -f"
   database as `/var/lib/app-dev/db.prev/`, copied while the app is
   stopped (its `-wal` and `-shm` with it). The old `site/` moves to
   `site.prev`, so files you removed locally don't linger.
+- **Root copies nothing in the app's folder:** the app's user does, since
+  root would follow a link a taken app left there.
 - **`db.prev/` is no backup:** one generation on the same disk (Backups,
   `docs/production.md`). The uploads' folder is neither copied nor rolled
   back.
@@ -121,11 +124,12 @@ cp target/zig/x86_64-unknown-linux-gnu/release/app dist/app &&
 
 ### Rollback
 
-Only past a deploy that ran a new migration, first the database back; it
-lists the files put back and leaves the app stopped for the next line:
+Only past a deploy that ran a new migration, first the database back, every
+session, waiting sign-in and mailed link in it closed; it lists the files
+put back and leaves the app stopped for the next line:
 
 ```bash
-ssh <server> 'cd /var/lib/app-dev && if [ -s db.prev/app_dev-server.sqlite ]; then systemctl stop app-dev && rm -rf db.bad && mkdir -m 700 db.bad && mv app_dev-server.sqlite* db.bad/ && cp -p db.prev/* . && ls -l app_dev-server.sqlite*; else echo "database rollback: nothing changed"; fi'
+ssh <server> 'cd /var/lib/app-dev && if command -v sqlite3 >/dev/null && runuser -u app-dev -- test -s db.prev/app_dev-server.sqlite; then systemctl stop app-dev && rm -rf db.bad && runuser -u app-dev -- sh -c "umask 077 && mkdir db.bad && mv app_dev-server.sqlite* db.bad/ && cp -p db.prev/app_dev-server.sqlite* . && sqlite3 app_dev-server.sqlite \"DELETE FROM sessions; DELETE FROM sign_ins; UPDATE users SET reset_token = NULL, reset_sent_at = NULL, email_verification_token = NULL, email_verification_sent_at = NULL, magic_link_token = NULL, magic_link_expiration = NULL;\" && ls -l app_dev-server.sqlite*"; else echo "database rollback: nothing changed"; fi'
 ```
 
 The binary, `hash.txt` and `site/` back; it prints the unit's status:
@@ -138,6 +142,12 @@ ssh <server> 'cd /srv/app/dev && if [ -f app.prev ] && [ -f hash.txt.prev ] && [
 - **An older binary refuses a database with a migration it doesn't
   know,** hence the database first. Accounts made since the deploy are not
   in the old copy; `db.bad/` keeps them.
+- **Passwords, roles and deletions since the copy are undone:** a changed
+  password is the old one again, an admin taken off is one again, a
+  deleted account is back. Do them again.
+- The first line says `nothing changed`: the box has no `sqlite3` (Backups,
+  `docs/production.md`), or `db.prev/` is missing or root's, made by a
+  deploy before 2026-12-24.
 - The second line says `nothing changed` and the first ran: start the app
   again, `systemctl start app-dev`.
 

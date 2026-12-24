@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y \
   && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
-RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 # The same CLI as the Mac's (docs/prerequisites.md, 7; a test in src/lib.rs).
 # Compiled here, which takes a while once, longer still emulated.
 RUN cargo install --locked tauri-cli --version 2.13.0
@@ -25,10 +25,17 @@ RUN cargo install --locked tauri-cli --version 2.13.0
 # while running linuxdeploy's, an identical runtime; unpacked, the plugin
 # runs. The same file Tauri's bundler fetches, at the same address;
 # `cargo xtask linux` puts the wrapper where the bundler looks, so the bundler uses it
-# and fetches nothing. The offset is the squashfs payload's, after the
-# runtime's section headers.
+# and fetches nothing. A rolling release, so each file is held to its sum
+# (the one of 2026-06-07): "FAILED" here means upstream put out a new one,
+# its sums on the release's page. The offset is the squashfs payload's,
+# after the runtime's section headers.
 RUN apt-get update && apt-get install -y squashfs-tools && rm -rf /var/lib/apt/lists/* \
-  && curl -sSL -o /tmp/plugin.AppImage "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$(uname -m).AppImage" \
+  && case "$(uname -m)" in \
+    aarch64) sum=158b3310cc30fbebd934accc0d14a4975125882ad45a52623b7d8bccb0be7d7d ;; \
+    x86_64) sum=31e9f25d8f6169cd27cf443facf36232f95a47dd890b007adcda375cacc1b098 ;; \
+  esac \
+  && curl --proto '=https' -sSfL -o /tmp/plugin.AppImage "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$(uname -m).AppImage" \
+  && echo "$sum  /tmp/plugin.AppImage" | sha256sum -c - \
   && offset=$(readelf -hW /tmp/plugin.AppImage | awk '/Start of section headers/ {s=$5} /Size of section headers/ {z=$5} /Number of section headers/ {n=$5} END {print s + z * n}') \
   && unsquashfs -q -o "$offset" -d /opt/linuxdeploy-plugin-appimage /tmp/plugin.AppImage \
   && rm /tmp/plugin.AppImage \

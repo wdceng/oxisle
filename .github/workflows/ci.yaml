@@ -160,7 +160,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # Same version and features as locally (docs/prerequisites.md).
-      - run: cargo install --locked sqlx-cli@0.9.1--no-default-features --features sqlite
+      - run: cargo install --locked sqlx-cli@0.9.1 --no-default-features --features sqlite
       - run: cargo loco db migrate
         env:
           LOCO_ENV: test

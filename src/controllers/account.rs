@@ -43,7 +43,7 @@ use crate::{
         users::{self, password_problem},
     },
     render::{RequestHead, render_private_page},
-    sql, uploads,
+    secret, sql, uploads,
     views::{
         account::{AccountDeleted, AccountPage, Browsers, Problem},
         layout::{LANG, PageMeta},
@@ -294,22 +294,26 @@ async fn close(
 }
 
 /// `POST /account/browsers/close-others`: every browser but this one
-/// signed out, a sign-in waiting for its code too, then the page again.
+/// signed out, a sign-in waiting for its code and a copy of this one's
+/// cookie too, then the page again.
 async fn close_others(State(ctx): State<AppContext>, signed: Signed) -> Result<Response> {
-    Session::close_other_ways_in(sql::pool(&ctx), signed.user.id, signed.session.id)
+    let (user, kept, secret) = (&signed.user, signed.session.id, secret::fresh());
+    if !Session::close_other_ways_in(sql::pool(&ctx), user.id, kept, &secret)
         .await
-        .map_err(Error::wrap)?;
-    tracing::info!(
-        pid = signed.user.pid.to_string(),
-        "the other browsers signed out"
-    );
-    Ok((StatusCode::SEE_OTHER, [(LOCATION, PATH)]).into_response())
+        .map_err(Error::wrap)?
+    {
+        return closed_meanwhile(&ctx, user, "no other browser signed out");
+    }
+    tracing::info!(pid = user.pid.to_string(), "the other browsers signed out");
+    let mut res = (StatusCode::SEE_OTHER, [(LOCATION, PATH)]).into_response();
+    cookies::store(&mut res, &Session::cookie(&secret, cookies::secure(&ctx)))?;
+    Ok(res)
 }
 
 /// `POST /account/password`: the current password, then the new one's
-/// rule; a new password signs out every other browser and proves this
-/// session. Refused, the page again with the reason, its title starting
-/// "Error: ".
+/// rule; a new password signs out every other browser, proves this session
+/// and gives it a new cookie. Refused, the page again with the reason, its
+/// title starting "Error: ".
 async fn password(
     State(ctx): State<AppContext>,
     mut signed: Signed,
@@ -338,8 +342,11 @@ async fn password(
         .await;
     }
     let user = signed.user.clone();
-    let kept = signed.session.id;
-    let how = sessions::NewPassword::Changed { kept };
+    let (kept, secret) = (signed.session.id, secret::fresh());
+    let how = sessions::NewPassword::Changed {
+        kept,
+        secret: &secret,
+    };
     if !Session::set_password(sql::pool(&ctx), user.id, &form.password, how).await? {
         return closed_meanwhile(&ctx, &user, "password not changed");
     }
@@ -351,7 +358,9 @@ async fn password(
     // Told by mail, with the way to a new one (OWASP ASVS 4.0.3, 2.2.3).
     AuthMailer::password_changed(&ctx, &user, &browser).await?;
     let said = "Your password is changed, and every other browser is signed out.";
-    answer(&ctx, req, signed, StatusCode::OK, None, Some(said)).await
+    let mut res = answer(&ctx, req, signed, StatusCode::OK, None, Some(said)).await?;
+    cookies::store(&mut res, &Session::cookie(&secret, cookies::secure(&ctx)))?;
+    Ok(res)
 }
 
 /// `POST /account/delete`: the password, unless the session is proven;
@@ -361,7 +370,7 @@ async fn password(
 /// for every connection of the pool).
 async fn delete(
     State(ctx): State<AppContext>,
-    mut signed: Signed,
+    signed: Signed,
     parts: Parts,
     Form(form): Form<Deletion>,
 ) -> Result<Response> {

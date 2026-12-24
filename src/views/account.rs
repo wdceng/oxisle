@@ -106,8 +106,6 @@ pub fn AccountPage(
         Some(Problem::Delete(line)) => (None, None, Some(line)),
     };
     let (avatar_refused, delete_refused) = (avatar_problem.is_some(), delete_problem.is_some());
-    // Every browser but this one, the listed and the left out.
-    let others = browsers.1.saturating_sub(1);
     let left_out = browsers.1.saturating_sub(browsers.0.len());
     view! {
         <h1 class=TITLE>{pages::ACCOUNT}</h1>
@@ -154,17 +152,13 @@ pub fn AccountPage(
         </RefusedForm>
 
         <h2 class=SECTION_TITLE>"Where you're signed in"</h2>
-        // Above the list, so a long one doesn't hide it.
-        {(others > 1)
-            .then(|| {
-                view! {
-                    <BusyForm action=CLOSE_OTHERS class=FORM>
-                        <button type="submit" class=BUTTON>
-                            "Sign out every other browser"
-                        </button>
-                    </BusyForm>
-                }
-            })}
+        // Above the list, so a long one doesn't hide it; there with no other
+        // browser listed too, as a copy of this one's cookie is not listed.
+        <BusyForm action=CLOSE_OTHERS class=FORM>
+            <button type="submit" class=BUTTON>
+                "Sign out every other browser"
+            </button>
+        </BusyForm>
         // A browser's button nearer its own lines than the next browser:
         // groups further apart than their lines.
         <ul class="mt-6 space-y-10">
@@ -314,7 +308,7 @@ fn DeleteForm(proven: bool, refused: bool) -> impl IntoView {
                     view! {
                         <p class="text-ink-muted">
                             {format!(
-                                "You signed in or typed your password in the last {PROVEN_MINUTES} minutes, so it isn't asked again.",
+                                "You signed in or changed your password in the last {PROVEN_MINUTES} minutes, so it isn't asked again.",
                             )}
                         </p>
                     }

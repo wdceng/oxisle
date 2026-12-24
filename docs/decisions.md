@@ -347,6 +347,20 @@ moves to `tried-and-dropped.md`.
   `db.restore/`, owned by the app's user before it is put in place. By
   Rollback's line it stayed root's, which the app can't open, could meet
   an older database's `-wal`, and took the last deploy's way back.
+- 2026-12-24: **Root copies nothing in the app's folder** (the
+  maintainer's go): `db.prev/`, the database's rollback and a restore are
+  made as the app's user, root only stopping the unit and deleting. Root's
+  `cp` followed a link planted there, so a taken app became root at the
+  next rollback (reproduced in a container). A restore waits in root's own
+  folder until the unit is stopped. Rollback and restore close every
+  session, waiting sign-in and mailed link the older copy brings back.
+- 2026-12-24: **The off-box pull asks for one night's file by name**, with
+  a key that reads the backups' folder alone, in place of `rsync -a` of
+  the whole folder with root's key and a prune by the files' times: a
+  taken box could send seven newer files and have every real copy deleted
+  in one night. The first of each month is kept for a year too. Each
+  database is backed up by a run of its own, so one broken file stops no
+  other's.
 
 ## Islands
 
@@ -752,6 +766,9 @@ moves to `tried-and-dropped.md`.
   for 30 minutes, a new account's too, while the page said one was on its
   way. A mail cut at 5 s and delivered all the same carries a dead link;
   the next ask mails a new one. On a queue the failure is the queue's.
+  Since 2026-12-24 a mail cut at 5 s keeps its link for 10 minutes
+  (`Model::shorten_link`) and a new one waits as long: with a slow mail
+  service anyone could fill an inbox with mails whose links were all dead.
 - 2026-12-23: **A reset link verifies the address:** it is mailed to an
   account not verified yet on purpose, and the page then said "sign in"
   to someone the sign-in refused. The token proves the mailbox as the
@@ -886,8 +903,14 @@ moves to `tried-and-dropped.md`.
   with the bytes, as a password hash's permit now does
   (`src/hashing.rs`): a dropped request never frees one while its work
   runs. The peak is about twice the decoded picture, the crop or the
-  turn copying it, so up to about 1.2 GB with four at once; four slow
-  senders can hold every place until the request's timeout.
+  turn copying it, and three times for an animated WebP, so up to about
+  1.7 GB with four at once; four slow senders can hold every place until
+  the request's timeout.
+- 2026-12-24: **A PNG's parts beside its pixels are held to 16 MB**
+  (`uploads::MAX_BESIDE`). Its colour profile is unpacked before the
+  picture's size can be checked, up to `image`'s own 512 MB: a file of
+  650 KB took 1.2 GB (measured), 165 MB since. A larger profile is left
+  out and the picture taken.
 - 2026-11-17: **Only root and Caddy open the app's ports,** 5150 to 5159,
   by a table of nftables' own (`app_loopback`, loaded at boot by
   `app-loopback.service`). The app keys each visitor on the
@@ -966,6 +989,13 @@ moves to `tried-and-dropped.md`.
   signed in isn't asked again, and the code, an app or a passkey can prove
   it later. A session's last use is written once in five minutes, not on
   every request. As an islands app on this stack has it.
+- 2026-12-24: **A new password gives this browser a new session secret,**
+  and "Sign out every other browser" too (`Session::renew`). The secret
+  stayed before, so a copy of the browser's own cookie lived on up to 12
+  hours, on no list, and could delete the account for 15 minutes (ASVS
+  5.0, 7.2.4). The button is always there, since a copy shows as no other
+  browser. A right password typed again no longer proves the session: the
+  proof would hold for the copy too.
 - 2026-11-04: **An admin signs in with a second step,** six digits by
   mail after the password, as an islands app on this stack asks of its
   staff; a member signs in with the password alone, unless they add an

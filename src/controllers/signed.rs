@@ -16,7 +16,6 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header::LOCATION, request::Parts},
     response::{IntoResponse, Response},
 };
-use chrono::Utc;
 use loco_rs::prelude::*;
 
 use crate::{
@@ -58,7 +57,6 @@ impl std::fmt::Debug for Signed {
 /// found it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Confirmed {
-    /// Right: the session is proven from now.
     Right,
     Wrong,
     /// The account waits after wrong tries, these whole seconds: nothing
@@ -73,40 +71,36 @@ impl Signed {
     /// (`auth_events::password_try`): a session taken from an unlocked
     /// computer guesses no faster, and at the
     /// [`auth_events::FREE_TRIES`]th wrong try in a row the person is
-    /// mailed, the browser named. Right, the session is proven from now
-    /// (`Session::prove`). The try, the check and what it decides run in a
-    /// task of their own (src/after.rs): a request dropped mid-check never
-    /// leaves a right password counted wrong.
+    /// mailed, the browser named. Right, it answers this one form: the
+    /// session is not proven by it, as a copy of its cookie would be proven
+    /// too (only a new password proves it, with a new cookie). The try, the
+    /// check and what it decides run in a task of their own (src/after.rs):
+    /// a request dropped mid-check never leaves a right password counted
+    /// wrong.
     ///
     /// # Errors
     /// The database refused the write, the mail could not be sent, or the
     /// task was lost.
     pub async fn confirm_password(
-        &mut self,
+        &self,
         ctx: &AppContext,
         headers: &HeaderMap,
         typed: Password,
     ) -> Result<Confirmed> {
         let (ctx, user) = (ctx.clone(), self.user.clone());
-        let (session, browser) = (self.session.id, label_of(headers));
-        let confirmed =
-            after::spawn(async move { check(&ctx, &user, session, &typed, &browser).await })
-                .await
-                .map_err(|e| Error::Message(format!("signed: a password check was lost: {e}")))??;
-        if confirmed == Confirmed::Right {
-            self.session.proven_at = Utc::now();
-        }
-        Ok(confirmed)
+        let browser = label_of(headers);
+        after::spawn(async move { check(&ctx, &user, &typed, &browser).await })
+            .await
+            .map_err(|e| Error::Message(format!("signed: a password check was lost: {e}")))?
     }
 }
 
 /// [`Signed::confirm_password`]'s work: the try counted, the password
-/// checked, then the try taken back and the session proven, or the person
-/// mailed at the [`auth_events::FREE_TRIES`]th wrong one.
+/// checked, then the try taken back, or the person mailed at the
+/// [`auth_events::FREE_TRIES`]th wrong one.
 async fn check(
     ctx: &AppContext,
     user: &users::Model,
-    session: i64,
     typed: &Password,
     browser: &str,
 ) -> Result<Confirmed> {
@@ -122,7 +116,6 @@ async fn check(
         auth_events::password_right(pool, id)
             .await
             .map_err(Error::wrap)?;
-        Session::prove(pool, session).await.map_err(Error::wrap)?;
         return Ok(Confirmed::Right);
     }
     if failures == auth_events::FREE_TRIES {

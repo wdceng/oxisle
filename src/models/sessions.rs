@@ -16,7 +16,7 @@
 //! was opened in (`browser`, [`label_from`]) and when it was last used
 //! (`seen_at`, kept to [`SEEN_EVERY_MINUTES`]). And a session keeps when
 //! its person last proved who they are, `proven_at`: the sign-in, or a
-//! password typed since ([`Session::prove`]). A sensitive step asks nothing
+//! password changed in it since. A sensitive step asks nothing
 //! within [`PROVEN_MINUTES`] of it, the password past them, so a session
 //! taken from an unlocked computer an hour later deletes no account
 //! (GitHub's sudo mode, OWASP's reauthentication). As an islands app on
@@ -38,15 +38,29 @@ use crate::{
 
 /// Where a new password came from, and so which sessions it ends
 /// ([`Session::set_password`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum NewPassword<'a> {
     /// Through the mailed link (`/reset`), its `token` as the link carries
     /// it, used up in the same write: every session ends.
     Set { token: &'a str },
-    /// On the account page, in session `kept`, which stays and is proven;
-    /// set only while `kept` is open, so a reset or another browser's
-    /// change meanwhile, which closed it, wins.
-    Changed { kept: i64 },
+    /// On the account page, in session `kept`, which stays, is proven and
+    /// opens by the fresh `secret` alone from now ([`Session::renew`]); set
+    /// only while `kept` is open, so a reset or another browser's change
+    /// meanwhile, which closed it, wins.
+    Changed { kept: i64, secret: &'a str },
+}
+
+/// Neither the link's token nor the session's secret.
+impl std::fmt::Debug for NewPassword<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Set { .. } => f.debug_struct("Set").finish_non_exhaustive(),
+            Self::Changed { kept, .. } => f
+                .debug_struct("Changed")
+                .field("kept", kept)
+                .finish_non_exhaustive(),
+        }
+    }
 }
 
 /// The cookie's name.
@@ -73,7 +87,7 @@ pub struct Session {
     pub expires_at: DateTime<Utc>,
     /// When it was last used, to [`SEEN_EVERY_MINUTES`].
     pub seen_at: DateTime<Utc>,
-    /// The sign-in, or the last password typed in the session.
+    /// The sign-in, or the last password changed in the session.
     pub proven_at: DateTime<Utc>,
 }
 
@@ -167,16 +181,37 @@ impl Session {
         Utc::now() - self.proven_at < Duration::minutes(PROVEN_MINUTES)
     }
 
-    /// The person proved who they are now: a password typed in the session.
-    ///
-    /// # Errors
-    /// The database refused the write.
-    pub async fn prove<'e>(db: impl sqlx::SqliteExecutor<'e>, id: i64) -> sqlx::Result<()> {
+    /// The person proved who they are now: a new password set in the
+    /// session. Only beside a fresh secret ([`Session::renew`]): the proof
+    /// would otherwise hold for a copied cookie too.
+    async fn prove<'e>(db: impl sqlx::SqliteExecutor<'e>, id: i64) -> sqlx::Result<()> {
         let now = Utc::now();
         sqlx::query!("UPDATE sessions SET proven_at = ? WHERE id = ?", now, id)
             .execute(db)
             .await?;
         Ok(())
+    }
+
+    /// The user's session `id` opened by `secret` alone from now, so a copy
+    /// of its cookie signs nobody in any more (OWASP ASVS 5.0, 7.2.4); its
+    /// end stays. False where it was closed meanwhile.
+    async fn renew<'e>(
+        db: impl sqlx::SqliteExecutor<'e>,
+        user_id: i64,
+        id: i64,
+        secret: &str,
+    ) -> sqlx::Result<bool> {
+        let digest = secret::digest(secret);
+        let renewed = sqlx::query!(
+            "UPDATE sessions SET token_hash = ? WHERE id = ? AND user_id = ?",
+            digest,
+            id,
+            user_id,
+        )
+        .execute(db)
+        .await?
+        .rows_affected();
+        Ok(renewed > 0)
     }
 
     /// The session used now, written only once [`SEEN_EVERY_MINUTES`] have
@@ -294,25 +329,37 @@ impl Session {
         Ok(())
     }
 
-    /// Every way into the user's account closed but session `kept`: its
-    /// other sessions, every one where none is kept, and every sign-in
-    /// waiting for its code. The one place ways in close (guarded in
-    /// tests/one_job.rs), so a new way in is closed on every path.
+    /// Every way into the user's account closed but the session kept, by
+    /// its id and its fresh secret: its other sessions, every one where none
+    /// is kept, a copy of the kept one's cookie ([`Session::renew`]) and
+    /// every sign-in waiting for its code. The one place ways in close
+    /// (guarded in tests/one_job.rs), so a new way in is closed on every
+    /// path. False where the session to keep was closed meanwhile.
     async fn close_ways_in(
         tx: &mut sqlx::SqliteConnection,
         user_id: i64,
-        kept: Option<i64>,
-    ) -> sqlx::Result<()> {
-        match kept {
-            Some(kept) => Self::close_others(&mut *tx, user_id, kept).await?,
-            None => Self::close_all(&mut *tx, user_id).await?,
-        }
-        SignIn::close_all(&mut *tx, user_id).await
+        kept: Option<(i64, &str)>,
+    ) -> sqlx::Result<bool> {
+        let open = match kept {
+            Some((kept, secret)) => {
+                Self::close_others(&mut *tx, user_id, kept).await?;
+                Self::renew(&mut *tx, user_id, kept, secret).await?
+            }
+            None => {
+                Self::close_all(&mut *tx, user_id).await?;
+                true
+            }
+        };
+        SignIn::close_all(&mut *tx, user_id).await?;
+        Ok(open)
     }
 
     /// Every way in but session `kept` closed, in one write
     /// ([`Session::close_ways_in`]): the account page's "sign out every
-    /// other browser", a sign-in waiting for its code among them.
+    /// other browser", a sign-in waiting for its code among them. `kept`
+    /// opens by the fresh `secret` alone from now, the caller's to hand to
+    /// the browser. False, and nothing closed, where `kept` was closed
+    /// meanwhile.
     ///
     /// # Errors
     /// The database refused the write.
@@ -320,10 +367,14 @@ impl Session {
         pool: &SqlitePool,
         user_id: i64,
         kept: i64,
-    ) -> sqlx::Result<()> {
+        secret: &str,
+    ) -> sqlx::Result<bool> {
         let mut tx = sql::write(pool).await?;
-        Self::close_ways_in(&mut tx, user_id, Some(kept)).await?;
-        tx.commit().await
+        if !Self::close_ways_in(&mut tx, user_id, Some((kept, secret))).await? {
+            return Ok(false);
+        }
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// The user's account deleted from session `kept`, only while it is
@@ -380,8 +431,9 @@ impl Session {
         // The column keeps the token's digest (src/models/users.rs).
         let (token, kept) = match how {
             NewPassword::Set { token } => (Some(secret::digest(token)), None),
-            NewPassword::Changed { kept } => (None, Some(kept)),
+            NewPassword::Changed { kept, secret } => (None, Some((kept, secret))),
         };
+        let kept_id = kept.map(|(id, _)| id);
         // The mailed link proves the address, as the welcome mail's does; a
         // change in the account proves nothing new.
         let verified = token.is_some().then(Utc::now);
@@ -397,8 +449,8 @@ impl Session {
             user_id,
             token,
             token,
-            kept,
-            kept,
+            kept_id,
+            kept_id,
         )
         .execute(&mut *tx)
         .await?
@@ -410,8 +462,10 @@ impl Session {
             NewPassword::Set { .. } => Event::PasswordSet,
             NewPassword::Changed { .. } => Event::PasswordChanged,
         };
-        Self::close_ways_in(&mut tx, user_id, kept).await?;
-        if let Some(kept) = kept {
+        if !Self::close_ways_in(&mut tx, user_id, kept).await? {
+            return Ok(false);
+        }
+        if let Some(kept) = kept_id {
             Self::prove(&mut *tx, kept).await?;
         }
         auth_events::record(&mut *tx, user_id, event).await?;
@@ -440,7 +494,8 @@ impl Session {
     }
 
     /// The `Set-Cookie` value that hands `secret` to the browser for
-    /// [`SESSION_HOURS`]; `secure` where the site is served over https.
+    /// [`SESSION_HOURS`], a renewed session's too, its row's end deciding;
+    /// `secure` where the site is served over https.
     #[must_use]
     pub fn cookie(secret: &str, secure: bool) -> String {
         cookies::set_cookie(COOKIE, secret, SESSION_HOURS * 60 * 60, secure)
