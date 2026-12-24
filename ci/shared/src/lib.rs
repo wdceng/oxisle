@@ -37,6 +37,7 @@ mod sign_in;
 mod site;
 mod split;
 mod steps;
+mod there;
 mod units;
 mod wait;
 mod wasm;
@@ -53,7 +54,8 @@ use std::{ffi::OsString, process::ExitCode};
 
 /// The project's xtask: the word it was given, run with its settings.
 /// Exits 0 green, 1 red or refused, 2 a wrong call or broken (a panic
-/// too), 124 out of time, 130 stopped; `step` and `in-time` pass their
+/// too), 3 waiting for its lane note (`wait`, `green`), 124 out of time,
+/// 130 stopped; `step` and `in-time` pass their
 /// command's own code.
 pub fn main(settings: Settings) -> ExitCode {
     std::panic::set_hook(Box::new(|info| {

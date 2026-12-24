@@ -5,14 +5,9 @@
 //! -m 6`) in a scratch folder, then printed as the fields a project's
 //! `Placeholder` takes: `<webp>: width: W, height: H, webp: "<base64>"`.
 
-use std::{
-    ffi::OsString,
-    fs::{self, File},
-    path::Path,
-    process::Stdio,
-};
+use std::{ffi::OsString, fs, path::Path};
 
-use crate::steps;
+use crate::{opaque, steps};
 
 const USAGE: &str = "usage: cargo xtask placeholder <webp>…";
 
@@ -20,11 +15,15 @@ const USAGE: &str = "usage: cargo xtask placeholder <webp>…";
 const SIDE: &str = "32";
 
 /// The word: 0 with every placeholder printed, 1 where one failed (each
-/// named), 2 with no picture.
+/// named), 2 with no picture, 130 stopped.
 pub fn word(paths: &[OsString]) -> u8 {
     if paths.is_empty() {
         eprintln!("{USAGE}");
         return 2;
+    }
+    if !steps::on_path("dwebp") || !steps::on_path("cwebp") {
+        eprintln!("shared-ci placeholder: no dwebp and cwebp on the PATH: brew install webp");
+        return 1;
     }
     let scratch =
         std::env::temp_dir().join(format!("shared-ci-placeholder-{}", std::process::id()));
@@ -40,13 +39,21 @@ pub fn word(paths: &[OsString]) -> u8 {
                 "{}: width: {width}, height: {height}, webp: \"{webp}\"",
                 path.display()
             ),
+            // A stop is no picture's failure.
+            Err(_) if steps::stopped() => {}
             Err(why) => {
                 eprintln!("shared-ci placeholder: {}: {why}", path.display());
                 failed = true;
             }
         }
+        if steps::stopped() {
+            break;
+        }
     }
     let _ = fs::remove_dir_all(&scratch);
+    if steps::stopped() {
+        return 130;
+    }
     u8::from(failed)
 }
 
@@ -71,46 +78,15 @@ fn made(webp: &Path, scratch: &Path) -> Result<(u32, u32, String), String> {
             &text(&out),
         ],
     )?;
-    let (width, height) = size(&small)?;
-    let encoded = steps::command("base64")
-        .args(["-i", &text(&out)])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("base64: {error}"))?;
-    if !encoded.status.success() {
-        return Err(format!("base64 ended ({})", encoded.status));
-    }
-    let webp: String = String::from_utf8_lossy(&encoded.stdout)
+    let (width, height) = opaque::size_of(&small)?;
+    let webp = ran("base64", &["-i", &text(&out)])?
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
     Ok((width, height, webp))
 }
 
-/// A PNG's width and height, from its header.
-fn size(png: &Path) -> Result<(u32, u32), String> {
-    let file = File::open(png).map_err(|error| format!("{}: {error}", png.display()))?;
-    let reader = png::Decoder::new(std::io::BufReader::new(file))
-        .read_info()
-        .map_err(|error| format!("{}: {error}", png.display()))?;
-    let info = reader.info();
-    Ok((info.width, info.height))
-}
-
-/// A program that must succeed, its output hidden.
-fn ran(program: &str, args: &[&str]) -> Result<(), String> {
-    let out = steps::command(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{program}: {error} (dwebp and cwebp: brew install webp)"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{program} ended ({}): {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
-    }
+/// A program that must succeed: its output.
+fn ran(program: &str, args: &[&str]) -> Result<String, String> {
+    steps::must(steps::command(program).args(args))
 }

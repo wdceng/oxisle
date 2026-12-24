@@ -11,7 +11,7 @@
 //!   probe sigterm [<port>]  the debug server started (on the release
 //!                    try's port), sent a TERM once it listens: exit 0
 //!
-//! Exits 1 where a check misses, 2 on a wrong call.
+//! Exits 1 where a check misses, 2 on a wrong call, 130 stopped.
 
 use std::{
     collections::BTreeMap,
@@ -24,7 +24,7 @@ use std::{
 
 use rustix::process::{Pid, Signal, kill_process};
 
-use crate::{Settings, git, release, site, steps};
+use crate::{Settings, git, release, site, steps, words};
 
 const USAGE: &str = "usage: cargo xtask probe statuses <base> <path>[=<status>]… | headers <url> | burst <url> <n> [--ip <address>] | redirects <host> | sigterm [<port>]";
 
@@ -84,10 +84,16 @@ fn said(ok: bool, what: &str) -> bool {
 }
 
 /// curl's output for `args` (shared CI's curl: quiet, 10 s), whether it
-/// succeeded or not; `None` where it did not start.
-fn curl(args: &[String]) -> Option<String> {
+/// succeeded or not; empty where it did not start. A stop meanwhile is the
+/// check's end, never a miss.
+fn curl(args: &[String]) -> Result<String, Ended> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    steps::curl(&args, None).ok().map(|(_, out)| out)
+    let answer = steps::curl(&args, None).map_or_else(|_| String::new(), |(_, out)| out);
+    if steps::stopped() {
+        Err(Ended::Stopped)
+    } else {
+        Ok(answer)
+    }
 }
 
 /// Each path's status against its expected one, and no `x-powered-by`.
@@ -104,8 +110,7 @@ fn statuses(base: &str, paths: &[&str]) -> Result<bool, Ended> {
             "-w".into(),
             format.into(),
             format!("{base}{path}"),
-        ])
-        .unwrap_or_default();
+        ])?;
         let fields: Vec<&str> = answer.split('\t').collect();
         let status: u16 = fields
             .first()
@@ -142,22 +147,21 @@ fn wanted_of(given: &str) -> (&str, u16) {
 }
 
 /// The answer's headers, names lowercased, from `curl -D -` of a GET.
-fn headers_of(url: &str) -> Vec<(String, String)> {
+fn headers_of(url: &str) -> Result<Vec<(String, String)>, Ended> {
     let answer = curl(&[
         "-o".into(),
         "/dev/null".into(),
         "-D".into(),
         "-".into(),
         url.into(),
-    ])
-    .unwrap_or_default();
-    answer
+    ])?;
+    Ok(answer
         .lines()
         .filter_map(|line| {
             let (name, value) = line.split_once(':')?;
             Some((name.trim().to_lowercase(), value.trim().to_owned()))
         })
-        .collect()
+        .collect())
 }
 
 /// The CSP's nonce, where it has one.
@@ -172,7 +176,7 @@ fn nonce(headers: &[(String, String)]) -> Option<String> {
 
 /// Each security header there, and a nonce new on a second request.
 fn headers(url: &str) -> Result<bool, Ended> {
-    let first = headers_of(url);
+    let first = headers_of(url)?;
     let mut all = true;
     for wanted in SECURITY {
         let there = first.iter().any(|(name, _)| name.starts_with(wanted));
@@ -180,7 +184,7 @@ fn headers(url: &str) -> Result<bool, Ended> {
     }
     // Every project's CSP carries a nonce: none is a miss too.
     let one = nonce(&first);
-    let two = nonce(&headers_of(url));
+    let two = nonce(&headers_of(url)?);
     let new = matches!((&one, &two), (Some(one), Some(two)) if one != two);
     all &= said(new, "the CSP's nonce new on a second request");
     Ok(all)
@@ -213,7 +217,7 @@ fn burst(url: &str, n: u32, ip: Option<&str>) -> Result<bool, Ended> {
         }
         args.push(url.to_owned());
     }
-    let answer = curl(&args).unwrap_or_default();
+    let answer = curl(&args)?;
     let mut counted: BTreeMap<&str, u32> = BTreeMap::new();
     for status in answer.lines() {
         *counted.entry(status.trim()).or_default() += 1;
@@ -242,8 +246,7 @@ fn redirects(host: &str) -> Result<bool, Ended> {
         "-w".into(),
         "%{http_code} %{redirect_url}".into(),
         format!("http://{host}/"),
-    ])
-    .unwrap_or_default();
+    ])?;
     let mut all = said(
         first.trim() == format!("301 {canonical}"),
         &format!("http://{host}/ → {} (wanted 301 {canonical})", first.trim()),
@@ -260,8 +263,7 @@ fn redirects(host: &str) -> Result<bool, Ended> {
             "-w".into(),
             "%{http_code} %{url_effective}".into(),
             from.clone(),
-        ])
-        .unwrap_or_default();
+        ])?;
         all &= said(
             ended.trim() == format!("200 {canonical}"),
             &format!("{from} ends {} (wanted 200 {canonical})", ended.trim()),
@@ -274,7 +276,7 @@ fn redirects(host: &str) -> Result<bool, Ended> {
 /// TERM once it listens: its exit 0 within 30 s.
 fn sigterm(settings: &Settings, port: Option<u16>) -> Result<bool, Ended> {
     let Some(release) = settings.release else {
-        eprintln!("shared-ci probe: no release in the settings (release): its binary and port");
+        words::missing("probe", "release", "release");
         return Err(Ended::Wrong);
     };
     let Ok(root) = git::root() else {

@@ -29,18 +29,18 @@ use std::{
     io::IsTerminal,
     net::ToSocketAddrs,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{
     Settings, Tauri,
     app_for::{self, Made, Platform},
-    git, lanes,
-    lanes::STOPPED,
-    log, nextest, running, site, steps, words,
+    git, lanes, log, nextest,
+    opaque::size_of,
+    running, site, steps, words,
 };
 
-const USAGE: &str = "usage: cargo xtask screens [--turn] [--http(s)://<address>] [--on <host>] | --stop [--on <host>]";
+const USAGE: &str = "usage: cargo xtask screens [--turn | --on <host>] [--http(s)://<address>] | --stop [--on <host>]";
 
 /// The word's words: `--turn`, each Simulator's sideways picture too,
 /// after a turn by hand; `--<address>`, the site, one a run; `--on
@@ -87,6 +87,11 @@ fn words(given: &[&str]) -> Result<Words, String> {
     }
     if words.stop && (words.turn || words.site.is_some()) {
         return Err(USAGE.to_owned());
+    }
+    if words.turn && words.on.is_some() {
+        return Err(format!(
+            "--turn waits for an Enter on the Mac that takes the pictures, never over --on; {USAGE}"
+        ));
     }
     Ok(words)
 }
@@ -171,30 +176,18 @@ fn ipv4_of(name: &str) -> Option<String> {
         .map(|found| found.ip().to_string())
 }
 
-/// A PNG's width and height, from its header.
-fn png_dimensions(bytes: &[u8]) -> Option<(u64, u64)> {
-    if bytes.get(..8)? != b"\x89PNG\r\n\x1a\n" || bytes.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    let number = |at: usize| -> Option<u64> {
-        Some(u64::from(u32::from_be_bytes(
-            bytes.get(at..at + 4)?.try_into().ok()?,
-        )))
-    };
-    Some((number(16)?, number(20)?))
-}
-
-/// The PNG at `path`'s width and height.
-fn png_size(path: &str) -> Result<(u64, u64), String> {
-    let bytes = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    png_dimensions(&bytes).ok_or_else(|| format!("{path}: not a PNG"))
+/// The tries of a wait of `wait` seconds begun at `since`, one every
+/// `every` seconds: none starts past the wait, however long each took.
+fn tries(wait: u64, since: Instant, every: u64) -> impl Iterator<Item = u64> {
+    let limit = Duration::from_secs(wait);
+    (0..wait / every).take_while(move |_| since.elapsed() < limit)
 }
 
 /// A picture moved to the name of how the device stood, read from its own
 /// width and height: `<at>-upright.png` or `<at>-sideways.png`; dropped
 /// where that picture is taken already (a turn asked for and not made).
 fn by_position(picture: &str, at: &str) -> Result<(), String> {
-    let (width, height) = png_size(picture)?;
+    let (width, height) = size_of(Path::new(picture))?;
     let stood = if height >= width {
         "upright"
     } else {
@@ -288,8 +281,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
         return 2;
     }
     let (Some(folder), Some(tauri)) = (settings.app, settings.tauri) else {
-        eprintln!("shared-ci screens: no Tauri app in the settings (app, tauri)");
-        return 2;
+        return words::missing("screens", "Tauri app", "app, tauri");
     };
     let root = match git::root_for("screens") {
         Ok(root) => root,
@@ -313,25 +305,14 @@ pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
         // The run here holds the word's lock too, so a stop here finds it.
         let taken = running::take_alone(&root, "screens", std::process::id()).and_then(|_held| {
             site_for(&root, words.site.as_deref())
-                .and_then(|site| remote::screens(&root, folder, on, &site, words.turn))
+                .and_then(|site| remote::screens(&root, folder, on, &site))
         });
-        return match taken {
-            Ok(code) => code,
-            Err(said) if said == STOPPED || steps::stopped() => 130,
-            Err(said) => {
-                eprintln!("shared-ci screens: {said}");
-                1
-            }
-        };
+        return words::ended("screens", taken);
     }
-    match pictures(settings, &root, folder, &tauri, words) {
-        Ok(()) => 0,
-        Err(said) if said == STOPPED || steps::stopped() => 130,
-        Err(said) => {
-            eprintln!("shared-ci screens: {said}");
-            1
-        }
-    }
+    words::ended(
+        "screens",
+        pictures(settings, &root, folder, &tauri, words).map(|()| 0),
+    )
 }
 
 /// How long a stopped run is given to shut down what it booted, in
@@ -506,6 +487,14 @@ fn pictures(
     for (avd, _) in screens.emulators {
         has_emulators |= lanes::avd_exists(avd)?;
     }
+    // A platform with none is never opened, so its devices are said here.
+    let missing = |name: &str| println!("== {name}: not on this Mac, skipped");
+    if !has_simulators {
+        screens.simulators.iter().for_each(|name| missing(name));
+    }
+    if !has_emulators {
+        screens.emulators.iter().for_each(|(avd, _)| missing(avd));
+    }
     let over_ssh = lanes::set("SSH_CONNECTION").is_some();
     if screens.mac && over_ssh {
         println!("== the Mac's app: skipped over ssh, no Screen Recording permission to ask for");
@@ -582,15 +571,7 @@ mod tests {
                 stop: false
             })
         );
-        assert_eq!(
-            words(&["--on", "m1", "--turn"]),
-            Ok(Words {
-                turn: true,
-                site: None,
-                on: Some("m1".to_owned()),
-                stop: false
-            })
-        );
+        assert!(words(&["--on", "m1", "--turn"]).is_err());
         assert_eq!(
             words(&["--stop", "--on", "m1"]),
             Ok(Words {
@@ -697,20 +678,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_wait_ends_by_its_tries_or_its_seconds() {
+        assert_eq!(tries(60, Instant::now(), 3).count(), 20);
+        let past = Instant::now()
+            .checked_sub(Duration::from_secs(61))
+            .expect("a minute ago");
+        assert_eq!(tries(60, past, 1).count(), 0);
+    }
+
     /// A PNG header of `width` by `height`.
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
         png.extend_from_slice(&width.to_be_bytes());
         png.extend_from_slice(&height.to_be_bytes());
         png
-    }
-
-    #[test]
-    fn a_pngs_size_is_read_from_its_header() {
-        let png = png(1206, 2622);
-        assert_eq!(png_dimensions(&png), Some((1206, 2622)));
-        assert_eq!(png_dimensions(b"GIF89a"), None);
-        assert_eq!(png_dimensions(&png[..20]), None);
     }
 
     /// A picture is named by how the device stood; a second of the same
@@ -728,7 +710,7 @@ mod tests {
         fs::write(&shot, png(40, 81)).expect("written");
         by_position(&shot, &device).expect("dropped");
         assert!(!Path::new(&shot).exists());
-        assert_eq!(png_size(&format!("{device}-upright.png")), Ok((40, 80)));
+        assert_eq!(size_of(&at.join("phone-upright.png")), Ok((40, 80)));
         fs::write(&shot, png(80, 40)).expect("written");
         by_position(&shot, &device).expect("named");
         assert!(at.join("phone-sideways.png").is_file());

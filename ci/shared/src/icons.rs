@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use crate::{Settings, git, opaque, prepare::copied, steps};
+use crate::{Settings, git, opaque, prepare::copied, steps, words};
 
 const USAGE: &str =
     "usage: cargo xtask icons [desktop|mac|phones|android]…, from the project's root";
@@ -67,8 +67,7 @@ pub fn icons(settings: &Settings, args: &[OsString]) -> Result<u8> {
         named.push(*kind);
     }
     let Some(app) = settings.app else {
-        eprintln!("shared-ci icons: no app in the settings (app)");
-        return Ok(2);
+        return Ok(words::missing("icons", "app", "app"));
     };
     let root = match git::root_for("icons") {
         Ok(root) => root,

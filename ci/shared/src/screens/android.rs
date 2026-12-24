@@ -5,14 +5,19 @@
 //! a swipe, white meanwhile), stopped if this run booted it. adb turns and
 //! swipes.
 
-use std::{fs::File, path::Path, process::Stdio, time::Duration};
+use std::{
+    fs::File,
+    path::Path,
+    process::Stdio,
+    time::{Duration, Instant},
+};
 
 use crate::{
     lanes::{self, STOPPED, Taken, Use, slug},
     steps,
 };
 
-use super::{Run, by_position, png_size};
+use super::{Run, by_position, size_of, tries};
 
 /// Whether the emulator's webview shows the site.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,16 +38,15 @@ fn emulator_serials(devices: &str) -> Vec<String> {
         .collect()
 }
 
-/// The webview's debugging socket in `/proc/net/unix`.
-fn devtools_socket(unix: &str) -> Option<String> {
-    const NAME: &str = "webview_devtools_remote_";
-    unix.match_indices(NAME).find_map(|(at, _)| {
-        let digits: String = unix[at + NAME.len()..]
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .collect();
-        (!digits.is_empty()).then(|| format!("{NAME}{digits}"))
-    })
+/// The debugging socket in `/proc/net/unix` of the webview of the app whose
+/// processes `pids` names: every app's are listed there.
+fn devtools_socket(unix: &str, pids: &str) -> Option<String> {
+    pids.split_whitespace()
+        .map(|pid| format!("webview_devtools_remote_{pid}"))
+        .find(|name| {
+            unix.lines()
+                .any(|line| line.trim_end().ends_with(&format!("@{name}")))
+        })
 }
 
 /// What the webview's first page on `host` shows, from its socket's /json.
@@ -128,9 +132,12 @@ impl Run<'_> {
 /// debugging socket. Cloudflare's challenge is not the site: a device
 /// still on it at the end of the wait is skipped, with how to pass it once.
 fn site_on_emulator(run: &Run, avd: &str, serial: &str) -> Result<Option<Page>, String> {
+    let since = Instant::now();
     let mut socket = None;
-    for _ in 0..run.wait {
-        socket = devtools_socket(&run.adb(serial, &["shell", "cat", "/proc/net/unix"])?.out);
+    for _ in tries(run.wait, since, 1) {
+        let pids = run.adb(serial, &["shell", "pidof", &run.app_id])?.out;
+        let unix = run.adb(serial, &["shell", "cat", "/proc/net/unix"])?.out;
+        socket = devtools_socket(&unix, &pids);
         if socket.is_some() {
             break;
         }
@@ -156,7 +163,7 @@ fn site_on_emulator(run: &Run, avd: &str, serial: &str) -> Result<Option<Page>, 
     };
     let url = format!("http://localhost:{port}/json");
     let mut page = None;
-    for _ in 0..run.wait {
+    for _ in tries(run.wait, since, 1) {
         let said = run.run("curl", &["-s", "--max-time", "5", &url])?;
         page = page_state(&said.out, &run.android_host);
         if page == Some(Page::Site) {
@@ -361,7 +368,7 @@ pub(super) fn on_emulator(run: &Run, avd: &str, port: u16, apk: &Path) -> Result
     swipe(height / 2, height * 3 / 5, "300")?;
     let bottom = format!("{at}-bottom.png");
     settled(run, serial, &bottom)?;
-    png_size(&bottom).map(|_| ())
+    size_of(Path::new(&bottom)).map(|_| ())
 }
 
 #[cfg(test)]
@@ -399,14 +406,16 @@ mod tests {
     }
 
     #[test]
-    fn the_webviews_socket_is_its_name_and_number() {
+    fn the_webviews_socket_is_the_apps_own() {
         let unix = "0000: 00000002 00010000 @chrome_devtools_remote\n\
-                    0000: 00000002 00010000 @webview_devtools_remote_4321\n";
+                    0000: 00000002 00010000 @webview_devtools_remote_99\n\
+                    0000: 00000002 00010000 @webview_devtools_remote_4321\r\n";
         assert_eq!(
-            devtools_socket(unix).as_deref(),
+            devtools_socket(unix, "4321\r\n").as_deref(),
             Some("webview_devtools_remote_4321")
         );
-        assert_eq!(devtools_socket("@webview_devtools_remote_\n"), None);
+        assert_eq!(devtools_socket(unix, "432"), None);
+        assert_eq!(devtools_socket(unix, ""), None);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::{
     process::{Child, Command, ExitStatus, Stdio},
     sync::{
         OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -26,9 +26,17 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 pub const TICK: Duration = Duration::from_millis(100);
 /// How long a stopped step has to end after its TERM, before its KILL.
 pub const GRACE: Duration = Duration::from_secs(10);
+/// How long a lane has to stop what it started: its driver 10 s, its
+/// WebDriverAgent 12 s, its device 20 s, its site 10 s, its Safari 1 s.
+pub(crate) const LANE_GRACE: Duration = Duration::from_secs(60);
+/// What a word's work says when a TERM, an INT or a HUP ended it.
+pub const STOPPED: &str = "stopped";
+/// How a step is run: `run`, or `run_lane`.
+pub(crate) type Runner = fn(&mut Command, Option<Duration>) -> Result<Outcome>;
 /// What `cargo run` sets for the xtask, never passed on to its steps.
-const FROM_CARGO_RUN: [&str; 7] = [
+const FROM_CARGO_RUN: [&str; 8] = [
     "CARGO",
+    "RUSTUP_TOOLCHAIN",
     "CARGO_MANIFEST_DIR",
     "CARGO_MANIFEST_PATH",
     "CARGO_PRIMARY_PACKAGE",
@@ -85,8 +93,8 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
-/// A command the project's settings give (`&["e2e/run.sh"]`), run in its
-/// root: a program with a `/` taken from the root, else from the PATH;
+/// A command the project's settings give (`&["cargo", "xtask", "lane"]`),
+/// run in its root: a program with a `/` taken from the root, else from the PATH;
 /// `None` for an empty one.
 pub fn project_command(root: &Path, argv: &[&str]) -> Option<Command> {
     let (program, args) = argv.split_first()?;
@@ -220,15 +228,18 @@ pub fn on_host(host: &str, remote: &str) -> Result<(), String> {
         .stdin(Stdio::null())
         .status()
         .map_err(|error| format!("{host}: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("not started on {host} ({status})"))
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(crate::running::BUSY) => Err(format!(
+            "a run holds a lock in the repo on {host}: start this one after it"
+        )),
+        _ => Err(format!("not started on {host} ({status})")),
     }
 }
 
 /// The Mac kept awake while this process runs: caffeinate on its pid,
 /// stopped when dropped; nothing where there is no caffeinate.
+#[must_use = "the Mac is kept awake only while this is held"]
 pub struct Awake(Option<Child>);
 
 /// This Mac kept awake (display, idle, disk, system, user) until the
@@ -265,12 +276,65 @@ pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
     run_with(command, limit, None)
 }
 
-/// The same, `first` done where a stop comes, the step then given the
-/// grace to end on it before its TERM (a container sent its own signal).
+/// The command run as a step within `limit`, what it wrote in files in
+/// `dir` and never a pipe a stop could leave it blocked on: how it ended,
+/// its output, its errors.
+pub(crate) fn captured(
+    command: &mut Command,
+    limit: Option<Duration>,
+    dir: &Path,
+) -> Result<(Outcome, String, String), String> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let at = |stream: &str| dir.join(format!("step-{}-{number}-{stream}.txt", std::process::id()));
+    let (out, err) = (at("out"), at("err"));
+    let file = |path: &Path| {
+        std::fs::File::create(path).map_err(|error| format!("{}: {error}", path.display()))
+    };
+    command.stdout(file(&out)?).stderr(file(&err)?);
+    let outcome = run(command, limit).map_err(|error| format!("{error:#}"));
+    let read = |path: &Path| {
+        let text = crate::nextest::read(path);
+        let _ = std::fs::remove_file(path);
+        text
+    };
+    let (out, err) = (read(&out), read(&err));
+    Ok((outcome?, out, err))
+}
+
+/// A program that must succeed, run as a step: its output, or its own words
+/// for why not; `STOPPED` where a stop ended it.
+pub(crate) fn must(command: &mut Command) -> Result<String, String> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let (outcome, out, err) = captured(command, None, &env::temp_dir())?;
+    let ended = match outcome {
+        Outcome::Exited(status) if status.success() => return Ok(out),
+        Outcome::Exited(status) => status.to_string(),
+        Outcome::Stopped => return Err(STOPPED.to_owned()),
+        Outcome::OutOfTime => "out of time".to_owned(),
+    };
+    let why = err.trim();
+    Err(if why.is_empty() {
+        format!("{program} ended ({ended})")
+    } else {
+        format!("{program} ended ({ended}): {why}")
+    })
+}
+
+/// The same for a step that is a lane, a bar or the project's lane script:
+/// a stop is a TERM to it alone first, with the time its own stop takes (its
+/// driver, its WebDriverAgent, its device shut down), before the whole tree's.
+pub fn run_lane(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {
+    run_with(command, limit, Some((&term, LANE_GRACE)))
+}
+
+/// The same, `first` done with the step's process id where a stop or the
+/// limit comes, the step then given that time to end on it before its TERM
+/// (a container sent its own signal).
 pub fn run_with(
     command: &mut Command,
     limit: Option<Duration>,
-    first: Option<&dyn Fn()>,
+    first: Option<(&dyn Fn(u32), Duration)>,
 ) -> Result<Outcome> {
     watch_signals()?;
     if stopped() {
@@ -293,22 +357,26 @@ pub fn run_with(
         if let Some(status) = child.try_wait()? {
             return Ok(Outcome::Exited(status));
         }
-        if stopped() {
-            if let Some(first) = first {
-                first();
-                let end = Instant::now() + GRACE;
-                while child.try_wait()?.is_none() && Instant::now() < end {
-                    thread::sleep(TICK);
-                }
+        let outcome = if stopped() {
+            Outcome::Stopped
+        } else if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            Outcome::OutOfTime
+        } else {
+            thread::sleep(TICK);
+            continue;
+        };
+        // Read before the first signal: a step that ends at once leaves its
+        // own steps with no parent to find them by.
+        let tree = tree_of(child.id());
+        if let Some((first, grace)) = first {
+            first(child.id());
+            let end = Instant::now() + grace;
+            while child.try_wait()?.is_none() && Instant::now() < end {
+                thread::sleep(TICK);
             }
-            stop(&mut child)?;
-            return Ok(Outcome::Stopped);
         }
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            stop(&mut child)?;
-            return Ok(Outcome::OutOfTime);
-        }
-        thread::sleep(TICK);
+        stop_tree_of(&mut child, &tree)?;
+        return Ok(outcome);
     }
 }
 
@@ -317,17 +385,24 @@ pub fn run_with(
 /// itself gone or not.
 pub fn stop(child: &mut Child) -> Result<()> {
     let tree = tree_of(child.id());
-    signal_all(Some(child.id()), &tree, Signal::TERM);
+    stop_tree_of(child, &tree)
+}
+
+/// `stop` of a step whose `tree` was read already.
+fn stop_tree_of(child: &mut Child, tree: &[u32]) -> Result<()> {
+    signal_all(Some(child.id()), tree, Signal::TERM);
     let end = Instant::now() + GRACE;
     let mut ended = false;
     while Instant::now() < end {
         ended = ended || child.try_wait()?.is_some();
-        if ended && !any_alive(child.id(), &tree) {
+        if ended && !any_alive(child.id(), tree) {
             return Ok(());
         }
         thread::sleep(TICK);
     }
-    signal_all(Some(child.id()), &tree, Signal::KILL);
+    signal_all(Some(child.id()), tree, Signal::KILL);
+    // One started in this process's own group has no group to signal.
+    let _ = child.kill();
     child.wait()?;
     Ok(())
 }
@@ -420,6 +495,37 @@ fn pid(process: u32) -> Option<Pid> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A byte that is no text never empties what a program wrote; its files
+    /// are gone after it.
+    #[test]
+    fn a_program_that_must_succeed_gives_its_output_or_its_own_words() {
+        let sh = |line: &str| must(command("sh").args(["-c", line]));
+        assert_eq!(
+            sh("printf 'a\\377b\\n'; echo no >&2"),
+            Ok("a\u{fffd}b\n".to_owned())
+        );
+        assert_eq!(
+            sh("echo out; echo why >&2; exit 3"),
+            Err("sh ended (exit status: 3): why".to_owned())
+        );
+        assert_eq!(sh("exit 4"), Err("sh ended (exit status: 4)".to_owned()));
+        let gone = must(&mut command("/no/such/program")).expect_err("not there");
+        assert!(gone.contains("/no/such/program did not start"), "{gone}");
+
+        let dir = env::temp_dir().join(format!("steps-captured-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (outcome, out, err) = captured(
+            command("sh").args(["-c", "echo o; echo e >&2; sleep 60"]),
+            Some(Duration::from_millis(500)),
+            &dir,
+        )
+        .expect("run");
+        assert!(matches!(outcome, Outcome::OutOfTime), "{outcome:?}");
+        assert_eq!((&*out, &*err), ("o\n", "e\n"));
+        assert_eq!(std::fs::read_dir(&dir).expect("the folder").count(), 0);
+        std::fs::remove_dir_all(&dir).expect("cleaned");
+    }
 
     #[test]
     fn a_projects_command_runs_from_its_root() {

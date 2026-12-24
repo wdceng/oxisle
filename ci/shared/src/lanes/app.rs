@@ -142,7 +142,7 @@ pub fn native_built(
                 .android
                 .ok_or("a native Android lane with no Gradle project (native.android)")?;
             let gradle = root.join(gradle);
-            let java = table::set("JAVA_HOME").unwrap_or_else(|| app_for::java_home(java));
+            let java = app_for::java_home(java);
             let mut build = steps::command(gradle.join("gradlew"));
             build
                 .arg("-p")
@@ -280,17 +280,27 @@ pub(crate) fn built_in_turn(
     in_build_turn(root, || copied(&build()?, folder))
 }
 
-/// The app `built` copied into `folder`, emptied first: the copy's path.
+/// The app `built` copied into `folder` in place of what it held: the
+/// copy's path. Copied beside it first, so a copy cut short leaves the
+/// folder as it was, never half an app.
 pub fn copied(built: &Path, folder: &Path) -> Result<PathBuf, String> {
-    let name = built
-        .file_name()
-        .ok_or_else(|| format!("{} names no file", built.display()))?;
-    let _ = fs::remove_dir_all(folder);
-    fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let into = folder.display().to_string();
+    let (Some(name), Some(own)) = (built.file_name(), folder.file_name()) else {
+        return Err(format!(
+            "{} or {} names no file",
+            built.display(),
+            folder.display()
+        ));
+    };
+    let beside = folder.with_file_name(format!("{}.new", own.to_string_lossy()));
+    let _ = fs::remove_dir_all(&beside);
+    fs::create_dir_all(&beside).map_err(|error| format!("{}: {error}", beside.display()))?;
+    let into = beside.display().to_string();
     if !steps::quiet("cp", &["-R", &built.display().to_string(), &into]) {
+        let _ = fs::remove_dir_all(&beside);
         return Err(format!("{} not copied into {into}", built.display()));
     }
+    let _ = fs::remove_dir_all(folder);
+    fs::rename(&beside, folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     Ok(folder.join(name))
 }
 
@@ -396,11 +406,14 @@ fn ios(start: &Start, id: &str, name: &str, built: &Path) -> Result<(), String> 
         )
     };
     simctl(start, &["uninstall", id, app_id])?;
+    let mut usable = true;
     if let Some(earlier) = kept(&start.kept, "app") {
-        install(&earlier)?;
-        ios_watch(start, id, &earlier, KEPT)?;
-        install(built)?;
-        ios_watch(start, id, built, OVER)?;
+        let own = install(&earlier).and_then(|()| ios_watch(start, id, &earlier, KEPT));
+        usable = kept_usable(start, own)?;
+        if usable {
+            install(built)?;
+            ios_watch(start, id, built, OVER)?;
+        }
         simctl(start, &["uninstall", id, app_id])?;
     } else {
         started(start.dir, &format!("{KEPT}: none kept yet"));
@@ -409,7 +422,30 @@ fn ios(start: &Start, id: &str, name: &str, built: &Path) -> Result<(), String> 
     // leaves, emptied too.
     simctl(start, &["keychain", id, "reset"])?;
     install(built)?;
+    drop_unusable(start, usable);
     ios_watch(start, id, built, FRESH)
+}
+
+/// Whether the kept build's `own` install and start went through, whatever
+/// the start was judged; an error of it is said, never the lane's: it would
+/// stop every run after it too. A stop goes on.
+fn kept_usable(start: &Start, own: Result<(), String>) -> Result<bool, String> {
+    match own {
+        Err(said) if said == devices::STOPPED => Err(said),
+        Err(said) => {
+            started(start.dir, &format!("{KEPT}: not usable, dropped ({said})"));
+            Ok(false)
+        }
+        Ok(()) => Ok(true),
+    }
+}
+
+/// The kept build dropped where it was not `usable`, once the new one
+/// installed: a device that takes no app at all drops none.
+fn drop_unusable(start: &Start, usable: bool) {
+    if !usable {
+        let _ = fs::remove_dir_all(&start.kept);
+    }
 }
 
 /// The app in `bundle` launched and watched for 10 s: a crash report since
@@ -804,16 +840,20 @@ fn android(start: &Start, serial: &str, avd: &str, built: &Path) -> Result<(), S
     ] {
         app.adb(words)?;
     }
+    let mut usable = true;
     if let Some(earlier) = kept(&start.kept, "apk") {
-        app.install(&earlier)?;
-        app.watch(KEPT)?;
-        app.install(built)?;
-        app.watch(OVER)?;
+        let own = app.install(&earlier).and_then(|()| app.watch(KEPT));
+        usable = kept_usable(start, own)?;
+        if usable {
+            app.install(built)?;
+            app.watch(OVER)?;
+        }
         app.adb(&["uninstall", app_id])?;
     } else {
         started(start.dir, &format!("{KEPT}: none kept yet"));
     }
     app.install(built)?;
+    drop_unusable(start, usable);
     // The settings' permissions granted, so no test meets Android's
     // question; the screen kept on.
     for grant in start.grants {
@@ -946,6 +986,24 @@ mod tests {
         assert_eq!(kept(&at, "apk"), Some(at.join("a.apk")));
         assert_eq!(kept(&at, "app"), Some(at.join("Shop.app")));
         assert_eq!(kept(&at.join("none"), "apk"), None);
+        let _ = fs::remove_dir_all(&at);
+    }
+
+    /// A copy takes the last one's place whole, and one cut short leaves it.
+    #[test]
+    fn a_copy_that_fails_leaves_the_last_one() {
+        let at = std::env::temp_dir().join(format!("app-copied-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&at);
+        fs::create_dir_all(&at).expect("a folder");
+        let folder = at.join("kept");
+        for name in ["one.apk", "two.apk"] {
+            fs::write(at.join(name), name).expect("written");
+            assert_eq!(copied(&at.join(name), &folder), Ok(folder.join(name)));
+        }
+        assert!(!folder.join("one.apk").exists(), "the last one's left");
+        assert!(copied(&at.join("none.apk"), &folder).is_err());
+        assert_eq!(kept(&folder, "apk"), Some(folder.join("two.apk")));
+        assert!(!at.join("kept.new").exists(), "a half copy left");
         let _ = fs::remove_dir_all(&at);
     }
 

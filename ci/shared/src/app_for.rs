@@ -58,8 +58,7 @@ impl Profile {
 pub fn word(settings: &Settings, args: &[OsString]) -> u8 {
     let texts = words::texts(args).unwrap_or_default();
     let (Some(folder), Some(tauri)) = (settings.app, settings.tauri) else {
-        eprintln!("shared-ci app-for: no Tauri app in the settings (app, tauri)");
-        return 2;
+        return words::missing("app-for", "Tauri app", "app, tauri");
     };
     let root = match git::root_for("app-for") {
         Ok(root) => root,
@@ -389,7 +388,7 @@ pub(crate) fn android_build(here: &Path, tauri: &Tauri, address: &str) -> Result
     let profile = Profile::of_the_run();
     let sdk = lanes::android_sdk();
     let ndk = lanes::android_ndk()?;
-    let java = lanes::set("JAVA_HOME").unwrap_or_else(|| java_home(tauri.java));
+    let java = java_home(tauri.java);
     eprintln!(
         "== building the Android app ({}) for {address}",
         profile.name
@@ -441,8 +440,12 @@ pub(crate) fn built(log: &Path, command: &mut std::process::Command) -> Result<(
     }
 }
 
-/// Java `major`'s home as `java_home` names it, or empty where it has none.
+/// The Java every Android build runs on: JAVA_HOME's, else `major`'s home
+/// as `java_home` names it, or empty where it has none.
 pub(crate) fn java_home(major: u32) -> String {
+    if let Some(home) = lanes::set("JAVA_HOME") {
+        return home;
+    }
     steps::command("/usr/libexec/java_home")
         .args(["-v", &major.to_string()])
         .output()

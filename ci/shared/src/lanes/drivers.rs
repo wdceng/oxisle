@@ -138,6 +138,15 @@ fn at_floor(lane: &str, floor: u32, binary: &Path) -> Result<(), String> {
 pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, String> {
     let port = driver_port.to_string();
     let lane = named.lane;
+    let floor = lanes
+        .floors
+        .iter()
+        .find(|(name, _)| *name == lane)
+        .map(|(_, floor)| *floor);
+    // Without its floor it would drive the installed browser.
+    if floor.is_none() && ["chrome-low", "firefox-low"].contains(&lane) {
+        return Err(format!("{lane} has no floor in the settings (floors)"));
+    }
     let device = lanes
         .devices
         .iter()
@@ -177,15 +186,10 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
     };
     let low = cache("E2E_LOW", "e2e-floor");
     let beta = cache("E2E_BETA", "e2e-beta");
-    let floor = lanes
-        .floors
-        .iter()
-        .find(|(name, _)| *name == lane)
-        .map(|(_, floor)| *floor);
     let mut binary = String::new();
     match (lane, floor) {
         ("chrome-low", Some(floor)) => {
-            binary = text(&low.join(format!("chrome-{floor}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")));
+            binary = text(&low.join(format!("chrome-{floor}")).join(CHROME_FOR_TESTING));
             driver = vec![
                 text(&low.join(format!(
                     "chromedriver-{floor}/chromedriver-mac-arm64/chromedriver"
@@ -204,13 +208,11 @@ pub fn driven(lanes: &Lanes, named: &Named, driver_port: u16) -> Result<Driven, 
                 .as_ref()
                 .map(|(major, _)| major.to_string())
                 .unwrap_or_default();
-            let folder = newest.map(|(_, folder)| text(&folder)).unwrap_or_default();
-            binary = format!(
-                "{folder}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-            );
+            let folder = newest.map_or_else(|| beta.join("chrome-<N>"), |(_, folder)| folder);
+            binary = text(&folder.join(CHROME_FOR_TESTING));
             let into = beta.join(format!("chromedriver-{major}"));
             let chromedriver = into.join("chromedriver-mac-arm64/chromedriver");
-            if !folder.is_empty() && !executable(&chromedriver) {
+            if !major.is_empty() && !executable(&chromedriver) {
                 fetch_chromedriver(&major, &into);
             }
             driver = vec![text(&chromedriver), format!("--port={port}")];
@@ -287,7 +289,12 @@ pub fn stop_wda(udid: &str) {
     gone_within(WDA_KILL_WITHIN);
 }
 
-/// The highest `chrome-<N>` folder in `beta`, with its N.
+/// Chrome for Testing's executable in its `chrome-<N>` folder.
+pub(super) const CHROME_FOR_TESTING: &str =
+    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+
+/// The highest `chrome-<N>` folder in `beta` that holds its browser, with
+/// its N.
 fn newest_chrome(beta: &Path) -> Option<(u32, PathBuf)> {
     std::fs::read_dir(beta)
         .ok()?
@@ -295,14 +302,14 @@ fn newest_chrome(beta: &Path) -> Option<(u32, PathBuf)> {
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let major = name.strip_prefix("chrome-")?.parse().ok()?;
-            Some((major, entry.path()))
+            executable(&entry.path().join(CHROME_FOR_TESTING)).then(|| (major, entry.path()))
         })
         .max_by_key(|(major, _)| *major)
 }
 
 /// Chrome for Testing's newest version of the milestone `major`, from its
 /// `latest-versions-per-milestone.json`.
-pub fn milestone_version(json: &str, major: &str) -> Option<String> {
+fn milestone_version(json: &str, major: &str) -> Option<String> {
     let read: serde_json::Value = serde_json::from_str(json).ok()?;
     read.get("milestones")?
         .get(major)?
@@ -321,13 +328,16 @@ pub fn msedgedriver_zip(version: &str) -> String {
     format!("https://msedgedriver.microsoft.com/{version}/edgedriver_mac64_m1.zip")
 }
 
-pub(super) const MILESTONES: &str =
+const MILESTONES: &str =
     "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json";
 
-/// The body at `url` into `to`, a 2xx alone, in 2 minutes.
+/// The body at `url` into `to`, a 2xx alone, however long it takes while it
+/// comes: given up where it stands still for a minute (under 1000 bytes a
+/// second), or answers nothing in half of one.
 pub fn fetched(url: &str, to: &Path) -> Result<(), String> {
     let mut curl = steps::command("curl");
-    curl.args(["-sfL", "--max-time", "120", "-o"])
+    curl.args(["-sfL", "--connect-timeout", "30"])
+        .args(["--speed-limit", "1000", "--speed-time", "60", "-o"])
         .arg(to)
         .arg(url)
         .stdin(Stdio::null());
@@ -336,6 +346,47 @@ pub fn fetched(url: &str, to: &Path) -> Result<(), String> {
         Ok(outcome) => Err(format!("{url}: curl ended ({})", outcome.code())),
         Err(error) => Err(format!("{url}: {error:#}")),
     }
+}
+
+/// The text at `url`, through a file in `folder`, or curl's own reason.
+pub fn text_at(url: &str, folder: &Path) -> Result<String, String> {
+    std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let file = folder.join(format!("answer-{}.json", std::process::id()));
+    let text = fetched(url, &file).map(|()| crate::nextest::read(&file));
+    let _ = std::fs::remove_file(&file);
+    text
+}
+
+/// Chrome for Testing's newest version of the milestone `major`, its list
+/// fetched through `folder`.
+pub fn milestone(major: &str, folder: &Path) -> Result<String, String> {
+    milestone_version(&text_at(MILESTONES, folder)?, major)
+        .ok_or_else(|| format!("no Chrome for Testing {major} in {MILESTONES}"))
+}
+
+/// The folder `into` made by `fill` beside it, then put in its place once
+/// whole: one cut short leaves nothing that reads as there.
+pub fn made_whole(
+    into: &Path,
+    fill: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let failed = |error: std::io::Error| format!("{}: {error}", into.display());
+    let name = into.file_name().unwrap_or_default().to_string_lossy();
+    let part = into.with_file_name(format!(".{name}.{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&part);
+    let made = std::fs::create_dir_all(&part)
+        .map_err(failed)
+        .and_then(|()| fill(&part))
+        .and_then(|()| {
+            if into.exists() {
+                std::fs::remove_dir_all(into).map_err(failed)?;
+            }
+            std::fs::rename(&part, into).map_err(failed)
+        });
+    if made.is_err() {
+        let _ = std::fs::remove_dir_all(&part);
+    }
+    made
 }
 
 /// A zip unpacked into `into`, its files' modes kept (a driver runs).
@@ -372,16 +423,7 @@ fn fetch_driver(url: &str, into: &Path) -> Result<(), String> {
 /// chromedriver for Chrome's major version into `into`; a failure said,
 /// the lane going on to find its driver missing.
 pub fn fetch_chromedriver(major: &str, into: &Path) -> bool {
-    let json = into.join(format!("milestones-{}.json", std::process::id()));
-    let _ = std::fs::create_dir_all(into);
-    let found = fetched(MILESTONES, &json)
-        .and_then(|()| std::fs::read_to_string(&json).map_err(|error| error.to_string()))
-        .and_then(|json| {
-            milestone_version(&json, major)
-                .ok_or_else(|| format!("no Chrome for Testing {major} in {MILESTONES}"))
-        });
-    let _ = std::fs::remove_file(&json);
-    found
+    milestone(major, into)
         .and_then(|version| fetch_driver(&chromedriver_zip(&version), into))
         .map_err(|why| eprintln!("chromedriver {major} not fetched: {why}"))
         .is_ok()
@@ -408,6 +450,38 @@ mod tests {
         assert_eq!(parse_major("ChromeDriver 131.0.6778.85 (abc)"), Some(131));
         assert_eq!(parse_major(""), None);
         assert_eq!(parse_major("no version"), None);
+    }
+
+    #[test]
+    fn a_folder_is_there_whole_or_not_at_all() {
+        let folder = std::env::temp_dir().join(format!("whole-test-{}", std::process::id()));
+        let into = folder.join("chrome-147");
+        let filled = |text: &'static str, end: Result<(), String>| {
+            made_whole(&into, |part| {
+                std::fs::write(part.join("file"), text).expect("a file");
+                end
+            })
+        };
+        assert_eq!(filled("half", Err("cut".to_owned())), Err("cut".to_owned()));
+        assert!(!into.exists());
+        for text in ["whole", "again"] {
+            assert_eq!(filled(text, Ok(())), Ok(()));
+            let read = std::fs::read_to_string(into.join("file")).expect("the file");
+            assert_eq!(read, text);
+        }
+        // Without its browser it is no Chrome, however new.
+        assert_eq!(newest_chrome(&folder), None);
+        let binary = folder.join("chrome-146").join(CHROME_FOR_TESTING);
+        std::fs::create_dir_all(binary.parent().expect("its folder")).expect("folder");
+        std::fs::write(&binary, "").expect("the browser");
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        assert_eq!(
+            newest_chrome(&folder),
+            Some((146, folder.join("chrome-146")))
+        );
+        let left = std::fs::read_dir(&folder).expect("the folder").count();
+        std::fs::remove_dir_all(&folder).expect("removed");
+        assert_eq!(left, 2, "a part left behind");
     }
 
     #[test]

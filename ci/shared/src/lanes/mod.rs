@@ -34,14 +34,16 @@ mod summary;
 mod table;
 
 pub(crate) use app::{built_in_turn, in_build_turn, installed, ios_running};
-pub(crate) use claim::{Claim, cache_folder, holder, slug, take as take_claim};
+pub(crate) use claim::{
+    Claim, cache_folder, holder, slug, take as take_claim, wait as wait_for_claim,
+};
 pub(crate) use devices::{
     BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, avd_serial,
     boot_emulator, boot_simulator_id, emulator_booted, last_lines, listed_devices,
     newest_simulator, package_manager_up, pause, run, simulator_bootstatus, simulators,
 };
 pub use devices::{STOPPED, android_ndk, android_sdk, files_under};
-pub(crate) use drivers::{caches, chromedriver, executable, fetched};
+pub(crate) use drivers::{caches, chromedriver, executable, fetched, made_whole};
 pub(crate) use table::Given;
 pub use table::set;
 
@@ -90,8 +92,7 @@ fn with_device(
     work: impl FnOnce(&Lanes, &table::Named, table::Given) -> Result<(), String>,
 ) -> u8 {
     let Some(lanes) = settings.lanes else {
-        eprintln!("shared-ci {name}: no lanes in this project's settings (lanes)");
-        return 1;
+        return words::missing(name, "lanes", "lanes");
     };
     let named = match table::named(&lanes, lane) {
         Ok(named) => named,
@@ -109,15 +110,7 @@ fn with_device(
         return 1;
     }
     raise_open_files();
-    match work(&lanes, &named, device) {
-        Ok(()) => 0,
-        Err(said) if said == devices::STOPPED || steps::stopped() => 130,
-        Err(said) if said.is_empty() => 1,
-        Err(said) => {
-            eprintln!("shared-ci {name}: {said}");
-            1
-        }
-    }
+    words::ended(name, work(&lanes, &named, device).map(|()| 0))
 }
 
 /// The lanes' words; `None` where the word is none of these.
@@ -169,27 +162,20 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
             }
         };
         if let Some(hash) = at {
-            return Some(match bars::started(settings, mac, hash) {
-                Ok(()) => 0,
-                Err(said) => {
-                    eprintln!("shared-ci {name}: {said}");
-                    1
-                }
-            });
+            return Some(words::ended(
+                name,
+                bars::started(settings, mac, hash).map(|()| 0),
+            ));
         }
         let root = match git::root_for(name) {
             Ok(root) => root,
             Err(code) => return Some(code),
         };
+        let Some(lanes) = settings.lanes else {
+            return Some(words::missing(name, "lanes", "lanes"));
+        };
         raise_open_files();
-        return Some(match bars::full(&root, settings, mac) {
-            Ok(code) => code,
-            Err(said) if said == devices::STOPPED || steps::stopped() => 130,
-            Err(said) => {
-                eprintln!("shared-ci {name}: {said}");
-                1
-            }
-        });
+        return Some(words::ended(name, bars::full(&root, &lanes, mac)));
     }
     if name == "lane" {
         let Some((lane, given)) = rest.split_first() else {
@@ -216,22 +202,20 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
                 "usage: cargo xtask lane <lane> --on <host> --at <rev> [nextest's arguments]"
             );
             return Some(2);
-        } else if settings
-            .lanes
-            .is_some_and(|lanes| bars::is_bar(&lanes, lane))
-        {
-            bars::run(&root, settings, lane, &given)
         } else {
-            lane::run(&root, settings, lane, &given)
-        };
-        return Some(match ran {
-            Ok(code) => code,
-            Err(said) if said == devices::STOPPED || steps::stopped() => 130,
-            Err(said) => {
-                eprintln!("shared-ci {name}: {said}");
-                1
+            let Some(lanes) = settings.lanes else {
+                return Some(words::missing(name, "lanes", "lanes"));
+            };
+            let Some(site) = settings.site else {
+                return Some(words::missing(name, "site", "site"));
+            };
+            if bars::is_bar(&lanes, lane) {
+                bars::run(&root, (&lanes, &site), lane, &given)
+            } else {
+                lane::run(&root, settings, (&lanes, &site), lane, &given)
             }
-        });
+        };
+        return Some(words::ended(name, ran));
     }
     if name == "lane-stop" {
         let [lane, id] = rest else {
@@ -274,8 +258,8 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
                 }
                 Some(built) => Some((app::start(&root, settings, lanes, lane, &dir)?, built)),
             };
-            let holder = claim::holder(&root, lane);
-            let booted = devices::boot(lanes, &device, &dir, site, used, &holder)?;
+            let claim = claim::wait(&device, &claim::holder(&root, lane))?;
+            let booted = devices::boot(lanes, &device, &dir, site, used, claim)?;
             if let Some((start, built)) = &start {
                 app::clear_why(&dir);
                 app::start_over(start, &device, &booted, built)?;
@@ -309,8 +293,7 @@ pub fn word(settings: &Settings, args: &[OsString]) -> Option<u8> {
         }
     };
     let Some(lanes) = settings.lanes else {
-        eprintln!("shared-ci {name}: no lanes in this project's settings (lanes)");
-        return Some(1);
+        return Some(words::missing(name, "lanes", "lanes"));
     };
     let named = match table::named(&lanes, lane) {
         Ok(named) => named,

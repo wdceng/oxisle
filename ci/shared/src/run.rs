@@ -16,7 +16,8 @@
 //!
 //! One run a checkout at a time, the next waiting on the lock. The hash and
 //! main fetched, the hash checked out, its npm packages installed, then the
-//! suite, the lint, the app's tests, the advisories and the lane, each run
+//! suite, the wasm tests, the lint, the app's Rust tests, the phones' and
+//! the native apps' unit tests, the advisories and the lane, each run
 //! whatever the one before found, its output kept in `target/ci/<hash>/`,
 //! its line in the results log; the verdict marked on the hash last. A
 //! start that fails is one red `run` line, no mark, nothing after it. Exits
@@ -28,8 +29,10 @@ use std::{
     ffi::OsString,
     fmt,
     fs::{self, File},
+    io::Write as _,
     path::{Path, PathBuf},
     process::Command,
+    time::Duration,
 };
 
 use anyhow::{Context, Result};
@@ -43,12 +46,22 @@ use crate::{
     lock::{self, Lock},
     log::{self, Verdict},
     nextest::{self, read},
-    notes::{self, LANE_NOT_RUN, field, filter_of},
+    notes::{self, LANE_NOT_RUN, Mark, field, filter_of},
+    running,
     steps::{self, Outcome},
     units, wasm,
 };
 
 const USAGE: &str = "usage: cargo xtask run <hash> <branch> [--on <host>] [--app|--no-app] [--lane none|all|<filter>] [--carried-from <hash> <why>], from its checkout";
+
+/// How long one step may take before it is stopped and red: a hung test
+/// would hold the checkout and its watcher for good. CI_STEP_SECONDS is the
+/// tests'.
+const STEP_WITHIN: Duration = Duration::from_secs(60 * 60);
+/// The same for the lane, a whole bar maybe.
+const LANE_WITHIN: Duration = Duration::from_secs(3 * 60 * 60);
+/// What cargo and rustup read from the folder they start in.
+const CARGO_READS: [&str; 3] = [".cargo", "rust-toolchain", "rust-toolchain.toml"];
 
 /// The run ended with this exit code, its words already said.
 #[derive(Debug)]
@@ -91,7 +104,8 @@ struct Flags {
     hash: String,
     branch: String,
     app: Option<bool>,
-    lane: Lane,
+    /// `--lane`: `none` said, the lane note's tests left out too.
+    lane: Option<Lane>,
     carry: Option<(String, String)>,
     /// `--on <host>`: started on that Mac instead, apart from the terminal.
     on: Option<String>,
@@ -113,7 +127,7 @@ fn flags(rest: &[OsString]) -> Option<Flags> {
         hash: hash.to_owned(),
         branch: branch.to_owned(),
         app: None,
-        lane: Lane::None,
+        lane: None,
         carry: None,
         on: None,
     };
@@ -131,14 +145,18 @@ fn flags(rest: &[OsString]) -> Option<Flags> {
             "--app" => flags.app = Some(true),
             "--no-app" => flags.app = Some(false),
             "--lane" => {
-                let (lane, after) = rest.split_first().filter(|(lane, _)| !lane.is_empty())?;
-                flags.lane = Lane::of(lane);
+                let (lane, after) = rest
+                    .split_first()
+                    .filter(|(lane, _)| notes::is_filter(lane))?;
+                flags.lane = Some(Lane::of(lane));
                 rest = after;
             }
             // The reason is every word after the hash, as a shell over ssh splits it.
             "--carried-from" => {
                 let (from, why) = rest.split_first()?;
-                if from.is_empty() || why.is_empty() {
+                // A carry runs no test: a flag that asks for one is a mistake.
+                if from.is_empty() || why.is_empty() || flags.lane.is_some() || flags.app.is_some()
+                {
                     return None;
                 }
                 flags.carry = Some(((*from).to_owned(), why.join(" ")));
@@ -152,7 +170,7 @@ fn flags(rest: &[OsString]) -> Option<Flags> {
 
 /// The word `run`: hopped to the hash's own xtask, then its runs.
 pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
-    let Some(flags) = args.get(1..).and_then(flags) else {
+    let Some(mut flags) = args.get(1..).and_then(flags) else {
         eprintln!("{USAGE}");
         return Ok(2);
     };
@@ -161,9 +179,15 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
     }
     let root = git::root().map_err(|error| halt(2, &format!("{error:#}")));
     let outcome = root.and_then(|root| {
+        // A name (HEAD) means what it means here, not in the run repo.
+        let mut args = args.to_vec();
+        if let Ok(full) = git::full_hash(&root, &flags.hash) {
+            flags.hash.clone_from(&full);
+            args[1] = full.into();
+        }
         let root = in_run_repo(settings, root);
         fetched_for_hop(&root, &flags);
-        match hop::to(&root, args)? {
+        match hop::to(&root, &args)? {
             Hop::Stopped => Err(halt(130, "stopped before the run")),
             Hop::Here => Run::start(settings, root, flags),
         }
@@ -273,13 +297,14 @@ impl<'a> Run<'a> {
         if flags.app == Some(true) && settings.app.is_none() {
             return Err(halt(2, "--app, but no app in the project's settings (app)"));
         }
-        if flags.lane != Lane::None && settings.lane.is_none() {
+        let lane = flags.lane.as_ref().is_some_and(|lane| *lane != Lane::None);
+        if lane && settings.lane.is_none() {
             return Err(halt(
                 2,
                 "--lane, but no lane in the project's settings (lane)",
             ));
         }
-        if flags.lane != Lane::None && settings.lane_command.is_empty() {
+        if lane && settings.lane_command.is_empty() {
             return Err(halt(
                 2,
                 "--lane, but no lane command in the project's settings (lane_command)",
@@ -319,8 +344,12 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// A start that failed: its red `run` line, and nothing after it.
+    /// A start that failed: its red `run` line, and nothing after it; a
+    /// stop where one came, which ends git's child too.
     fn refuse(&mut self, why: &str) -> anyhow::Error {
+        if steps::stopped() {
+            return self.stopped();
+        }
         if let Err(error) = self.line("run", Verdict::Red, &format!("did not run: {why}")) {
             eprintln!("shared-ci run: {error:#}");
         }
@@ -360,12 +389,36 @@ impl<'a> Run<'a> {
     }
 
     /// A step, its output in `out`: its exit code, as bash's where it did
-    /// not start (127, 126) with the reason in `out`; stopped, the run ends.
-    fn step(&self, mut command: Command, out: &Path) -> Result<u8> {
-        let file = File::create(out).with_context(|| format!("{} not made", out.display()))?;
-        let errors = file.try_clone().context("the output not shared")?;
-        match steps::run(command.stdout(file).stderr(errors), None) {
+    /// not start (127, 126) with the reason in `out`; stopped, the run ends;
+    /// still going after `STEP_WITHIN`, stopped alone, 124.
+    fn step(&self, command: Command, out: &Path) -> Result<u8> {
+        self.step_within(command, out, STEP_WITHIN, steps::run)
+    }
+
+    /// `step` with a time of its own, run by `run`.
+    fn step_within(
+        &self,
+        mut command: Command,
+        out: &Path,
+        within: Duration,
+        run: steps::Runner,
+    ) -> Result<u8> {
+        let within = lanes::set("CI_STEP_SECONDS")
+            .and_then(|seconds| seconds.parse().ok())
+            .map_or(within, Duration::from_secs);
+        let mut file = File::create(out).with_context(|| format!("{} not made", out.display()))?;
+        let shared = || file.try_clone().context("the output not shared");
+        match run(command.stdout(shared()?).stderr(shared()?), Some(within)) {
             Ok(Outcome::Stopped) => Err(self.stopped()),
+            Ok(outcome @ Outcome::OutOfTime) => {
+                writeln!(
+                    file,
+                    "shared-ci run: stopped after {} seconds",
+                    within.as_secs()
+                )
+                .with_context(|| format!("{} not written", out.display()))?;
+                Ok(outcome.code())
+            }
             Ok(outcome) => Ok(outcome.code()),
             Err(error) => match steps::not_started(&error) {
                 Some(code) => {
@@ -415,14 +468,50 @@ impl<'a> Run<'a> {
                 return Err(self.refuse(&why));
             }
         };
-        if git(&self.root, &["diff", "--quiet", "HEAD"]).is_err() {
-            return Err(self.refuse("the checkout has changes; run in a checkout of its own"));
+        self.checked_out()?;
+        let ran = self.at_the_hash(flags);
+        self.off_its_config();
+        ran
+    }
+
+    /// The checkout back on main where the hash's cargo config or toolchain
+    /// is not main's: cargo and rustup read both from the folder they start
+    /// in, the watcher's next pass too, which a broken one would stop.
+    fn off_its_config(&self) {
+        let main = format!("origin/{}", self.settings.main);
+        let mut differ = vec!["diff", "--quiet", main.as_str(), "HEAD", "--"];
+        differ.extend(CARGO_READS);
+        if git(&self.root, &differ).is_ok() || !running::on_the_tree(&self.root).is_empty() {
+            return;
         }
+        if let Err(error) = git(
+            &self.root,
+            &["checkout", "-q", "--force", "--detach", &main],
+        ) {
+            eprintln!(
+                "shared-ci run: the checkout left at {}: {error:#}",
+                self.hash
+            );
+        }
+    }
+
+    /// The hash checked out, under the checkout's lock; refused over changes
+    /// someone left there.
+    fn checked_out(&mut self) -> Result<()> {
         let fetched = git(
             &self.root,
             &["fetch", "-q", "origin", &self.branch, self.settings.main],
-        )
-        .and_then(|_| {
+        );
+        // Right before the checkout: no lane starts on a tree about to move.
+        match running::none_left(&self.root) {
+            Ok(()) => {}
+            Err(said) if said == lanes::STOPPED => return Err(self.stopped()),
+            Err(said) => return Err(self.refuse(&said)),
+        }
+        if git(&self.root, &["diff", "--quiet", "HEAD"]).is_err() {
+            return Err(self.refuse("the checkout has changes; run in a checkout of its own"));
+        }
+        let fetched = fetched.and_then(|_| {
             git(
                 &self.root,
                 &["checkout", "-q", "--force", "--detach", &self.full],
@@ -433,6 +522,11 @@ impl<'a> Run<'a> {
             let why = format!("the fetch or the checkout of {} failed", self.hash);
             return Err(self.refuse(&why));
         }
+        Ok(())
+    }
+
+    /// The checked out hash's runs, a line each, and its mark.
+    fn at_the_hash(&mut self, flags: &Flags) -> Result<u8> {
         fs::create_dir_all(&self.out_dir)
             .with_context(|| format!("{} not made", self.out_dir.display()))?;
 
@@ -445,9 +539,9 @@ impl<'a> Run<'a> {
             self.line("suite", Verdict::Carried, &format!("from {from}, {why}"))?;
             self.advisories()?;
             let verdict = if self.red {
-                format!("red: advisories, carried from {from}, {why}")
+                Mark::Red.verdict(&format!("advisories, carried from {from}, {why}"))
             } else {
-                format!("green: carried from {from}, {why}")
+                Mark::Carried.verdict(&format!("from {from}, {why}"))
             };
             self.mark(&verdict, &self.kept_lines(false))?;
             return Ok(u8::from(self.red));
@@ -468,7 +562,7 @@ impl<'a> Run<'a> {
             .unwrap_or_else(|_| format!("sqlite:///tmp/{name}-test.sqlite?mode=rwc"));
         let mut suite = self.command("cargo");
         suite
-            .args(["nextest", "run", "--workspace"])
+            .args(["nextest", "run", "--locked", "--workspace"])
             .env("TEST_DATABASE_URL", database);
         let status = self.step(suite, &out)?;
         self.tested("suite", &out, status)?;
@@ -487,7 +581,7 @@ impl<'a> Run<'a> {
             let out = self.kept("app");
             let mut tests = self.command("cargo");
             tests
-                .args(["nextest", "run", "--no-fail-fast"])
+                .args(["nextest", "run", "--locked", "--no-fail-fast"])
                 .current_dir(self.root.join(app));
             let status = self.step(tests, &out)?;
             self.tested("app", &out, status)?;
@@ -503,15 +597,17 @@ impl<'a> Run<'a> {
 
         // A browser change is green only with its own lane run: the tests its
         // lane note names where no --lane was given, else a red line.
-        let browser = self.browser_changed();
+        let browser = browser_changed(&self.root, self.settings, &self.full);
         let note = if browser {
             notes::lane_note(&self.root, &self.full)
         } else {
             None
         };
-        let mut lane = flags.lane.clone();
+        let mut lane = flags.lane.clone().unwrap_or(Lane::None);
         if lane == Lane::None && browser {
             match &note {
+                // `--lane none`: the note's tests wait for a run of their own.
+                Some(_) if flags.lane.is_some() => {}
                 Some(filter) => lane = Lane::of(filter),
                 None => {
                     let ci_lane = self.settings.lane.unwrap_or_default();
@@ -538,16 +634,17 @@ impl<'a> Run<'a> {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        let verdict = if lines.iter().any(|line| field(line, 7) == "red:") {
-            format!("red: {ran}")
-        } else if let Some(pending) = note.filter(|wanted| !filter_ran(wanted, &lines)) {
-            format!("waiting: {ran}; the lane note's filter {pending} not run")
+        let red = lines.iter().any(|line| field(line, 7) == "red:");
+        let verdict = if red {
+            Mark::Red.verdict(&ran)
+        } else if let Some(pending) = note.filter(|wanted| !notes::filter_ran(wanted, &lines)) {
+            Mark::Waiting.verdict(&format!("{ran}; the lane note's filter {pending} not run"))
         } else {
-            format!("green: {ran}")
+            Mark::Green.verdict(&ran)
         };
         self.mark(&verdict, &lines)?;
         // The exit says the mark, a red line kept from an earlier run too.
-        Ok(u8::from(verdict.starts_with("red:")))
+        Ok(u8::from(red))
     }
 
     /// A carry's source checked (`carry::checked`): its short hash.
@@ -565,7 +662,11 @@ impl<'a> Run<'a> {
             return self.line(
                 run,
                 Verdict::Red,
-                &format!("did not run, nextest left no summary ({})", out.display()),
+                &format!(
+                    "did not run, nextest left no summary{} ({})",
+                    if status == 124 { ", out of time" } else { "" },
+                    out.display()
+                ),
             );
         };
         let said = format!(
@@ -612,7 +713,12 @@ impl<'a> Run<'a> {
                     return self.line(
                         "android-unit",
                         Verdict::Red,
-                        &format!("the app's Android build failed: {said}"),
+                        // Its last line, which names the log: a line of the
+                        // results log and the mark is one line.
+                        &format!(
+                            "the app's Android build failed: {}",
+                            lanes::last_lines(&said, 1)
+                        ),
                     );
                 }
             }
@@ -626,7 +732,9 @@ impl<'a> Run<'a> {
     /// changed or the `--app` flag says so: the same runs as the Tauri
     /// app's, from the project's root.
     fn native_units(&mut self, native: &crate::Native, flag: Option<bool>) -> Result<()> {
-        if !flag.unwrap_or_else(|| self.changed_from_main(native.paths)) {
+        if !flag.unwrap_or_else(|| {
+            changed_from_main(&self.root, self.settings, &self.full, native.paths)
+        }) {
             return Ok(());
         }
         if let Some((project, scheme, simulator)) = native.ios {
@@ -640,9 +748,18 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// Swift's unit tests by `xcodebuild test` on their Simulator, a line.
+    /// Swift's unit tests by `xcodebuild test` on their Simulator, claimed as
+    /// a lane claims it, a line.
     fn ios_unit(&mut self, run: &str, project: &Path, scheme: &str, simulator: &str) -> Result<()> {
         let out = self.kept(run);
+        let device = lanes::Given::Simulator(simulator.to_owned());
+        let _claim = match lanes::wait_for_claim(&device, &lanes::holder(&self.root, run)) {
+            Ok(claim) => claim,
+            Err(said) if said == lanes::STOPPED => return Err(self.stopped()),
+            Err(said) => {
+                return self.line(run, Verdict::Red, &format!("did not run: {said}"));
+            }
+        };
         let mut tests = self.command("xcodebuild");
         tests
             .args(["test", "-project"])
@@ -658,7 +775,7 @@ impl<'a> Run<'a> {
     /// the SDK and the Java the Android builds take, a line.
     fn android_unit(&mut self, run: &str, gradle: &Path, task: &str, java: u32) -> Result<()> {
         let out = self.kept(run);
-        let java = lanes::set("JAVA_HOME").unwrap_or_else(|| crate::app_for::java_home(java));
+        let java = crate::app_for::java_home(java);
         let mut tests = self.command(gradle.join("gradlew"));
         tests
             .arg("-p")
@@ -776,9 +893,9 @@ impl<'a> Run<'a> {
         };
         let (passed, failed) = (last("ℹ pass "), last("ℹ fail "));
         let failed_count = failed.as_deref().unwrap_or("0");
-        // Green only with a pass count, no fail count and exit 0.
+        // Green only with a test passed, no fail count and exit 0.
         match passed {
-            Some(passed) if status == 0 && failed_count == "0" => self.line(
+            Some(passed) if status == 0 && failed_count == "0" && passed != "0" => self.line(
                 "lint",
                 Verdict::Green,
                 &format!("{passed} passed, 0 flaky, {failed_count} failed"),
@@ -808,65 +925,10 @@ impl<'a> Run<'a> {
         if let Some(flag) = flag {
             return flag;
         }
-        let Ok(base) = git(
-            &self.root,
-            &[
-                "merge-base",
-                &format!("origin/{}", self.settings.main),
-                "HEAD",
-            ],
-        ) else {
-            return true;
-        };
-        if git(
-            &self.root,
-            &["diff", "--quiet", &base, "HEAD", "--", &format!("{app}/")],
-        )
-        .is_err()
-        {
-            return true;
-        }
-        !self.settings.app_sources.is_empty()
-            && self.changed_since(&base, self.settings.app_sources)
-    }
-
-    /// Whether the branch changed one of `paths` since it left main; every
-    /// path where there is no main to compare with.
-    fn changed_from_main(&self, paths: &[&str]) -> bool {
-        git(
-            &self.root,
-            &[
-                "merge-base",
-                &format!("origin/{}", self.settings.main),
-                "HEAD",
-            ],
-        )
-        .map_or(true, |base| self.changed_since(&base, paths))
-    }
-
-    /// Whether the branch changed a browser path since it left main.
-    fn browser_changed(&self) -> bool {
-        if self.settings.lane.is_none() || self.settings.browser_paths.is_empty() {
-            return false;
-        }
-        git(
-            &self.root,
-            &[
-                "merge-base",
-                &format!("origin/{}", self.settings.main),
-                "HEAD",
-            ],
-        )
-        .is_ok_and(|base| self.changed_since(&base, self.settings.browser_paths))
-    }
-
-    /// Whether a file changed since `base` matches one of `globs`.
-    fn changed_since(&self, base: &str, globs: &[&str]) -> bool {
-        git(
-            &self.root,
-            &["diff", "--no-renames", "--name-only", base, "HEAD"],
-        )
-        .is_ok_and(|changed| changed.lines().any(|path| glob::any(globs, path)))
+        let folder = format!("{app}/*");
+        let mut paths = vec![folder.as_str()];
+        paths.extend(self.settings.app_sources);
+        changed_from_main(&self.root, self.settings, &self.full, &paths)
     }
 
     /// The advisories' line.
@@ -889,7 +951,7 @@ impl<'a> Run<'a> {
         if let Lane::Filter(filter) = lane {
             script.arg(filter);
         }
-        let status = self.step(script, &out)?;
+        let status = self.step_within(script, &out, LANE_WITHIN, steps::run_lane)?;
         let filter = match lane {
             Lane::Filter(filter) => format!("; filter {filter}"),
             _ => String::new(),
@@ -902,12 +964,19 @@ impl<'a> Run<'a> {
             );
             self.line(ci_lane, Verdict::Red, &words)?;
         }
+        // Its exit counts too: red under green words alone is still red.
+        let unsaid = status != 0 && lanes.iter().all(|lane| lane.verdict == Verdict::Green);
         for judged in lanes {
-            let mut words = format!("{}{filter}", judged.words);
-            if judged.verdict != Verdict::Green {
+            let (verdict, exit) = if unsaid {
+                (Verdict::Red, format!(", exit {status}"))
+            } else {
+                (judged.verdict, String::new())
+            };
+            let mut words = format!("{}{exit}{filter}", judged.words);
+            if verdict != Verdict::Green {
                 words = format!("{words} ({})", out.display());
             }
-            self.line(&judged.lane, judged.verdict, &words)?;
+            self.line(&judged.lane, verdict, &words)?;
         }
         Ok(())
     }
@@ -923,35 +992,36 @@ impl<'a> Run<'a> {
         notes::latest(earlier.chain(self.said.iter().cloned()))
     }
 
-    /// The hash's verdict marked on it.
-    fn mark(&self, verdict: &str, lines: &[String]) -> Result<()> {
+    /// The hash's verdict marked on it, where the checkout is still at it.
+    fn mark(&mut self, verdict: &str, lines: &[String]) -> Result<()> {
+        if git::full_hash(&self.root, "HEAD").ok().as_deref() != Some(&*self.full) {
+            let at = git::short(&self.root, "HEAD").unwrap_or_else(|_| "no commit".to_owned());
+            let why = format!("the checkout moved to {at} meanwhile, nothing marked");
+            return Err(self.refuse(&why));
+        }
         notes::mark(&self.root, &self.full, verdict, lines)
             .map_err(|_| halt(1, &format!("the verdict not marked on {}", self.hash)))
     }
 }
 
-/// Whether a kept line ran the lane note's filter (`all`: the whole lane).
-fn filter_ran(wanted: &str, lines: &[String]) -> bool {
-    lines.iter().any(|line| {
-        let filter = filter_of(line);
-        if wanted == "all" {
-            filter.is_empty()
-                && !matches!(
-                    field(line, 5),
-                    "suite"
-                        | "wasm"
-                        | "lint"
-                        | "app"
-                        | "ios-unit"
-                        | "android-unit"
-                        | "native-ios-unit"
-                        | "native-android-unit"
-                        | "advisories"
-                )
-        } else {
-            filter == wanted
-        }
+/// Whether `full` changed a file one of `globs` matches since it left main;
+/// yes where git cannot say.
+fn changed_from_main(root: &Path, settings: &Settings, full: &str, globs: &[&str]) -> bool {
+    git(
+        root,
+        &["merge-base", &format!("origin/{}", settings.main), full],
+    )
+    .and_then(|base| git(root, &["diff", "--no-renames", "--name-only", &base, full]))
+    .map_or(true, |changed| {
+        changed.lines().any(|path| glob::any(globs, path))
     })
+}
+
+/// Whether `full` changed a browser path since it left main.
+pub fn browser_changed(root: &Path, settings: &Settings, full: &str) -> bool {
+    settings.lane.is_some()
+        && !settings.browser_paths.is_empty()
+        && changed_from_main(root, settings, full, settings.browser_paths)
 }
 
 /// The name node's runner gives a failing test: `✖ <name> (1.2ms)`.
@@ -981,25 +1051,20 @@ mod tests {
     #[test]
     fn the_flags_are_read_and_a_wrong_one_refused() {
         let words = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
-        let read = flags(&words(&[
-            "abc",
-            "e9t1-x",
-            "--no-app",
-            "--lane",
-            "moves",
-            "--carried-from",
-            "def",
-            "a",
-            "doc",
-        ]))
-        .expect("read");
+        let read = flags(&words(&["abc", "e9t1-x", "--no-app", "--lane", "moves"])).expect("read");
         assert_eq!(read.app, Some(false));
-        assert_eq!(read.lane, Lane::Filter("moves".to_owned()));
-        assert_eq!(read.carry, Some(("def".to_owned(), "a doc".to_owned())));
+        assert_eq!(read.lane, Some(Lane::Filter("moves".to_owned())));
+        let carry = ["abc", "e9t1-x", "--carried-from", "def", "a", "doc"];
+        assert_eq!(
+            flags(&words(&carry)).expect("read").carry,
+            Some(("def".to_owned(), "a doc".to_owned()))
+        );
         for wrong in [
             &["abc"][..],
             &["abc", "b", "--lane"],
+            &["abc", "b", "--lane", "a b"],
             &["abc", "b", "--carried-from", "def"],
+            &["abc", "b", "--app", "--carried-from", "def", "a doc"],
             &["abc", "b", "--fast"],
         ] {
             assert!(flags(&words(wrong)).is_none(), "{wrong:?}");

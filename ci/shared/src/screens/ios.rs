@@ -10,6 +10,7 @@ use std::{
     path::Path,
     sync::mpsc::{self, RecvTimeoutError},
     thread,
+    time::Instant,
 };
 
 use crate::{
@@ -17,11 +18,12 @@ use crate::{
     steps,
 };
 
-use super::{Run, by_position, png_size};
+use super::{Run, by_position, size_of, tries};
 
 /// The Simulators, `simctl list devices -j`'s answer.
 pub(super) fn listed(run: &Run) -> Result<String, String> {
-    Ok(run.run("xcrun", &["simctl", "list", "devices", "-j"])?.out)
+    let args = ["simctl", "list", "devices", "-j"];
+    Ok(run.must("xcrun", &args, "simctl list")?.out)
 }
 
 /// Whether the Simulator `udid` (`name`), shutting down, has shut down
@@ -90,7 +92,7 @@ pub(super) fn site_on_webkit(
         &predicate,
     ]);
     let (mut last, mut still) = (0, 0);
-    for _ in 0..run.wait / 3 {
+    for _ in tries(run.wait, Instant::now(), 3) {
         let loads = main_frame_loads(&run.run(program, &args)?.out);
         if loads >= 2 && loads == last {
             still += 1;
@@ -139,22 +141,22 @@ fn shoot(run: &Run, udid: &str, at: &str) -> Result<(), String> {
         {
             continue;
         }
-        let (width, height) = png_size(&shot)?;
+        let (width, height) = size_of(Path::new(&shot))?;
         let bytes = fs::metadata(&shot).map_or(0, |meta| meta.len());
-        if bytes < width * height / 20 {
+        if bytes < u64::from(width) * u64::from(height) / 20 {
             let _ = fs::remove_file(&shot);
         } else {
             lit.push(shot);
         }
     }
-    if let [one] = lit.as_slice() {
-        return by_position(one, at);
+    match lit.as_slice() {
+        [] => Err(format!("no lit screen photographed: {at}")),
+        [one] => by_position(one, at),
+        several => several.iter().try_for_each(|shot| {
+            let (width, _) = size_of(Path::new(shot))?;
+            by_position(shot, &format!("{at}-{width}"))
+        }),
     }
-    for shot in lit {
-        let (width, _) = png_size(&shot)?;
-        by_position(&shot, &format!("{at}-{width}"))?;
-    }
-    Ok(())
 }
 
 /// Enter waited for, read on a thread of its own so a stop ends the wait.
@@ -186,7 +188,9 @@ fn photographed(run: &Run, name: &str, udid: &str, app: &Path) -> Result<(), Str
         |last| format!("the app would not install on the {name}: {last}"),
     )?;
     let spawn = ["xcrun", "simctl", "spawn", udid];
-    for _ in 0..2 {
+    let mut opened = 0;
+    loop {
+        opened += 1;
         run.run("xcrun", &["simctl", "terminate", udid, &run.app_id])?;
         let since = run.now()?;
         run.must(
@@ -198,6 +202,9 @@ fn photographed(run: &Run, name: &str, udid: &str, app: &Path) -> Result<(), Str
         let listed = run.run("xcrun", &["simctl", "spawn", udid, "launchctl", "list"])?;
         if lanes::ios_running(&listed.out, &run.app_id) {
             break;
+        }
+        if opened == 2 {
+            return Err(format!("{name}: the app was gone by its picture twice"));
         }
         println!("   {name}: the app was gone by its picture, opened again");
     }

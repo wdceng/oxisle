@@ -13,10 +13,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Lanes, log, steps};
+pub use crate::steps::STOPPED;
+use crate::{Lanes, log, nextest, steps};
 
 use super::{
-    claim::{self, Claim},
+    claim::Claim,
     drivers,
     table::{self, Given, given, set},
 };
@@ -25,8 +26,11 @@ use super::{
 pub(crate) const BOOT_WITHIN: Duration = Duration::from_secs(180);
 /// How long an emulator has to stop when asked, before its process is.
 const STOP_WITHIN: Duration = Duration::from_secs(20);
-/// What a boot says when a TERM, an INT or a HUP ended it.
-pub const STOPPED: &str = "stopped";
+/// How long one adb call may take, and one that installs an app.
+const ADB_WITHIN: Duration = Duration::from_secs(120);
+const INSTALL_WITHIN: Duration = Duration::from_secs(600);
+/// How long a closing emulator's port is waited for before it is another's.
+const PORT_FREE_WITHIN: Duration = Duration::from_secs(10);
 
 /// A booted device, shut down when dropped.
 #[derive(Debug)]
@@ -47,6 +51,11 @@ impl Booted {
     /// The emulator's process id; none for a Simulator.
     pub fn emulator_pid(&self) -> Option<u32> {
         self.emulator.as_ref().map(Child::id)
+    }
+
+    /// Its claim, taken out to boot the device again under it.
+    pub(super) fn claim_kept(&mut self) -> Option<Claim> {
+        self.claim.take()
     }
 }
 
@@ -90,11 +99,12 @@ impl Taken {
 }
 
 /// What a lane's device is for: a browser's lane (`low` a low bar's), an
-/// app's on the system its name ends with, or the app's pictures.
+/// app's on the system its name ends with (`appium`: driven by Appium, so
+/// an emulator needs no chromedriver), or the app's pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Use {
     Browser { low: bool },
-    App { system: u32 },
+    App { system: u32, appium: bool },
     Pictures,
 }
 
@@ -108,12 +118,22 @@ pub fn use_of(lanes: &Lanes, lane: &str) -> Result<Use, String> {
     };
     let (_, system) = table::kind_and_system(app.lane)
         .ok_or_else(|| format!("the app lane {lane} names no system (app-ios-27)"))?;
+    let appium = lanes.appium.contains(&lane);
     match table::device(lanes, lane) {
         None => Err(format!("the app lane {lane} has no device (devices)")),
-        Some(Given::Simulator(_)) if !lanes.appium.contains(&lane) => {
+        Some(Given::Simulator(_)) if !appium => {
             Err(format!("the iOS app lane {lane} is not in appium"))
         }
-        Some(_) => Ok(Use::App { system }),
+        Some(_) => Ok(Use::App { system, appium }),
+    }
+}
+
+/// The iOS a Simulator boots for `used`: the low bar's, else the newest.
+pub(super) fn runtime_of(lanes: &Lanes, used: Use) -> String {
+    if used == (Use::Browser { low: true }) {
+        given("E2E_IOS_LOW", lanes.ios.1)
+    } else {
+        given("E2E_IOS", lanes.ios.0)
     }
 }
 
@@ -122,19 +142,18 @@ fn major(version: &str) -> Option<u32> {
     drivers::first_number(version.trim()).parse().ok()
 }
 
-/// The lane's device claimed for `holder` (waited for while another run
-/// holds it) and booted, its output's files in `dir`; `site` the lane's
-/// site port, reversed on an emulator; `used` what the lane uses it for.
+/// The lane's device booted under its `claim`, held until it is shut down,
+/// its output's files in `dir`; `site` the lane's site port, reversed on an
+/// emulator; `used` what the lane uses it for.
 pub fn boot(
     lanes: &Lanes,
     device: &Given,
     dir: &Path,
     site: u16,
     used: Use,
-    holder: &str,
+    claim: Claim,
 ) -> Result<Booted, String> {
     fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let claim = claim::wait(device, holder)?;
     let mut booted = boot_claimed(lanes, device, dir, site, used)?;
     booted.claim = Some(claim);
     Ok(booted)
@@ -150,13 +169,9 @@ fn boot_claimed(
 ) -> Result<Booted, String> {
     match device {
         Given::Simulator(name) => {
-            let runtime = if used == (Use::Browser { low: true }) {
-                given("E2E_IOS_LOW", lanes.ios.1)
-            } else {
-                given("E2E_IOS", lanes.ios.0)
-            };
+            let runtime = runtime_of(lanes, used);
             // An app lane boots the iOS its name says, none other.
-            if let Use::App { system } = used
+            if let Use::App { system, .. } = used
                 && major(&runtime) != Some(system)
             {
                 return Err(format!(
@@ -199,36 +214,26 @@ impl Ran {
     }
 }
 
-/// `program` run as a step within `limit`, its output in files in `dir`,
-/// never a pipe a stop could leave it blocked on.
+/// `program` run as a step within `limit`, what it wrote kept in files in
+/// `dir` meanwhile.
 pub(crate) fn run(
     dir: &Path,
     program: &str,
     args: &[&str],
     limit: Option<Duration>,
 ) -> Result<Ran, String> {
-    let out_path = dir.join("device-out.txt");
-    let err_path = dir.join("device-err.txt");
-    let file =
-        |path: &Path| File::create(path).map_err(|error| format!("{}: {error}", path.display()));
-    let mut command = steps::command(program);
-    command
-        .args(args)
-        .stdout(file(&out_path)?)
-        .stderr(file(&err_path)?);
-    let outcome = steps::run(&mut command, limit).map_err(|error| format!("{error:#}"))?;
-    let read = |path: &Path| {
-        let text = fs::read_to_string(path).unwrap_or_default();
-        let _ = fs::remove_file(path);
-        text
-    };
-    let ran = Ran {
+    let (outcome, out, err) = steps::captured(steps::command(program).args(args), limit, dir)?;
+    let mut ran = Ran {
         ok: matches!(&outcome, steps::Outcome::Exited(status) if status.success()),
-        out: read(&out_path),
-        err: read(&err_path),
+        out,
+        err,
     };
-    if matches!(outcome, steps::Outcome::Stopped) {
-        return Err(STOPPED.to_owned());
+    match (outcome, limit) {
+        (steps::Outcome::Stopped, _) => return Err(STOPPED.to_owned()),
+        (steps::Outcome::OutOfTime, Some(limit)) => {
+            ran.err = format!("{}\nno answer within {} s", ran.err, limit.as_secs());
+        }
+        _ => {}
     }
     Ok(ran)
 }
@@ -338,7 +343,7 @@ pub(crate) fn newest_simulator(listed: &str, name: &str) -> Option<Simulator> {
 
 /// The available device `name` on the iOS `runtime`, from `simctl list
 /// devices -j`'s answer.
-fn simulator_on(listed: &str, runtime: &str, name: &str) -> Option<Simulator> {
+pub(super) fn simulator_on(listed: &str, runtime: &str, name: &str) -> Option<Simulator> {
     let wanted: Vec<u32> = runtime.split('.').filter_map(|n| n.parse().ok()).collect();
     simulators(listed, name)
         .into_iter()
@@ -565,7 +570,7 @@ fn crashes(reports: &Path, since: Option<std::time::SystemTime>, pid: u32) -> Ve
     })
     .iter()
     .filter_map(|path| {
-        let text = fs::read_to_string(path).ok()?;
+        let text = nextest::text_of(path)?;
         let body = text.split_once('\n')?.1;
         let report: serde_json::Value = serde_json::from_str(body).ok()?;
         let named = |key: &str| report.get(key).and_then(serde_json::Value::as_u64);
@@ -614,11 +619,17 @@ pub fn adb() -> String {
     format!("{}/platform-tools/adb", android_sdk())
 }
 
-/// `adb` on the device `serial`, as a step.
+/// `adb` on the device `serial`, as a step: a call that hangs (a wedged
+/// console) has failed at its limit, an install's longer.
 pub(crate) fn adb_on(dir: &Path, serial: &str, args: &[&str]) -> Result<Ran, String> {
     let mut words = vec!["-s", serial];
     words.extend_from_slice(args);
-    run(dir, &adb(), &words, None)
+    let limit = if args.first().is_some_and(|word| word.starts_with("install")) {
+        INSTALL_WITHIN
+    } else {
+        ADB_WITHIN
+    };
+    run(dir, &adb(), &words, Some(limit))
 }
 
 /// `adb_on` whose failure is said with adb's last line.
@@ -701,13 +712,23 @@ pub(crate) fn emulator_booted(
     Ok(false)
 }
 
+/// Where the AVDs are: `ANDROID_AVD_HOME`, else `ANDROID_USER_HOME/avd`,
+/// else `~/.android/avd`.
+fn avd_home() -> Result<PathBuf, String> {
+    if let Some(home) = set("ANDROID_AVD_HOME") {
+        return Ok(PathBuf::from(home));
+    }
+    if let Some(home) = set("ANDROID_USER_HOME") {
+        return Ok(PathBuf::from(home).join("avd"));
+    }
+    log::home()
+        .map(|home| home.join(".android/avd"))
+        .map_err(|error| format!("{error:#}"))
+}
+
 /// Whether this Mac has the emulator `avd`.
 pub(crate) fn avd_exists(avd: &str) -> Result<bool, String> {
-    let home = log::home().map_err(|error| format!("{error:#}"))?;
-    Ok(home
-        .join(".android/avd")
-        .join(format!("{avd}.avd"))
-        .is_dir())
+    Ok(avd_home()?.join(format!("{avd}.avd")).is_dir())
 }
 
 /// The package manager of the emulator `serial` waited for, up to 60 s: a
@@ -764,7 +785,8 @@ fn version_name(dumped: &str) -> String {
 }
 
 /// The emulator `avd` on console `port` booted cold (refused where one of
-/// `avd` runs already, its claim's holder having booted none), `site` (where given)
+/// `avd` runs already, its claim's holder having booted none, or another's
+/// is on `port`), `site` (where given)
 /// reversed to the Mac's; its engine (an app's webview, else Chrome)
 /// updated and then held, the low bar's Chrome refused unless it is
 /// `low_chrome`; an app's Android refused unless its lane's; then its
@@ -792,6 +814,23 @@ pub(crate) fn boot_emulator(
         return Err(format!(
             "the AVD {avd} runs already as {serial}, claimed by no shared CI run on this Mac (one started by hand, or a pin before v1.20.2): close it"
         ));
+    }
+    // Another AVD's on this port would answer to the lane's serial, its boot
+    // and its stop: one just closed leaves the list within seconds.
+    let mut devices = devices;
+    let mut waited = Duration::ZERO;
+    while listed_devices(&devices)
+        .iter()
+        .any(|(serial, _)| *serial == device)
+    {
+        if waited >= PORT_FREE_WITHIN {
+            return Err(format!(
+                "{device} is another emulator's, not the AVD {avd}'s: close it, or give the lane another port (devices)"
+            ));
+        }
+        pause(Duration::from_secs(1))?;
+        waited += Duration::from_secs(1);
+        devices = run(dir, &adb, &["devices"], None)?.out;
     }
     // The adb server started again where no other lane's emulator is on
     // it: a server a shell at 256 open files started keeps 256 for good.
@@ -840,15 +879,14 @@ pub(crate) fn boot_emulator(
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
     })?;
     if !up {
-        let said = fs::read_to_string(&log_path).unwrap_or_default();
         return Err(format!(
             "the {avd} emulator did not boot; {}:\n{}",
             log_path.display(),
-            last_lines(&said, 20)
+            last_lines(&nextest::read(&log_path), 20)
         ));
     }
     // An app lane runs on the Android its name says, none other.
-    if let Use::App { system } = used {
+    if let Use::App { system, .. } = used {
         let release = on_device(&["shell", "getprop", "ro.build.version.release"])?.out;
         if major(&release) != Some(system) {
             return Err(format!(
@@ -906,7 +944,8 @@ pub(crate) fn boot_emulator(
             "com.android.vending",
         ])?;
     }
-    if used != Use::Pictures {
+    // Appium's UiAutomator2 drives a native app: no chromedriver to fetch.
+    if !matches!(used, Use::Pictures | Use::App { appium: true, .. }) {
         booted.driver = chromedriver(&chrome, engine)?;
     }
     Ok(booted)
@@ -992,6 +1031,17 @@ fn stop_emulator(id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A device's command that hangs has failed at its limit, said.
+    #[test]
+    fn a_call_past_its_limit_has_failed() {
+        let dir = std::env::temp_dir().join(format!("shared-ci-limit-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("a folder");
+        let ran = run(&dir, "sleep", &["60"], Some(Duration::from_secs(1))).expect("it ran");
+        let _ = fs::remove_dir_all(&dir);
+        assert!(!ran.ok);
+        assert_eq!(last_lines(&ran.said(), 1), "no answer within 1 s");
+    }
 
     /// The UDID `simulator_on` finds.
     fn udid(listed: &str, runtime: &str, name: &str) -> Option<String> {
@@ -1232,9 +1282,18 @@ mod tests {
         };
         assert_eq!(
             use_of(&lanes, "app-android-17"),
-            Ok(Use::App { system: 17 })
+            Ok(Use::App {
+                system: 17,
+                appium: false
+            })
         );
-        assert_eq!(use_of(&lanes, "app-ios-27"), Ok(Use::App { system: 27 }));
+        assert_eq!(
+            use_of(&lanes, "app-ios-27"),
+            Ok(Use::App {
+                system: 27,
+                appium: true
+            })
+        );
     }
 
     #[test]

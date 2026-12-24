@@ -1,6 +1,6 @@
 //! `watch <revision>`: the runs a push starts, so none is left to a
 //! session's memory. Run every 2 minutes by launchd on the run Mac
-//! (templates/xtask/watch.plist) in its checkout, by main's own xtask (the
+//! (`src/watch.plist`) in its checkout, by main's own xtask (the
 //! hop to `<revision>`, `origin/<main>`).
 //!
 //! Each pass starts one run, a step of its own, on the oldest tip of a
@@ -13,7 +13,8 @@
 //! where it waits or is red, so a start that fails is not tried again every
 //! pass). A tip with no xtask is said once, never started; a run that ends
 //! but 0, 1 or 130 (its xtask did not build or start) gets one red `run`
-//! line from here. None while a run holds the checkout's lock, none on
+//! line from here. None while a run holds the checkout's lock or a lane, a
+//! bar, the scan or the pictures work in it, none on
 //! battery where the settings wait for power, none on another Mac. A pass
 //! that starts no run audits main's advisories, once a day. It never
 //! merges. Exits 1 where origin is not fetched, 2 on a wrong call, 130
@@ -34,7 +35,9 @@ use crate::{
     git::{self, git},
     hop::{self, Hop},
     lock::{self, Lock},
-    log, notes,
+    log,
+    notes::{self, Mark},
+    running,
     steps::{self, Outcome},
 };
 
@@ -88,6 +91,16 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
     if Lock::is_held(&lock::run_lock(root))? {
         return Ok(0);
     }
+    // Nor under a lane, whose tree a run would move.
+    let beside = running::on_the_tree(root);
+    if !beside.is_empty() {
+        println!(
+            "{} {} runs in this checkout, nothing started",
+            log::stamp()?,
+            beside.join(" ")
+        );
+        return Ok(0);
+    }
     if git(root, &["fetch", "-q", "--prune", "origin"]).is_err() {
         eprintln!("shared-ci watch: origin not fetched");
         return Ok(1);
@@ -96,6 +109,14 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
     let main = format!("origin/{}", settings.main);
 
     let tried_at = ci.join("watch-tried.txt");
+    // No run is on (its lock is free), so a key still here is of one that
+    // never ended, a watcher killed or a Mac gone dark: no try either.
+    let started_at = ci.join("watch-started.txt");
+    if let Ok(started) = fs::read_to_string(&started_at) {
+        forget(&tried_at, started.trim_end_matches('\n'))?;
+        fs::remove_file(&started_at)
+            .with_context(|| format!("{} not removed", started_at.display()))?;
+    }
     let tried = fs::read_to_string(&tried_at).unwrap_or_default();
     let tips = git(
         root,
@@ -118,11 +139,13 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         }
         let hash = git::short(root, full)?;
         let verdict = notes::verdict_of(root, &hash);
-        let key = if verdict.is_empty() {
-            hash.clone()
-        } else if verdict.starts_with("waiting:")
-            || (verdict.starts_with("red:") && notes::lane_note_came(root, &hash))
-        {
+        let again = match Mark::of(&verdict) {
+            None if verdict.is_empty() => false,
+            Some(Mark::Waiting) => true,
+            Some(Mark::Red) if notes::lane_note_came(root, &hash) => true,
+            Some(Mark::Green | Mark::Carried | Mark::Red) | None => continue,
+        };
+        let key = if again {
             // Keyed by its lane note too: a hand run of another filter can
             // leave waiting a hash this watcher already ran red.
             format!(
@@ -130,7 +153,7 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
                 notes::lane_filter(root, &hash).unwrap_or_default()
             )
         } else {
-            continue;
+            hash.clone()
         };
         if git(root, &["merge-base", "--is-ancestor", full, &main]).is_ok()
             || tried.lines().any(|line| line == key)
@@ -162,6 +185,8 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         } else {
             None
         };
+        fs::write(&started_at, format!("{key}\n"))
+            .with_context(|| format!("{} not written", started_at.display()))?;
         let mut status = start(settings, root, &hash, branch, carried.as_deref())?;
         // A carry the hash's own settings refused leaves it unmarked: a full run.
         if carried.is_some() && status == 1 && notes::verdict_of(root, &hash).is_empty() {
@@ -171,6 +196,8 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         if status == 130 {
             forget(&tried_at, &key)?;
         }
+        fs::remove_file(&started_at)
+            .with_context(|| format!("{} not removed", started_at.display()))?;
         return Ok(if steps::stopped() { 130 } else { 0 });
     }
     daily(settings, root, &main)

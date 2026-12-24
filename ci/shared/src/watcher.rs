@@ -6,18 +6,22 @@
 use std::{
     ffi::OsString,
     fs,
-    path::PathBuf,
-    process::{Command, Stdio},
+    process::Stdio,
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result};
 
-use crate::{Settings, steps};
+use crate::{Settings, git, log, steps};
 
 const USAGE: &str = "usage: cargo xtask watcher install|remove";
 
 /// The plist every project's watcher runs from.
 const TEMPLATE: &str = include_str!("watch.plist");
+
+/// How long a job may take to end: its run's step has 10 s from its TERM.
+const GONE_WITHIN: Duration = Duration::from_secs(30);
 
 /// The word: 0 done, 1 where launchd refused, 2 on a wrong call.
 pub fn watcher(settings: &Settings, args: &[OsString]) -> Result<u8> {
@@ -29,13 +33,12 @@ pub fn watcher(settings: &Settings, args: &[OsString]) -> Result<u8> {
             return Ok(2);
         }
     };
-    let home = std::env::var_os("HOME").context("no HOME")?;
     let label = format!("local.{}.ci-watch", settings.name);
-    let plist = PathBuf::from(home)
+    let plist = log::home()?
         .join("Library/LaunchAgents")
         .join(format!("{label}.plist"));
     let uid = String::from_utf8(
-        Command::new("id")
+        steps::command("id")
             .arg("-u")
             .output()
             .context("id did not start")?
@@ -44,7 +47,21 @@ pub fn watcher(settings: &Settings, args: &[OsString]) -> Result<u8> {
     .context("id's answer")?;
     let domain = format!("gui/{}", uid.trim());
     // Not loaded is no failure: install loads it afresh, remove is done.
-    let _ = launchctl(&["bootout", &format!("{domain}/{label}")]);
+    let job = format!("{domain}/{label}");
+    let _ = launchctl(&["bootout", &job]);
+    // It answers before a job that is still ending is gone, and a load on
+    // top of that one is refused.
+    let until = Instant::now() + GONE_WITHIN;
+    while launchctl(&["print", &job])? {
+        if steps::stopped() {
+            return Ok(130);
+        }
+        if Instant::now() >= until {
+            eprintln!("shared-ci watcher: {label} still loaded: launchctl bootout {job}");
+            return Ok(1);
+        }
+        thread::sleep(steps::TICK);
+    }
     if !install {
         if plist.exists() {
             fs::remove_file(&plist).with_context(|| format!("{} not removed", plist.display()))?;
@@ -70,7 +87,9 @@ pub fn watcher(settings: &Settings, args: &[OsString]) -> Result<u8> {
 
 /// The template with the project's own words.
 fn filled(settings: &Settings) -> String {
+    let network: Vec<String> = git::NETWORK.iter().map(|arg| log::quoted(arg)).collect();
     TEMPLATE
+        .replace("GIT_NETWORK", &network.join(" "))
         .replace("RUN_REPO", settings.run_repo)
         .replace("NAME", settings.name)
         .replace("MAIN", settings.main)
@@ -81,6 +100,7 @@ fn launchctl(args: &[&str]) -> Result<bool> {
     let status = steps::command("launchctl")
         .args(args)
         .stdin(Stdio::null())
+        .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .context("launchctl did not start")?;

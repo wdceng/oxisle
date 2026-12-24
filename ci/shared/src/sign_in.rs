@@ -22,7 +22,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Admin, Scan, SignIn, Site, git, site, steps};
+use crate::{Admin, Scan, SignIn, Site, git, site, steps, words};
 
 /// How long a mail may take: the site sends it after its answer.
 const MAILED_WITHIN: Duration = Duration::from_secs(10);
@@ -45,13 +45,14 @@ pub fn word(settings: &crate::Settings, args: &[OsString]) -> u8 {
         Ok(root) => root,
         Err(code) => return code,
     };
-    let (Some(scan), Some(site)) = (settings.scan, settings.site) else {
-        eprintln!("shared-ci sign-in: no scan or no site in this project's settings");
-        return 1;
+    let Some(scan) = settings.scan else {
+        return words::missing("sign-in", "scan", "scan");
+    };
+    let Some(site) = settings.site else {
+        return words::missing("sign-in", "site", "site");
     };
     let Some(sign_in) = scan.sign_in else {
-        eprintln!("shared-ci sign-in: the scan is signed out (its sign_in is None)");
-        return 1;
+        return words::missing("sign-in", "admin", "scan.sign_in");
     };
     match signed(&root, &scan, &site, &sign_in) {
         Ok(Signed::Cookie(cookie)) => {
@@ -358,7 +359,9 @@ fn fresh_password(letters: &str, length: usize) -> Result<String, String> {
 
 /// `sql` run in the scan's database by sqlite3: it changed one row.
 fn made_admin(database: &Path, sql: &str) -> Result<(), String> {
+    // The site is up and may be writing: its lock waited for.
     let out = steps::command("sqlite3")
+        .args(["-cmd", ".timeout 5000"])
         .arg(database)
         .arg(format!("{sql}; SELECT changes();"))
         .stdin(Stdio::null())

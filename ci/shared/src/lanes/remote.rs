@@ -5,14 +5,21 @@
 //! where the project has npm; the lane run there kept awake, its output in
 //! `/tmp/<name>-lane-<lane>.txt` there; `lane-lines` judges it there, where
 //! its folders are, and each lane's line goes to this Mac's results log,
-//! the Mac named as the host's. The caller's `E2E_*` variables go along,
-//! but `E2E_LOW` and `E2E_BETA`, this Mac's own folders.
+//! the Mac named as the host's. Nothing is judged where a run holds a lock
+//! in the repo there (its tree left as it is) or the connection is lost.
+//! The caller's `E2E_*` variables go along, but `E2E_LOW` and `E2E_BETA`,
+//! this Mac's own folders.
 
 use std::{env, path::Path, process::Stdio};
 
-use crate::{Settings, git, log, steps};
+use crate::{
+    Settings, git, log, running,
+    steps::{self, Outcome},
+    there::{self, By},
+};
 
-use super::bars;
+/// The ref a lane's hash is pushed under.
+const REF: &str = "lanes";
 
 /// The run there: 0 every lane green, 1 a red lane or none judged, or why
 /// it did not start.
@@ -24,27 +31,18 @@ pub(super) fn run(
     at: &str,
     given: &[String],
 ) -> Result<u8, String> {
-    if !steps::plain(host, ".-_@") || !steps::plain(lane, ".-_@") {
-        return Err(format!("{host} or {lane}: a character a shell would read"));
-    }
+    there::plain("host", host)?;
+    there::plain("lane", lane)?;
     if log::mac_of().eq_ignore_ascii_case(host) {
         return Err(format!(
             "this Mac is {host}: run the lane here, without --on"
         ));
     }
     let hash = git::full_hash(root, at).map_err(|error| format!("{error:#}"))?;
-    let branch = log::branch_of(Some(root));
-    let repo = bars::repo_on(settings.run_origin, settings.name, host);
-    git::git(
-        root,
-        &[
-            "push",
-            "-q",
-            &format!("{host}:{repo}"),
-            &format!("{hash}:refs/lanes/{hash}"),
-        ],
-    )
-    .map_err(|error| format!("the hash not pushed to {host}:{repo}: {error:#}"))?;
+    let branch = branch_at(root, &hash);
+    let short = git::short(root, &hash).map_err(|error| format!("{error:#}"))?;
+    let repo = there::repo_on(settings.run_origin, settings.name, host)?;
+    there::pushed(root, host, &repo, &hash, REF)?;
     let out = format!("/tmp/{}-lane-{lane}.txt", settings.name);
     let mut words = vec![
         "cargo".to_owned(),
@@ -57,27 +55,45 @@ pub(super) fn run(
         .filter(|(name, _)| name.starts_with("E2E_") && name != "E2E_LOW" && name != "E2E_BETA")
         .map(|(name, value)| format!("{name}={}", log::quoted(&value)))
         .collect();
-    let lane_line = format!("{} {} > {out} 2>&1", carried.join(" "), words.join(" "));
+    let lane_line = format!(
+        "{} {} > {out} 2>&1",
+        carried.join(" "),
+        running::at(&hash, &words.join(" "))
+    );
     let npm = if settings.npm {
         "zsh -lc 'npm ci --no-audit --no-fund' && "
     } else {
         ""
     };
-    // The ref only carries the hash there: gone once checked out, or not.
+    // An earlier run's output gone first, never judged as this one's.
     let remote = format!(
-        "cd {repo} && {{ git checkout -q --force --detach {hash}; checked=$?; git update-ref -d refs/lanes/{hash}; [ $checked = 0 ]; }} && {npm}caffeinate -dimsu zsh -lc {}",
+        "{} && {npm}caffeinate -dimsu zsh -lc {}",
+        there::checkout(&repo, &hash, By::Ref(REF), Some(&format!("rm -f {out}"))),
         log::quoted(lane_line.trim_start()),
     );
-    let short = hash.get(..8).unwrap_or(&hash);
     println!("shared-ci lane: {lane} on {host} at {short}, its output {host}:{out}");
     // A terminal there, so a stop here hangs the lane up there too.
-    let _ = steps::command("ssh")
-        .args(["-tt", "-o", "ConnectTimeout=30", host, &remote])
-        .stdin(Stdio::null())
-        .status()
-        .map_err(|error| format!("ssh: {error}"))?;
-    if steps::stopped() {
-        return Err(super::devices::STOPPED.to_owned());
+    let ran = steps::run(
+        steps::command("ssh").args(["-tt", "-o", "ConnectTimeout=30", host, &remote]),
+        None,
+    )
+    .map_err(|error| format!("{error:#}"))?;
+    match ran {
+        Outcome::Exited(status) => match status.code() {
+            Some(running::BUSY) => {
+                return Err(there::busy(host, &repo));
+            }
+            // ssh's own exit, or a signal's: the lane there may not have ended.
+            Some(255) | None => {
+                return Err(format!(
+                    "the connection to {host} failed or was lost, nothing judged ({host}:{out})"
+                ));
+            }
+            Some(_) => {}
+        },
+        Outcome::Stopped | Outcome::OutOfTime => {
+            return Err(super::devices::STOPPED.to_owned());
+        }
     }
     // Judged there, where the lanes' folders are.
     let ran = steps::command("ssh")
@@ -111,6 +127,27 @@ pub(super) fn run(
             .status();
     }
     Ok(u8::from(red))
+}
+
+/// The branch a line of the commit `hash` names: the checkout's own where
+/// it is at that commit, else a branch whose last commit it is, else "-".
+fn branch_at(root: &Path, hash: &str) -> String {
+    if git::full_hash(root, "HEAD").is_ok_and(|head| head == hash) {
+        return log::branch_of(Some(root));
+    }
+    let at = format!("--points-at={hash}");
+    git::git(
+        root,
+        &[
+            "for-each-ref",
+            &at,
+            "--format=%(refname:short)",
+            "refs/heads",
+        ],
+    )
+    .ok()
+    .and_then(|names| names.lines().next().map(str::to_owned))
+    .unwrap_or_else(|| "-".to_owned())
 }
 
 /// Each judged lane's run, verdict and words, from `lane-lines`'s output;

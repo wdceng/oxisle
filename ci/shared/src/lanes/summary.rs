@@ -12,24 +12,9 @@ fn unique(path: &Path) -> BTreeSet<String> {
     nextest::read(path).lines().map(str::to_owned).collect()
 }
 
-/// A line of nextest's naming a test that failed or was flaky, a try's
-/// number before it where it retried.
+/// A line of nextest's naming a test that failed or was flaky.
 fn names_a_failure(line: &str) -> bool {
-    let mut rest = line.trim_start_matches(' ');
-    if let Some(tried) = rest.strip_prefix("TRY ") {
-        let digits = tried.bytes().take_while(u8::is_ascii_digit).count();
-        match tried[digits..].strip_prefix(' ') {
-            Some(after) if digits > 0 => rest = after,
-            _ => return false,
-        }
-    }
-    let Some((word, _)) = rest.split_once(' ') else {
-        return false;
-    };
-    matches!(word, "FAIL" | "XFAIL" | "FLAKY" | "TIMEOUT")
-        || word
-            .strip_prefix("SIG")
-            .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_uppercase()))
+    nextest::failed_name(line).is_some() || line.trim_start_matches(' ').starts_with("FLAKY ")
 }
 
 /// A passed test's line as its time and name, `   31.293 s  shop::b`, with
@@ -84,7 +69,7 @@ pub fn said(folder: &Path, lane: &str, output: &str) -> String {
     }
     for line in output
         .lines()
-        .skip_while(|line| !line.trim_start_matches(' ').starts_with("Summary ["))
+        .skip_while(|line| !nextest::is_summary(line))
         .filter(|line| names_a_failure(line))
         .filter(|line| {
             !broken.is_file() || !not_run.iter().any(|test| line.contains(test.as_str()))
@@ -123,6 +108,9 @@ mod tests {
             "  TRY 2 TIMEOUT [ 300.000s] (2/2) demo-e2e::e2e b",
             "     SIGSEGV [   1.000s] x",
             "     FLAKY 2/2 [   1.000s] x",
+            "  TRY 2 TMT [ 300.000s] (2/2) demo-e2e::e2e b",
+            "  TRY 2 SEGV [   1.000s] (2/2) demo-e2e::e2e b",
+            "       ABORT [   1.000s] (2/2) demo-e2e::e2e b",
         ] {
             assert!(names_a_failure(line), "{line}");
         }

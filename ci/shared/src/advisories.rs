@@ -28,11 +28,10 @@ use crate::{
 /// The lock every cargo audit on the Mac takes, beside its database:
 /// `CARGO_HOME`, else `~/.cargo`, as cargo audit finds it.
 fn audit_lock() -> Result<PathBuf> {
-    let home = env::var_os("CARGO_HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")))
-        .context("no CARGO_HOME and no HOME")?;
+    let home = match env::var_os("CARGO_HOME").filter(|home| !home.is_empty()) {
+        Some(home) => PathBuf::from(home),
+        None => log::home()?.join(".cargo"),
+    };
     fs::create_dir_all(&home).with_context(|| format!("{} not made", home.display()))?;
     Ok(home.join("advisory-db.shared-ci.lock"))
 }
@@ -151,9 +150,30 @@ fn ghsa_ids(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The GHSA ids under the list's "Accepted advisories", in its `### npm`
-/// part alone: another kind's (Cargo, Gradle) are never npm's to report.
-fn accepted(markdown: &str) -> Result<Vec<String>> {
+/// What the list accepts of one kind: the GHSA ids its part names, and the
+/// part's text, which can name another id as the red line prints it (an
+/// address, `npm 8`, `CVE-2026-0099`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Accepted {
+    ids: Vec<String>,
+    part: String,
+}
+
+impl Accepted {
+    /// Whether the part names `id`, whole.
+    fn holds(&self, id: &str) -> bool {
+        let ends = |c: Option<char>| !c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '-');
+        !id.is_empty()
+            && self.part.match_indices(id).any(|(at, _)| {
+                ends(self.part[..at].chars().next_back())
+                    && ends(self.part[at + id.len()..].chars().next())
+            })
+    }
+}
+
+/// What the list's "Accepted advisories" accept in its `### npm` part
+/// alone: another kind's (Cargo, Gradle) are never npm's to report.
+fn accepted(markdown: &str) -> Result<Accepted> {
     let section =
         accepted_section(markdown).with_context(|| format!("no Accepted advisories in {DEPS}"))?;
     accepted_under(&section, "npm")
@@ -167,8 +187,8 @@ fn accepted_section(markdown: &str) -> Option<String> {
     })
 }
 
-/// The GHSA ids in the section's `### <kind>` part, each once.
-fn accepted_under(section: &str, kind: &str) -> Option<Vec<String>> {
+/// What the section's `### <kind>` part accepts, each GHSA id once.
+fn accepted_under(section: &str, kind: &str) -> Option<Accepted> {
     let part = heading_part(section, "### ", |title| {
         title
             .strip_prefix(kind)
@@ -180,13 +200,13 @@ fn accepted_under(section: &str, kind: &str) -> Option<Vec<String>> {
             ids.push(id.to_owned());
         }
     }
-    Some(ids)
+    Some(Accepted { ids, part })
 }
 
-/// The GHSA ids accepted under `### Gradle`; none without the list or the
+/// What is accepted under `### Gradle`; nothing without the list or the
 /// part, since most projects accept none. An id there OSV does not report
 /// is not named as ended: the part holds the build's libraries' too.
-fn gradle_accepted(root: &Path) -> Vec<String> {
+fn gradle_accepted(root: &Path) -> Accepted {
     fs::read_to_string(root.join(DEPS))
         .ok()
         .and_then(|markdown| accepted_under(&accepted_section(&markdown)?, "Gradle"))
@@ -244,7 +264,7 @@ fn gradle_audit(root: &Path, dir: &Path) -> Result<Option<(Vec<String>, Vec<Stri
             }
         };
         let (kept, fresh): (Vec<String>, Vec<String>) =
-            ids.into_iter().partition(|id| known.contains(id));
+            ids.into_iter().partition(|id| known.holds(id));
         let listed = |ids: &[String]| {
             if ids.is_empty() {
                 "none".to_owned()
@@ -297,15 +317,13 @@ struct Verdict {
     gone: Vec<String>,
 }
 
-fn verdict(found: &Found, known: &[String]) -> Verdict {
-    let (kept, fresh) = found
-        .iter()
-        .cloned()
-        .partition(|(id, _)| known.contains(id));
+fn verdict(found: &Found, known: &Accepted) -> Verdict {
+    let (kept, fresh) = found.iter().cloned().partition(|(id, _)| known.holds(id));
     Verdict {
         fresh,
         kept,
         gone: known
+            .ids
             .iter()
             .filter(|id| !found.iter().any(|(at, _)| at == *id))
             .cloned()
@@ -602,6 +620,24 @@ mod tests {
     }
 
     #[test]
+    fn an_id_of_another_form_is_accepted_as_the_red_line_prints_it() {
+        let known = accepted(
+            "## Accepted advisories\n\n### npm\n\n- https://npmjs.com/advisories/70, `a`.\n- npm 8, `b`.\n",
+        )
+        .expect("read");
+        for (id, held) in [
+            ("https://npmjs.com/advisories/70", true),
+            ("https://npmjs.com/advisories/7", false),
+            ("npm 8", true),
+            ("npm 80", false),
+            ("", false),
+        ] {
+            assert_eq!(known.holds(id), held, "{id}");
+        }
+        assert!(known.ids.is_empty(), "{:?}", known.ids);
+    }
+
+    #[test]
     fn a_clean_answer_reads_none_a_failed_one_is_refused() {
         assert!(reported(&npm(json!({}))).expect("read").is_empty());
         let failed = reported(&json!({"error": {"summary": "getaddrinfo ENOTFOUND"}}).to_string())
@@ -612,7 +648,7 @@ mod tests {
     #[test]
     fn the_accepted_ids_are_the_accepted_advisories_npm_ones_alone() {
         assert_eq!(
-            accepted(DEPS_MD).expect("read"),
+            accepted(DEPS_MD).expect("read").ids,
             ["GHSA-ghv9-86vm-4v8m", "GHSA-w3gc-668g-rf8f"]
         );
         let none = accepted("# Dependency check\n").expect_err("no section");

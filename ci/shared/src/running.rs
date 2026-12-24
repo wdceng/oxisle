@@ -33,6 +33,74 @@ const POLL: Duration = Duration::from_millis(200);
 /// How long a take waits for a lock its ended run has not yet let go.
 const LETTING_GO: Duration = Duration::from_secs(2);
 
+/// The exit of `free_there` where a run holds a lock.
+pub(crate) const BUSY: i32 = 91;
+/// A shell line that prints the holders of a repo's locks, from its root:
+/// the pictures', a run's, each lane's, by `lsof`, since the xtask there is
+/// an older hash's until the checkout. Each name alone and no glob: lsof
+/// gives up on every name where one is missing, and zsh, the login shell,
+/// on a glob that matches nothing.
+const HOLDERS: &str = "for f in target/e2e/alone/screens.lock target/ci/run.lock; do test -e $f && lsof -t $f; done; test -d target/e2e/running && lsof -t +d target/e2e/running";
+/// The commit a word started from another Mac is for (`still_at`).
+const AT: &str = "E2E_AT";
+
+/// A shell command that ends its shell with `BUSY` where a run holds a lock
+/// in the repo it stands in: the look before a checkout there.
+pub(crate) fn free_there() -> String {
+    format!(
+        "{{ held=$({{ {HOLDERS}; }} | tr '\\n' ' '); [ -z \"$held\" ] || {{ echo \"held by pid $held\" >&2; exit {BUSY}; }}; }}"
+    )
+}
+
+/// `line`, a word's shell line there, given the commit it is for.
+pub(crate) fn at(hash: &str, line: &str) -> String {
+    format!("{AT}={hash} {line}")
+}
+
+/// Refused where E2E_AT names a commit other than the one checked out: a
+/// run swapped the tree between the checkout there and this word's start.
+/// Asked once this word holds its name, which keeps a run off the tree.
+pub(crate) fn still_at(root: &Path) -> Result<(), String> {
+    let wanted = env::var(AT).unwrap_or_default().to_ascii_lowercase();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let head = git::full_hash(root, "HEAD").map_err(|error| format!("{error:#}"))?;
+    if head.starts_with(&wanted) {
+        return Ok(());
+    }
+    Err(format!(
+        "the checkout is at {}, not at {wanted} ({AT}): start it again",
+        head.get(..8).unwrap_or(&head)
+    ))
+}
+
+/// What works on the repo's tree now: its lanes, bars and scan, and the
+/// pictures.
+pub(crate) fn on_the_tree(root: &Path) -> Vec<String> {
+    let mut names = running(root, &[]);
+    names.extend(alone_holder(root, "screens").map(|_| "screens".to_owned()));
+    names
+}
+
+/// The end of all that works on the repo's tree waited for, said once: a
+/// run swaps the tree under none of it. `STOPPED` on a stop.
+pub(crate) fn none_left(root: &Path) -> Result<(), String> {
+    wait_for(
+        "the checkout",
+        std::process::id(),
+        || {
+            let names = on_the_tree(root);
+            if names.is_empty() {
+                Ok(())
+            } else {
+                Err(Refused::Held(names.join(" ")))
+            }
+        },
+        |names| eprintln!("waiting for {names}, running in this checkout"),
+    )
+}
+
 /// What a run says when another holds the build or its name.
 pub fn refusal(names: &[String]) -> String {
     format!(
@@ -148,6 +216,7 @@ pub fn take(root: &Path, name: &str, pid: u32) -> Result<Held, String> {
 /// A run's lock in its repo and its twin on this Mac's list, let go when
 /// dropped.
 #[derive(Debug)]
+#[must_use = "the name is held only while this is"]
 pub struct Held {
     _repo: File,
     _mac: Option<File>,
@@ -173,11 +242,15 @@ fn twin_words(root: &Path, name: &str) -> String {
 }
 
 /// This Mac's list of the runs of every repo: SHARED_CI_RUNNING_DIR, for
-/// the tests, else under the user's home beside the devices' claims; this
-/// crate's own tests, a folder of their own.
+/// the tests, else under the user's home beside the devices' claims; each of
+/// this crate's own tests, a folder of its own.
 fn mac_folder() -> Result<PathBuf, String> {
     if cfg!(test) {
-        return Ok(env::temp_dir().join(format!("shared-ci-mac-runs-{}", std::process::id())));
+        return Ok(env::temp_dir().join(format!(
+            "shared-ci-mac-runs-{}-{:?}",
+            std::process::id(),
+            thread::current().id()
+        )));
     }
     crate::lanes::cache_folder(MAC_FOLDER, "SHARED_CI_RUNNING_DIR")
 }
@@ -398,7 +471,7 @@ pub fn hold_word(args: &[std::ffi::OsString]) -> u8 {
                 _repo: file,
                 _mac: None,
             })
-            .map_err(|said| if said == STOPPED { 130 } else { 1 })
+            .map_err(|said| words::ended(word, Err(said)))
     };
     let _lock = match held {
         Ok(lock) => lock,
@@ -426,6 +499,12 @@ mod tests {
         root
     }
 
+    /// The test's root gone, and its Mac's list.
+    fn cleaned(root: &Path) {
+        fs::remove_dir_all(root).expect("cleaned");
+        let _ = fs::remove_dir_all(mac_folder().expect("the Mac's folder"));
+    }
+
     /// A lock held is a run, one let go is none, and this run's own names
     /// are left out.
     #[test]
@@ -439,7 +518,7 @@ mod tests {
         assert_eq!(running(&root, &["firefox".to_owned()]), ["app-android-37"]);
         drop(firefox);
         assert_eq!(running(&root, &[]), ["app-android-37"]);
-        fs::remove_dir_all(&root).expect("cleaned");
+        cleaned(&root);
     }
 
     #[test]
@@ -451,7 +530,7 @@ mod tests {
             said.starts_with("a lane or the scan is running in this repo (firefox)"),
             "{said}"
         );
-        fs::remove_dir_all(&root).expect("cleaned");
+        cleaned(&root);
     }
 
     /// A lock that cannot be made is refused at once, never waited for.
@@ -481,9 +560,9 @@ mod tests {
             thread::sleep(Duration::from_millis(300));
             drop(left);
         });
-        take(&root, "high", std::process::id()).expect("taken once let go");
+        let _again = take(&root, "high", std::process::id()).expect("taken once let go");
         letting_go.join().expect("let go");
-        fs::remove_dir_all(&root).expect("cleaned");
+        cleaned(&root);
     }
 
     /// Each lock's twin is on this Mac's list, two paths the slug makes one
@@ -511,19 +590,9 @@ mod tests {
             format!("{} firefox (pid {me})", two.display()),
         ];
         listed.sort();
-        // Its own roots alone: other tests in this process share the folder.
-        let mine: Vec<String> = on_this_mac()
-            .into_iter()
-            .filter(|run| {
-                run.starts_with(&one.display().to_string())
-                    || run.starts_with(&two.display().to_string())
-                    || run.starts_with("/gone")
-            })
-            .collect();
-        assert_eq!(mine, listed);
+        assert_eq!(on_this_mac(), listed);
         drop(ended);
-        fs::remove_dir_all(&mac).expect("cleaned");
-        fs::remove_dir_all(&one).expect("cleaned");
-        fs::remove_dir_all(&two).expect("cleaned");
+        cleaned(&one);
+        cleaned(&two);
     }
 }

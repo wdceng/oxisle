@@ -7,7 +7,7 @@
 
 use std::{ffi::OsString, fs, path::Path};
 
-use crate::{Settings, git, release, steps};
+use crate::{Settings, git, release, words};
 
 /// The check's own site folder, never the watch loop's or a deploy's.
 const SITE: &str = "target/site-split-test";
@@ -20,17 +20,13 @@ pub fn word(settings: &Settings, rest: &[OsString]) -> u8 {
         return 2;
     }
     let Some(release) = settings.release.filter(|release| release.split) else {
-        eprintln!("shared-ci split-names: no split front end in the settings (release.split)");
-        return 2;
+        return words::missing("split-names", "split front end", "release.split");
     };
     let root = match git::root_for("split-names") {
         Ok(root) => root,
         Err(code) => return code,
     };
-    if watching(&root) {
-        eprintln!(
-            "shared-ci split-names: this project's watch loop runs: stop it first (the build shares its target)"
-        );
+    if release::beside_the_loop(&root, "split-names") {
         return 1;
     }
     let hash = release::target_dir(&root).join("release/hash.txt");
@@ -73,21 +69,6 @@ impl From<String> for Stop {
     fn from(why: String) -> Self {
         Self::Why(why)
     }
-}
-
-/// Whether a cargo-leptos watch loop runs in this checkout.
-fn watching(root: &Path) -> bool {
-    let Ok(found) = steps::command("pgrep")
-        .args(["-f", "cargo-leptos watch|cargo leptos watch"])
-        .output()
-    else {
-        return false;
-    };
-    let here = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    String::from_utf8_lossy(&found.stdout)
-        .lines()
-        .filter_map(|pid| pid.trim().parse::<u32>().ok())
-        .any(|pid| steps::cwd_of(pid).is_some_and(|cwd| cwd.starts_with(&here)))
 }
 
 /// The two builds compared and the loader found: what was seen.
@@ -144,14 +125,14 @@ fn build(root: &Path, release: &crate::Release) -> Result<Vec<String>, Stop> {
 
 /// The first `__wasm_split.<name>.js` the main script names.
 fn loader_named(script: &str) -> Option<String> {
-    let start = script.find("__wasm_split.")?;
-    let rest = &script[start..];
-    let end = rest.find(".js")?;
-    let name = &rest[..end + 3];
-    name["__wasm_split.".len()..end]
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        .then(|| name.to_owned())
+    const MARK: &str = "__wasm_split.";
+    script.split(MARK).skip(1).find_map(|rest| {
+        let (name, _) = rest.split_once(".js")?;
+        let plain = name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        (plain && !name.is_empty()).then(|| format!("{MARK}{name}.js"))
+    })
 }
 
 /// The names one build has and the other not, a line each.
@@ -170,6 +151,15 @@ fn differences(first: &[String], second: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{differences, loader_named};
+
+    #[test]
+    fn a_mark_with_no_name_is_passed_over() {
+        assert_eq!(loader_named("a __wasm_split.js b"), None);
+        assert_eq!(
+            loader_named("a __wasm_split.js b __wasm_split.x1.js").as_deref(),
+            Some("__wasm_split.x1.js")
+        );
+    }
 
     #[test]
     fn the_loader_is_read_from_the_main_script() {

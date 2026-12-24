@@ -12,7 +12,11 @@ use std::{
 
 use anyhow::Result;
 
-use crate::{Settings, git, notes, steps, words};
+use crate::{
+    Settings, git,
+    notes::{self, Mark},
+    steps, words,
+};
 
 const USAGE: &str = "usage: cargo xtask wait <hash>, from the project's repo";
 
@@ -72,12 +76,10 @@ pub fn wait(settings: &Settings, args: &[OsString]) -> Result<u8> {
 
 /// A verdict's exit: 0 green, 3 waiting, 1 anything else.
 pub(crate) fn code_of(verdict: &str) -> u8 {
-    if verdict.starts_with("green:") {
-        0
-    } else if verdict.starts_with("waiting:") {
-        3
-    } else {
-        1
+    match Mark::of(verdict) {
+        Some(Mark::Green | Mark::Carried) => 0,
+        Some(Mark::Waiting) => 3,
+        Some(Mark::Red) | None => 1,
     }
 }
 

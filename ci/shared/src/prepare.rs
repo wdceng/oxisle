@@ -6,7 +6,7 @@
 //! a migration just applied can sit in the WAL alone and a copy without it
 //! empties `.sqlx/` (2026-11-27). Refused (exit 1, one line why, nothing
 //! prepared) where the settings have no `prepare`, there is no database, or
-//! the copy lacks the newest migration. Then `cargo sqlx prepare` over every
+//! the copy lacks a migration of the folder's. Then `cargo sqlx prepare` over every
 //! crate's targets, `SQLX_OFFLINE=false` and `DATABASE_URL` on its one
 //! command, built in the check folder; the copy removed on every way out.
 //! Exits 2 on a wrong call, 130 stopped.
@@ -23,6 +23,7 @@ use anyhow::{Context, Result};
 use crate::{
     Settings, git,
     steps::{self, Outcome},
+    words,
 };
 
 /// The word `prepare`.
@@ -36,7 +37,7 @@ pub fn prepare(settings: &Settings, args: &[OsString]) -> Result<u8> {
         Err(code) => return Ok(code),
     };
     let Some(prepare) = settings.prepare else {
-        return Ok(refused("no prepare in this project's settings"));
+        return Ok(words::missing("prepare", "prepare", "prepare"));
     };
     let database = root.join(prepare.database);
     if !database.is_file() {
@@ -57,17 +58,25 @@ pub fn prepare(settings: &Settings, args: &[OsString]) -> Result<u8> {
     if steps::stopped() {
         return Ok(130);
     }
-    let Some(newest) = newest_migration(&root.join(prepare.migrations)) else {
+    let wanted = migrations(&root.join(prepare.migrations));
+    let Some(newest) = wanted.last() else {
         return Ok(refused(&format!("no migration in {}", prepare.migrations)));
     };
-    let applied = applied_migration(&copy);
+    let applied = applied_migrations(&copy);
     if steps::stopped() {
         return Ok(130);
     }
-    if applied != newest {
-        let applied = if applied.is_empty() { "none" } else { &applied };
+    // Every one, not the newest alone: an older one a merge brought in can
+    // still wait.
+    let missing: Vec<&str> = wanted
+        .iter()
+        .filter(|name| !applied.contains(name))
+        .map(String::as_str)
+        .collect();
+    if !missing.is_empty() {
         return Ok(refused(&format!(
-            "the copy's newest migration is {applied}, {}'s {newest}: apply it first (a start, or cargo loco db migrate)",
+            "the copy lacks {} of {}: apply them first (a start, or cargo loco db migrate)",
+            missing.join(", "),
             prepare.migrations
         )));
     }
@@ -165,11 +174,12 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The newest migration in `folder`, by its file's name in byte order
-/// (`m<digit>….rs`, without `.rs`).
-fn newest_migration(folder: &Path) -> Option<String> {
-    fs::read_dir(folder)
-        .ok()?
+/// The migrations in `folder`, by their files' names in byte order
+/// (`m<digit>….rs`, without `.rs`), the newest last.
+fn migrations(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
         .filter_map(|entry| {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?;
@@ -179,18 +189,25 @@ fn newest_migration(folder: &Path) -> Option<String> {
                 .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
             (is_migration && entry.path().is_file()).then(|| stem.to_owned())
         })
-        .max()
+        .collect();
+    names.sort();
+    names
 }
 
-/// The newest migration the copy has applied; empty where none is read.
-fn applied_migration(copy: &Path) -> String {
+/// The migrations the copy has applied; none where none is read.
+fn applied_migrations(copy: &Path) -> Vec<String> {
     steps::command("sqlite3")
         .arg(copy)
-        .arg("SELECT version FROM seaql_migrations ORDER BY version DESC LIMIT 1")
+        .arg("SELECT version FROM seaql_migrations")
         .output()
         .ok()
         .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|line| line.trim().to_owned())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -199,7 +216,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_newest_migration_is_by_name_and_only_a_migration() {
+    fn the_migrations_are_by_name_and_only_migrations() {
         let folder = std::env::temp_dir().join(format!("prepare-test-{}", std::process::id()));
         fs::create_dir_all(&folder).expect("folder");
         for name in [
@@ -213,10 +230,10 @@ mod tests {
         }
         fs::create_dir_all(folder.join("m20991231_000009_folder.rs")).expect("dir");
         assert_eq!(
-            newest_migration(&folder).as_deref(),
-            Some("m20261201_000002_orders")
+            migrations(&folder),
+            ["m20260101_000001_users", "m20261201_000002_orders"]
         );
         fs::remove_dir_all(&folder).expect("removed");
-        assert_eq!(newest_migration(&folder), None);
+        assert!(migrations(&folder).is_empty());
     }
 }

@@ -4,8 +4,8 @@
 //! cargo fmt's check, clippy on the workspace and on the browser half
 //! (wasm32, the settings' wasm features, where the project has one), the
 //! browser tests' crate's fmt and clippy where its folder changed, the
-//! app's where its folder changed, the xtask's fmt where `xtask/` changed
-//! (a workspace of its own), the JS and CSS lint where a lint path
+//! app's where its folder changed, the xtask's fmt, clippy and tests where
+//! `xtask/` changed (a workspace of its own), the JS and CSS lint where a lint path
 //! changed, the native apps' Swift and Kotlin lint where a path of theirs
 //! changed, and the scripts' shellcheck where one changed: changed since
 //! the branch left main, committed or not, new files too (every file where
@@ -28,7 +28,7 @@ use anyhow::{Context, Result};
 use crate::{
     Settings,
     git::{self, git},
-    glob,
+    glob, nextest,
     steps::{self, Outcome},
 };
 
@@ -52,8 +52,8 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let target = root.join(settings.check_target);
     let out_dir = target.join("check");
     fs::create_dir_all(&out_dir).with_context(|| format!("{} not made", out_dir.display()))?;
-    let files = changed(&root, settings);
-    let scripts = scripts(&root, settings);
+    let files = changed(&root, settings)?;
+    let scripts = scripts(&root, settings)?;
     if !scripts.is_empty() {
         let or_kept = if settings.scripts.kept {
             format!(", or give it a line \"{KEPT}<why>\"")
@@ -154,14 +154,21 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
             ]),
         ));
     }
-    // The xtask is a workspace of its own, which the root's fmt never
-    // reaches; its package alone, since `--all` takes a path dependency too.
+    // The xtask is a workspace of its own, which the root's checks never
+    // reach; its package alone, since `--all` takes a path dependency too.
     if touched(&["xtask/*"]) {
+        let dir = root.join("xtask");
         checks.push(at(
             "xtask-fmt",
-            &root.join("xtask"),
+            &dir,
             words(&["cargo", "fmt", "--", "--check"]),
         ));
+        checks.push(at(
+            "xtask-clippy",
+            &dir,
+            words(&["cargo", "clippy", "--all-targets", "--", "-D", "warnings"]),
+        ));
+        checks.push(at("xtask-test", &dir, words(&["cargo", "test"])));
     }
     if !settings.lint_paths.is_empty() && touched(settings.lint_paths) {
         checks.push(at("lint", &root, words(&["npm", "run", "lint"])));
@@ -191,22 +198,11 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     }
     // Every script, tracked or new, but the settings' skips, where one changed.
     if touched(&["*.sh"]) {
-        let listed = git(
-            &root,
-            &[
-                "ls-files",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-                "*.sh",
-            ],
-        )
-        .unwrap_or_default();
-        let scripts: Vec<String> = listed
-            .lines()
-            .filter(|script| !script.is_empty() && !settings.shellcheck_skip.contains(script))
-            .map(str::to_owned)
-            .collect();
+        let mut scripts = named(&root, &[FILES, &["*.sh"]].concat())?;
+        // One deleted and not yet staged is still listed.
+        scripts.retain(|script| {
+            !settings.shellcheck_skip.contains(&script.as_str()) && root.join(script).is_file()
+        });
         if !scripts.is_empty() {
             let mut command = words(&["shellcheck", "-x", "-S", "warning", "-P", "ci"]);
             command.extend(scripts);
@@ -260,33 +256,34 @@ const SCRIPT_EXTENSIONS: &[&str] = &[
     "sh", "bash", "zsh", "fish", "py", "rb", "pl", "ps1", "bat", "cmd",
 ];
 
-/// Every script tracked or new (untracked, not ignored), but those the
-/// settings allow or, where they let it, a kept line keeps.
-fn scripts(root: &Path, settings: &Settings) -> Vec<String> {
-    // Names as they are, never quoted, so each file opens.
-    let listed = |more: &[&str]| {
-        let args = [&["-c", "core.quotePath=false", "ls-files"], more].concat();
-        git(root, &args).unwrap_or_default()
-    };
-    let tracked = listed(&[]);
-    let new = listed(&["--others", "--exclude-standard"]);
-    let mut scripts: Vec<String> = tracked
-        .lines()
-        .chain(new.lines())
-        .filter(|file| !file.is_empty() && !glob::any(settings.scripts.allowed, file))
-        .filter(|file| {
-            let path = root.join(file);
-            path.is_file() && is_script(root, file, &first_line(&path))
-        })
-        .filter(|file| {
-            !(settings.scripts.kept
-                && kept(&fs::read_to_string(root.join(file)).unwrap_or_default()))
-        })
+/// Every file tracked or new (untracked, not ignored).
+const FILES: &[&str] = &["ls-files", "--cached", "--others", "--exclude-standard"];
+
+/// The files a git listing names, each as it is, whatever its name holds.
+fn named(root: &Path, args: &[&str]) -> Result<Vec<String>> {
+    let (word, more) = args.split_first().context("no git word")?;
+    let listed = git(root, &[&[*word, "-z"], more].concat())?;
+    Ok(listed
+        .split('\0')
+        .filter(|file| !file.is_empty())
         .map(str::to_owned)
-        .collect();
+        .collect())
+}
+
+/// Every script tracked or new, but those the settings allow or, where
+/// they let it, a kept line keeps.
+fn scripts(root: &Path, settings: &Settings) -> Result<Vec<String>> {
+    let mut scripts = named(root, FILES)?;
+    scripts.retain(|file| {
+        let path = root.join(file);
+        !glob::any(settings.scripts.allowed, file)
+            && path.is_file()
+            && is_script(root, file, &first_line(&path))
+            && !(settings.scripts.kept && kept(&nextest::text_of(&path).unwrap_or_default()))
+    });
     scripts.sort();
     scripts.dedup();
-    scripts
+    Ok(scripts)
 }
 
 /// A file's first line, from its first bytes alone.
@@ -338,23 +335,17 @@ fn kept(text: &str) -> bool {
 
 /// The files changed since the branch left main, committed or not, and the
 /// new ones; every file where there is no main to compare with.
-fn changed(root: &Path, settings: &Settings) -> Vec<String> {
+fn changed(root: &Path, settings: &Settings) -> Result<Vec<String>> {
     let main = format!("{}/{}", settings.remote, settings.main);
-    let listed = match git(root, &["merge-base", "HEAD", &main]) {
-        Ok(base) => {
-            let diff =
-                git(root, &["diff", "--no-renames", "--name-only", &base]).unwrap_or_default();
-            let new =
-                git(root, &["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
-            format!("{diff}\n{new}")
-        }
-        Err(_) => git(root, &["ls-files"]).unwrap_or_default(),
+    let Ok(base) = git(root, &["merge-base", "HEAD", &main]) else {
+        return named(root, FILES);
     };
-    listed
-        .lines()
-        .filter(|file| !file.is_empty())
-        .map(str::to_owned)
-        .collect()
+    let mut files = named(root, &["diff", "--no-renames", "--name-only", &base])?;
+    files.extend(named(
+        root,
+        &["ls-files", "--others", "--exclude-standard"],
+    )?);
+    Ok(files)
 }
 
 #[cfg(test)]

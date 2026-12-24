@@ -46,6 +46,7 @@ use crate::{
     sign_in::{self, Signed},
     site,
     steps::{self, Outcome},
+    words,
 };
 
 /// The scanners by tag and digest, since a tag is rebuilt in place (ZAP's
@@ -143,16 +144,13 @@ pub fn scan(settings: &Settings, args: &[OsString]) -> Result<u8> {
         Err(code) => return Ok(code),
     };
     let Some(scan) = settings.scan else {
-        eprintln!("shared-ci scan: no scan in this project's settings");
-        return Ok(1);
+        return Ok(words::missing("scan", "scan", "scan"));
     };
     let Some(site) = settings.site else {
-        eprintln!("shared-ci scan: no site in this project's settings (site), its health page");
-        return Ok(1);
+        return Ok(words::missing("scan", "site", "site"));
     };
     if settings.site_command.is_empty() {
-        eprintln!("shared-ci scan: no site command in this project's settings (site_command)");
-        return Ok(1);
+        return Ok(words::missing("scan", "site command", "site_command"));
     }
     match ready(scan.port) {
         Ok(()) => {}
@@ -238,10 +236,14 @@ fn ready(port: u16) -> Result<(), String> {
             continue;
         }
         println!("shared-ci scan: pulling {image}");
-        let pulled = fetched(steps::command("docker").args(["pull", "-q", image]))?;
-        if !pulled || !inspected(image) {
-            return Err(format!("no {image} in Docker, and its pull failed"));
-        }
+        let pulled = steps::must(steps::command("docker").args(["pull", "-q", image]));
+        let why = match pulled {
+            Err(why) if why == steps::STOPPED => return Err(why),
+            Err(why) => why,
+            Ok(_) if inspected(image) => continue,
+            Ok(_) => "not there after it".to_owned(),
+        };
+        return Err(format!("no {image} in Docker, and its pull failed: {why}"));
     }
     let templates = templates().map_err(|error| format!("{error:#}"))?;
     if !templates.exists() {
@@ -249,7 +251,7 @@ fn ready(port: u16) -> Result<(), String> {
             "shared-ci scan: cloning Nuclei's templates at {TEMPLATES_TAG} into {}",
             templates.display()
         );
-        let cloned = fetched(
+        let cloned = steps::must(
             steps::command("git")
                 .args([
                     "clone",
@@ -263,12 +265,14 @@ fn ready(port: u16) -> Result<(), String> {
                 .arg(TEMPLATES_REPO)
                 .arg(&templates),
         );
-        if !matches!(cloned, Ok(true)) {
+        if let Err(why) = cloned {
             // A clone cut short leaves no half folder for the next scan.
             let _ = fs::remove_dir_all(&templates);
-            cloned?;
+            if why == steps::STOPPED {
+                return Err(why);
+            }
             return Err(format!(
-                "no Nuclei templates at {}, and their clone failed",
+                "no Nuclei templates at {}, and their clone failed: {why}",
                 templates.display()
             ));
         }
@@ -288,15 +292,6 @@ fn ready(port: u16) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// A fetch run as a step: whether it succeeded; a stop is `STOPPED`.
-fn fetched(command: &mut std::process::Command) -> Result<bool, String> {
-    match steps::run(command, None) {
-        Ok(steps::Outcome::Stopped) => Err(crate::lanes::STOPPED.to_owned()),
-        Ok(outcome) => Ok(outcome.code() == 0),
-        Err(error) => Err(format!("{error:#}")),
-    }
 }
 
 /// The templates' folder: `E2E_NUCLEI_TEMPLATES`, else the tag's beside home.
@@ -368,7 +363,7 @@ impl Running<'_> {
                 self.site = None;
                 return Ok(1);
             }
-            if answer(&[], &format!("{own}{health}")) == "200" {
+            if site::answers(&own, health) {
                 break;
             }
             if Instant::now() > deadline {
@@ -578,8 +573,10 @@ impl Running<'_> {
         if nuclei_out.contains(&skipped) {
             fail("Nuclei skipped the site as unresponsive, its checks cut short: run it again on a quiet Mac (target/security/nuclei.txt)".to_owned());
         }
-        let errors = text_of(&lane.join("nuclei-errors.jsonl")).unwrap_or_default();
-        let lost = match lost_requests(&errors, scan.port) {
+        // Missing, it says nothing of what was lost.
+        let lost = match text_of(&lane.join("nuclei-errors.jsonl"))
+            .and_then(|errors| lost_requests(&errors, scan.port))
+        {
             Some(lost) => {
                 if lost > LOST_LIMIT {
                     fail(format!(
@@ -707,14 +704,18 @@ impl Drop for Running<'_> {
 fn scanned(command: &mut Command, out: &Path, name: &str) -> Result<Option<u8>> {
     let file = File::create(out).with_context(|| format!("{} not made", out.display()))?;
     let errors = file.try_clone().context("the output not shared")?;
-    let interrupt = || {
+    let interrupt = |_| {
         let _ = steps::command("docker")
             .args(["kill", "--signal", "INT", name])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
     };
-    let outcome = steps::run_with(command.stdout(file).stderr(errors), None, Some(&interrupt))?;
+    let outcome = steps::run_with(
+        command.stdout(file).stderr(errors),
+        None,
+        Some((&interrupt, steps::GRACE)),
+    )?;
     Ok(match outcome {
         Outcome::Stopped => None,
         outcome => Some(outcome.code()),
