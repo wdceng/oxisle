@@ -10,6 +10,10 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## Stack
 
+- 2026-12-26: **Alpine patched by one name,** the maintainer's: `fence` on
+  the list of globals its CSP build leaves unread, so Chrome reports no
+  deprecated API on our pages. Alpine's own fix is open, no release has it;
+  a test ends the patch (`.claude/deps.md`, Workarounds).
 - 2026-12-19: **A refused field is marked one way** (`RefusedForm`,
   `refused_field`), the maintainer's: only after a refused post, cleared
   with its line once it passes as it's left. The cleared line keeps its
@@ -236,7 +240,8 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
   as htmx sets the title after `htmx:after:swap`.
 - 2026-10-18: **Moves in place with htmx 4 and Alpine's CSP build:** one
   tested version here instead of one per app. Vendored byte for byte from
-  npm, each checked against its package.
+  npm, each checked against its package (Alpine but for one name since
+  2026-12-26).
 
 ## The app
 
