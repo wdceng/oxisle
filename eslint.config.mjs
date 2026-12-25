@@ -19,9 +19,7 @@ export default defineConfig([
     ignores: [
       "public/vendor/**",
       "e2e/vendor/**",
-      "target/**",
-      "src-tauri/target/**",
-      "e2e/target/**",
+      "**/target/**",
       "src-tauri/gen/**",
       ".sqlx/**",
       "package-lock.json",
