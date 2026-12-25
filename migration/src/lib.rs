@@ -1,5 +1,8 @@
-#![allow(elided_lifetimes_in_paths)]
-#![allow(clippy::wildcard_imports)]
+#![allow(elided_lifetimes_in_paths, reason = "as Loco's starter has it")]
+#![allow(
+    clippy::wildcard_imports,
+    reason = "Sea-ORM's migration prelude, as Loco's starter has it"
+)]
 pub use sea_orm_migration::prelude::*;
 mod m20220101_000001_users;
 mod m20261102_120000_sessions;

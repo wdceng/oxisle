@@ -616,6 +616,11 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
   maintainer's, as `[workspace.lints]` holds the Rust: ESLint's
   `noInlineConfig`, and `@ts-ignore`, its kind, `any` and `*` refused
   (`eslint.config.mjs`). A type cast still passes: it needs a reason.
+- 2026-12-25: **No attribute gets round the Rust rules,** the maintainer's,
+  the list of 2026-12-10 made stricter: `unwrap_used` and
+  `allow_attributes` are `forbid`, so no `#[expect]` silences them, and an
+  `#[expect]` without its reason fails. `expect_used` stays `deny`:
+  `#[tokio::main]` writes an `#[allow]` of it, which `forbid` refuses.
 - 2026-12-10: **This file stays by topic,** each newest first, the
   maintainer's: a choice is looked up by its subject.
 - 2026-12-10: **A workaround's release is watched in one place,**
