@@ -5,7 +5,7 @@
 // style/tailwind.css): iOS reports the inset on both sides of an iPhone on
 // its side. The side by the screen's angle, which Safari and Chrome agree
 // on (WebKit bug 254863: the direction of `type` they do not), and the
-// camera being at a phone's top, the same for any phone. "none" where the
+// camera being at a phone's top, the same on every phone. "none" where the
 // page doesn't reach the glass: such a browser keeps its view clear of the
 // camera itself and still reports the inset, which the page would add a
 // second time (Chrome on an iPhone, 724px of 852, Chromium issue

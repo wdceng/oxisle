@@ -2,8 +2,6 @@
 // the day's and the night's), for the Android app's status bar
 // (MainActivity.kt, `paintStatusBar`). None where no tag matches.
 
-/* exported themeColor */
-
 /**
  * @returns {string | null}
  */

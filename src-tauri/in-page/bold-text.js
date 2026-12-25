@@ -3,8 +3,6 @@
 // a move in place keeps <html>, so the user agent's word reaches only the
 // next page loaded (MainActivity.kt, `onConfigurationChanged`).
 
-/* exported boldText */
-
 /**
  * @param {boolean} on
  */

@@ -29,15 +29,41 @@ export default defineConfig([
   },
   {
     // The hand-written helpers, public/js/ (htmx-islands.js,
-    // safe-area.js), and the app's start page script
-    // (src-tauri/offline/start.js): classic scripts in a page, its globals
-    // and htmx's.
+    // safe-area.js), and the app's start page and in-page scripts
+    // (src-tauri/): classic scripts in a page, its globals and htmx's. No
+    // comment in them switches a check off, ESLint's or TypeScript's; `*`
+    // is JSDoc's other `any`.
     files: ["**/*.{js,cjs}"],
     plugins: { js },
     extends: ["js/recommended"],
     languageOptions: {
       globals: { ...globals.browser, htmx: "readonly" },
       sourceType: "script",
+    },
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      "no-warning-comments": [
+        "error",
+        {
+          terms: [
+            "@ts-ignore",
+            "@ts-expect-error",
+            "@ts-nocheck",
+            "any",
+            "{*}",
+            "*>",
+          ],
+          location: "anywhere",
+        },
+      ],
+    },
+  },
+  {
+    // Each in-page script is one function the app calls
+    // (src-tauri/src/in_page.rs), used nowhere in its own file.
+    files: ["src-tauri/in-page/*.js"],
+    rules: {
+      "no-unused-vars": ["error", { vars: "local" }],
     },
   },
   {

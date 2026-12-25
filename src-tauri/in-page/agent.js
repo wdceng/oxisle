@@ -2,8 +2,6 @@
 // (app-mark/ios/Sources/AppMarkPlugin.swift), which adds the apps' word
 // after it: Tauri and wry can only replace the whole agent.
 
-/* exported agent */
-
 /**
  * @returns {string}
  */
