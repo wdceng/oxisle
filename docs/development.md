@@ -200,9 +200,10 @@ island code, and it fails if a server-only dependency leaks out of the
   `style/tailwind.css`).
 - **A global a helper reads** (from Leptos, htmx) gets its type in
   `jsconfig.types.d.ts`, never an `any`.
-- **No comment switches a check off in a page's script** (`public/js/`,
-  `src-tauri/`): `eslint-disable` does nothing there, and `@ts-ignore`, its
-  kind, the type `*` and the word `any` are errors, in a plain comment too.
+- **No comment switches a check off in the JS** (`public/js/`,
+  `src-tauri/`, `tests/js/`): `eslint-disable` does nothing there, and
+  `@ts-ignore`, its kind, the type `*` and the word `any` are errors, in a
+  plain comment too. `string|*` and `*[]` still pass.
 - **A mistyped class** (`text-primay`) is caught by nothing: Tailwind
   writes no CSS for it and says nothing. Look at the page.
 

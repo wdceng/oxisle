@@ -24,7 +24,7 @@ const page = (at) => {
       listeners[`orientation:${name}`] = listener;
     },
   };
-  const globals = run("public/js/safe-area.js", {
+  const globals = {
     screen: { width: 390, height: 844, orientation },
     innerWidth: at.width,
     innerHeight: at.height,
@@ -33,7 +33,8 @@ const page = (at) => {
     addEventListener(name, listener) {
       listeners[name] = listener;
     },
-  });
+  };
+  run("public/js/safe-area.js", globals);
   return {
     mark: () => dataset.safeArea,
     /**

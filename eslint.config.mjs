@@ -30,32 +30,13 @@ export default defineConfig([
   {
     // The hand-written helpers, public/js/ (htmx-islands.js,
     // safe-area.js), and the app's start page and in-page scripts
-    // (src-tauri/): classic scripts in a page, its globals and htmx's. No
-    // comment in them switches a check off, ESLint's or TypeScript's; `*`
-    // is JSDoc's other `any`.
+    // (src-tauri/): classic scripts in a page, its globals and htmx's.
     files: ["**/*.{js,cjs}"],
     plugins: { js },
     extends: ["js/recommended"],
     languageOptions: {
       globals: { ...globals.browser, htmx: "readonly" },
       sourceType: "script",
-    },
-    linterOptions: { noInlineConfig: true },
-    rules: {
-      "no-warning-comments": [
-        "error",
-        {
-          terms: [
-            "@ts-ignore",
-            "@ts-expect-error",
-            "@ts-nocheck",
-            "any",
-            "{*}",
-            "*>",
-          ],
-          location: "anywhere",
-        },
-      ],
     },
   },
   {
@@ -75,6 +56,29 @@ export default defineConfig([
     languageOptions: {
       globals: globals.node,
       sourceType: "module",
+    },
+  },
+  {
+    // No comment switches a check off, ESLint's or TypeScript's, in the
+    // scripts and their tests alike; a type of `*` is JSDoc's other word
+    // for no type at all.
+    files: ["**/*.{js,cjs,mjs}"],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      "no-warning-comments": [
+        "error",
+        {
+          terms: [
+            "@ts-ignore",
+            "@ts-expect-error",
+            "@ts-nocheck",
+            "any",
+            "{*}",
+            "*>",
+          ],
+          location: "anywhere",
+        },
+      ],
     },
   },
   {
