@@ -202,6 +202,7 @@ comes with an epic's first task.
 | E2t65s3 | Merged | Cargo `[lints]`: no `unsafe`, `unwrap`, `expect` or `#[allow]`; every crate on one list | 490e7303 |
 | E2t65s4 | Merged | `ci/prepare.sh`: `cargo sqlx prepare` on a copy of the dev database | 351caad0 |
 | E2t65s5 | Merged | Every `middlewares` key named in `tests/config.rs` | aa304cb1 |
+| E2t65s6 | Testing | No attribute gets round the Rust rules (one list in every sister project, the maintainer's go, 2026-12-25): `unwrap_used` and `allow_attributes` at `forbid`, a silenced warning without its reason refused | |
 | E2t66 | Merged | Guards (s1), skills (s2, s4), docs (s3, s5, s6), CI scripts (s7 to s9) | 6e97caa9 |
 | E2t66s1 | Merged | Five guards: `tap_target!`, mails as views, Android's permissions, secrets, hosts | f996563d |
 | E2t66s2 | Merged | The skills' copies level with their source; the skills and review lists completed | 37990fc2 |
@@ -346,4 +347,4 @@ comes with an epic's first task.
 | E8t4 | Merged | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | ca2b5829 |
 | E8t5 | Merged | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | 0ece05a1 |
 | E8t6 | Merged | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | 4f9d3929 |
-| E8t7 | Testing | No comment in the JavaScript, its tests' too, switches a check off (one list in every sister project, the maintainer's go, 2026-12-25): `eslint-disable`, `@ts-ignore` and its kind, and `any` refused by ESLint | |
+| E8t7 | Merged | No comment in the JavaScript, its tests' too, switches a check off (one list in every sister project, the maintainer's go, 2026-12-25): `eslint-disable`, `@ts-ignore` and its kind, and `any` refused by ESLint | 4ee585d0 |

@@ -13,9 +13,10 @@ members = ["app-mark"]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
-unwrap_used = "deny"
+unwrap_used = "forbid"
 expect_used = "deny"
-allow_attributes = "deny"
+allow_attributes = "forbid"
+allow_attributes_without_reason = "deny"
 
 [lints]
 workspace = true

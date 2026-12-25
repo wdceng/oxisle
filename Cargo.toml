@@ -40,14 +40,17 @@ loco-rs = { version = "1.4.0", default-features = false, features = [
 # The rules the compiler holds, every member's (`[lints] workspace = true`;
 # src-tauri's and e2e's workspaces the same): no `unsafe`; no `unwrap` or
 # `expect` but in a test (clippy.toml); a silenced warning an `#[expect]`
-# with its reason, never an `#[allow]`.
+# with its reason, never an `#[allow]`. No `#[expect]` silences what `forbid`
+# names; `expect_used` stays at `deny`, as `#[tokio::main]` allows it in its
+# own code.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
-unwrap_used = "deny"
+unwrap_used = "forbid"
 expect_used = "deny"
-allow_attributes = "deny"
+allow_attributes = "forbid"
+allow_attributes_without_reason = "deny"
 
 [lints]
 workspace = true
