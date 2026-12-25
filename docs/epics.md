@@ -348,4 +348,4 @@ comes with an epic's first task.
 | E8t5 | Merged | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | 0ece05a1 |
 | E8t6 | Merged | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | 4f9d3929 |
 | E8t7 | Merged | No comment in the JavaScript, its tests' too, switches a check off (one list in every sister project, the maintainer's go, 2026-12-25): `eslint-disable`, `@ts-ignore` and its kind, and `any` refused by ESLint | 4ee585d0 |
-| E8t7s2 | Testing | ESLint leaves every `target/` alone, a build's in `xtask/` too (the maintainer's go, 2026-12-25) | |
+| E8t7s2 | Merged | ESLint leaves every `target/` alone, a build's in `xtask/` too (the maintainer's go, 2026-12-25) | 554a9fbd |
