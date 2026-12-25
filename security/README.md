@@ -2,7 +2,7 @@
 
 The site scanned from outside, as an attacker's tools would, apart from the browser tests (`e2e/`). Docker for these scanners alone; their images and templates in [docs/prerequisites.md](../docs/prerequisites.md), The security scan.
 
-The scan, about 45 min once built (ZAP's attacks 15 minutes at most signed out, 30 signed in); prints ZAP's alerts, Nuclei's findings, the routes that answered and our forged posts' answers:
+The scan, about 6 min once built (ZAP's attacks may take up to 15 minutes signed out, 30 signed in); prints ZAP's alerts, Nuclei's findings, the routes that answered and our forged posts' answers:
 
 ```bash
 cargo xtask scan

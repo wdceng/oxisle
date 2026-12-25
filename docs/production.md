@@ -446,7 +446,7 @@ WantedBy=multi-user.target
   stopped unit stays stopped:
 
 ```bash
-ssh <server> "chmod 700 /var/lib/app-prod && find /var/lib/app-prod -maxdepth 1 -name 'app_production.sqlite*' -exec chmod 600 {} + && systemctl daemon-reload && systemctl try-restart app-prod && systemctl is-active app-prod && stat -c '%a %U %n' /var/lib/app-prod /var/lib/app-prod/*"
+ssh <server> "chmod 700 /var/lib/app-prod && find /var/lib/app-prod -maxdepth 1 -type f -name 'app_production.sqlite*' -exec chmod 600 {} + && systemctl daemon-reload && systemctl try-restart app-prod && systemctl is-active app-prod && stat -c '%a %U %n' /var/lib/app-prod /var/lib/app-prod/*"
 ```
 
 ### Step 3: Start

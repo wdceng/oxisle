@@ -282,7 +282,7 @@ comes with an epic's first task.
 | E3t2s11 | Merged | Shared CI re-pinned to `v1.41.0` (by ci, the maintainer's go, 2026-12-23): the advisories read Gradle's own for the wrapper's version (OSV), an accepted id under `### Gradle` in `.claude/deps.md`; no front-end size limit (`budget: &[]`) | cbd65dfa |
 | E3t2s12 | Merged | Shared CI re-pinned to `v1.42.0` (by ci, the maintainer's "go all" on shared CI's own review, 2026-12-24): the ways a run, a lane or the scan could read green when it was not are closed; `check` lints and tests the xtask itself; a missing setting exits 2; `wasm-size` refuses beside a watch loop | 2c9bc260 |
 | E3t2s13 | Merged | Shared CI re-pinned to `v1.43.0` (by ci, the maintainer's go, 2026-12-24): `green` and `dist` refuse edits not committed outside `carry_paths`, so a deploy builds only code a run has tested; the scan's raised limits fit a slow refill | 6a63f47b |
-| E3t2s14 | Testing | Shared CI re-pinned to `v1.45.0` (by ci, the maintainer's go, 2026-12-24): Nuclei's templates at v10.5.4; what is downloaded is checked, Nuclei's templates by their tag's commit, every browser and driver over https alone, Firefox by Mozilla's signature (the security audit's Low finding); `setup` fetches Firefox 128 again; its copy clean under Rust 1.101's lint | |
+| E3t2s14 | Merged | Shared CI re-pinned to `v1.45.0` (by ci, the maintainer's go, 2026-12-24): Nuclei's templates at v10.5.4; what is downloaded is checked, Nuclei's templates by their tag's commit, every browser and driver over https alone, Firefox by Mozilla's signature (the security audit's Low finding); `setup` fetches Firefox 128 again; its copy clean under Rust 1.101's lint | cb9a03b5 |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
@@ -304,6 +304,7 @@ comes with an epic's first task.
 | E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
 | E4t3 | Merged | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | 06390778 |
 | E4t3s2 | Merged | The deploy docs' fixes carried to the projects built from the template: the changelog (`docs/changes/2026-12-24-deploy-copies.md`) and a plan for them | 47b18aa1 |
+| E4t3s3 | Testing | The deploy docs' one-time `chmod 600` on files alone, never through a link; the scan's time as it runs now | |
 
 ## E5: dependencies
 
@@ -343,5 +344,5 @@ comes with an epic's first task.
 | E8t2 | Merged | The tests' tooling: one adb, one SDK path, one tag reader in the request tests, the browsers matched in full | 23423680 |
 | E8t3 | Merged | The whole review of 2026-12-23, tests: a case rstest dropped runs again, guarded; the scan's own port read; the pages behind a sign-in in the every-page checks; the slow post on Chrome's lane | 6fbaa34f |
 | E8t4 | Merged | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | ca2b5829 |
-| E8t5 | Testing | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | |
-| E8t6 | Testing | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | |
+| E8t5 | Merged | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | 0ece05a1 |
+| E8t6 | Merged | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | 4f9d3929 |

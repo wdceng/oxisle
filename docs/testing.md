@@ -253,7 +253,7 @@ every id no one accepted.
 ### The scan
 
 ZAP signed in as an admin and attacking, Nuclei in Docker, then our own
-forged cross-site posts, against a throwaway site; about 45 min, on the
+forged cross-site posts, against a throwaway site; about 6 min once built, on the
 maintainer's word, never with every suite. On a quiet Mac, alone, never
 beside a lane, a suite or another scan:
 
