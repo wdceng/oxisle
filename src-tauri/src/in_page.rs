@@ -79,8 +79,7 @@ pub(crate) static EVERY: LazyLock<String> = LazyLock::new(|| {
 mod tests {
     use super::{EVERY, Script, agent};
 
-    /// Each file declares the function it is named for here, once, and says
-    /// it is called from outside.
+    /// Each file declares the function it is named for here, once.
     #[test]
     fn each_file_declares_its_function() {
         let files = Script::ALL
@@ -92,10 +91,6 @@ mod tests {
                 file.matches(&format!("function {name}(")).count(),
                 1,
                 "{name}'s file"
-            );
-            assert!(
-                file.contains(&format!("/* exported {name} */")),
-                "{name}'s file does not say it is called from outside"
             );
         }
     }

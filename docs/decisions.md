@@ -612,6 +612,10 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## Working
 
+- 2026-12-25: **No comment switches a check off in the JS,** its tests' too, the
+  maintainer's, as `[workspace.lints]` holds the Rust: ESLint's
+  `noInlineConfig`, and `@ts-ignore`, its kind, `any` and `*` refused
+  (`eslint.config.mjs`). A type cast still passes: it needs a reason.
 - 2026-12-10: **This file stays by topic,** each newest first, the
   maintainer's: a choice is looked up by its subject.
 - 2026-12-10: **A workaround's release is watched in one place,**

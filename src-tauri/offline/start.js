@@ -8,7 +8,7 @@
 // `connect-src` of tauri.conf.json.
 const SITE = "https://example.com";
 // The site's own answer that it is up: exactly `ok`, and readable from this
-// page, which is not the site's origin (the route allows any origin).
+// page, which is not the site's origin (the route allows every origin).
 const UP = SITE + "/up";
 // How long one check may take, and the wait before the next one.
 const TIMEOUT_MS = 5000;

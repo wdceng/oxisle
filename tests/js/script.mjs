@@ -12,10 +12,12 @@ import { runInNewContext } from "node:vm";
 /**
  * @param {string} path the script's path from the repo's root
  * @param {Record<string, unknown>} globals
- * @returns {Record<string, any>}
  */
 export const run = (path, globals) => {
   const file = fileURLToPath(new URL(`../../${path}`, import.meta.url));
   runInNewContext(readFileSync(file, "utf8"), globals, { filename: file });
-  return globals;
+  // A test calls the script's own functions on it, which no type can name.
+  return /** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+    globals
+  );
 };

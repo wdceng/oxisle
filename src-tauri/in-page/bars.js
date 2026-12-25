@@ -3,8 +3,6 @@
 // `app:bars`): a webview under 144 hands the page no
 // `env(safe-area-inset-*)`. As an islands app on this stack tells it.
 
-/* exported bars */
-
 /**
  * @param {number} top
  * @param {number} bottom

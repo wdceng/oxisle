@@ -304,7 +304,7 @@ comes with an epic's first task.
 | E4t2 | Merged | The whole review of 2026-12-23, accounts and mails: a failed mail's link taken back, the reset link verifies, an address no mail can reach refused, the sender checked at boot | e0602a7d |
 | E4t3 | Merged | The security audit of 17 to 24 December: a picture's colour profile bounded, a new session secret at a new password, a cut mail's link, the iPhone's camera, the deploys' copies as the app's user, the off-box backups | 06390778 |
 | E4t3s2 | Merged | The deploy docs' fixes carried to the projects built from the template: the changelog (`docs/changes/2026-12-24-deploy-copies.md`) and a plan for them | 47b18aa1 |
-| E4t3s3 | Testing | The deploy docs' one-time `chmod 600` on files alone, never through a link; the scan's time as it runs now | |
+| E4t3s3 | Merged | The deploy docs' one-time `chmod 600` on files alone, never through a link; the scan's time as it runs now | e894f2d5 |
 
 ## E5: dependencies
 
@@ -346,3 +346,4 @@ comes with an epic's first task.
 | E8t4 | Merged | The whole review of 2026-12-23, the small ones: a post to a missing name is the not-found page, the nightly stop's limit, helpers written twice made one, the docs' stale lines | ca2b5829 |
 | E8t5 | Merged | "Leave out what you don't need" (`docs/development.md`): the template without the apps, or without the browser tests, each tried in a copy; Rust 1.101's one new clippy finding | 0ece05a1 |
 | E8t6 | Merged | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | 4f9d3929 |
+| E8t7 | Testing | No comment in the JavaScript, its tests' too, switches a check off (one list in every sister project, the maintainer's go, 2026-12-25): `eslint-disable`, `@ts-ignore` and its kind, and `any` refused by ESLint | |

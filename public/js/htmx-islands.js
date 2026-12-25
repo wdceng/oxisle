@@ -41,7 +41,7 @@ delete (
 
   // 3. Wake islands htmx swaps in, as Leptos's own router does. The
   //    islands the page loads with are Leptos's first pass: this script
-  //    runs in <head>, before any is parsed, so the observer below marks
+  //    runs in <head>, before one is parsed, so the observer below marks
   //    them as the parser adds them, the wasm not yet there to wake them.
   //    A lazy island swapped out while its chunk still loads hydrates off
   //    the page, after the observer looked: freed once it has.
