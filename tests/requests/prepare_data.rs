@@ -11,6 +11,7 @@ use app::{
     app::App,
     middleware::cross_site::CrossSite,
     models::{
+        auth_events,
         roles::Role,
         users::{self, RegisterParams},
     },
@@ -187,6 +188,10 @@ pub async fn user(ctx: &AppContext, email: &str, verified: bool) -> users::Model
         .await
         .expect("verified")
 }
+
+/// Wrong tries enough for a wait of minutes (`auth_events::wait`): at the
+/// free tries it is one second, which a loaded machine's test outlasts.
+pub const LONG_STREAK: i64 = auth_events::FREE_TRIES + 8;
 
 /// The sign-in form's fields.
 pub fn sign_in(email: &str, password: &str) -> serde_json::Value {

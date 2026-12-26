@@ -8,9 +8,11 @@ use app::{
 };
 use chrono::{Duration, offset::Local};
 use insta::assert_debug_snapshot;
-use loco_rs::{config::SmtpMailer, mailer::EmailSender, model::ModelError, testing::prelude::*};
+use loco_rs::{model::ModelError, testing::prelude::*};
 use sea_orm::{ActiveModelTrait, ActiveValue, IntoActiveModel};
 use serial_test::serial;
+
+use crate::requests::mails::smtp_at;
 
 macro_rules! configure_insta {
     ($($expr:expr),*) => {
@@ -376,18 +378,7 @@ async fn a_link_whose_mail_was_cut_stays_a_while() {
     let silent = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("a port");
-    ctx.mailer = Some(
-        EmailSender::smtp(&SmtpMailer {
-            enable: true,
-            host: "127.0.0.1".into(),
-            port: silent.local_addr().expect("bound").port(),
-            secure: false,
-            tls: None,
-            auth: None,
-            hello_name: None,
-        })
-        .expect("a sender"),
-    );
+    ctx.mailer = Some(smtp_at(&silent));
     let pool = app::sql::pool(&ctx);
     let user = Model::find_by_pid(&ctx.db, "11111111-1111-1111-1111-111111111111")
         .await

@@ -2,6 +2,8 @@
 //! uses it: the form, a refused field, the account made and its welcome
 //! mail, and a taken address answered like a new one.
 
+use std::time::{Duration, Instant};
+
 use app::{app::App, models::users, views::layout::APP_NAME};
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
@@ -9,7 +11,7 @@ use serial_test::serial;
 use super::{
     html::assert_field_refused,
     mails::{assert_from_the_configured_sender, html_part, mailed_token, subject, unfolded},
-    prepare_data::{CSP, signs_in, without_nonce},
+    prepare_data::{CSP, signs_in, user, without_nonce},
 };
 
 fn sign_up(name: &str, email: &str, password: &str) -> serde_json::Value {
@@ -325,6 +327,32 @@ async fn the_welcome_mail_leaves_the_typed_name_out() {
                 "the name in the mail:\n{part}"
             );
         }
+    })
+    .await;
+}
+
+/// A taken address takes as long as a new one, its password hashed before
+/// the insert finds it taken: the time tells nobody which addresses have an
+/// account. Two of each, in turn, the faster of each pair, as the sign-in's
+/// own (login.rs); a path with no hash answers in a fraction.
+#[tokio::test]
+#[serial]
+async fn a_taken_address_takes_as_long_as_a_new_one() {
+    request::<App, _, _>(|request, ctx| async move {
+        user(&ctx, "taken@example.com", true).await;
+        let (mut taken, mut new) = (Duration::MAX, Duration::MAX);
+        for fresh in ["new-1@example.com", "new-2@example.com"] {
+            for (email, fastest) in [("taken@example.com", &mut taken), (fresh, &mut new)] {
+                let started = Instant::now();
+                let done = request
+                    .post("/register")
+                    .form(&sign_up("loco", email, "12341234"))
+                    .await;
+                assert_eq!(done.status_code(), 200, "{email}");
+                *fastest = (*fastest).min(started.elapsed());
+            }
+        }
+        assert!(taken * 2 >= new, "taken {taken:?}, new {new:?}");
     })
     .await;
 }

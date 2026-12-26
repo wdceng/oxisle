@@ -66,7 +66,9 @@ server:
 settings:
   rate_limit:
     enable: true
-    per_second: 1
+    # Not production's one a second: a loaded machine takes longer than that
+    # over a burst, a token came back, and the 21st request passed.
+    per_second: 60
     burst: 20
     # The auth forms' own bucket, production's numbers: ten posts pass, the
     # eleventh is a 429 while the site-wide bucket still has tokens

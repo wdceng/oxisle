@@ -815,7 +815,9 @@ starting `http://localhost:5150/verify?token=` (`server.host` as written).
 
 ### Sign-up when mail is down
 
-The one branch the automated tests can't reach: their mailer is a stub.
+The whole path on a running server. The tests take its parts, each with a
+mail server of their own: one that refuses (`tests/requests/logs.rs`), one
+that says nothing (`forgot.rs` beside it, `tests/models/users.rs`).
 
 With the catcher stopped (`brew services stop mailpit`), sign up as above.
 Expected: the same `200` at once, and one WARN line in the server's log,
@@ -929,27 +931,6 @@ unit's `Restart=always` turns into a restart. On a deployed copy,
 `journalctl -u <unit>` shows `nightly restart scheduled for 03:00 UTC` at
 boot, then next morning `nightly restart: stopping` and a fresh boot.
 
-### Request timeout
-
-`src/middleware/timeout.rs` tests the limit itself. To see the 15 s on a
-running server, add this to `src/controllers/home.rs` for a moment:
-
-```rust
-async fn slow() -> Result<Response> {
-    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-    format::text("too late")
-}
-// in routes(): .add("/slow", get(slow))
-```
-
-Run the server and time a request; `status=408 seconds=15.0…`:
-
-```bash
-curl -s -o /dev/null -w 'status=%{http_code} seconds=%{time_total}\n' http://localhost:5150/slow
-```
-
-Remove the handler afterwards.
-
 ### The app on the phones
 
 Beyond the app lanes' own tests, a script takes the app's pictures and the
@@ -1029,6 +1010,12 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
    and the page is still there when you come back. **A real tap only:**
    WebKit drops a script's click on a link that opens a new tab. Android's
    are its app lane's tests.
+6. **"Take Photo", on a real iPhone:** signed in, the account's picture
+   field, then the camera: the system asks once for it, and the photo taken
+   is the account's picture. No Simulator has a camera.
+7. **The app on a real iPhone,** before any upload to the store: installed
+   by cable or TestFlight, started twice. No lane runs one, and the iOS 27
+   SDK may ask more of it (`development.md`, "The app").
 
 **Until `SITE` is a real site, the app built by hand stops at "The site
 isn't reachable right now"** (example.com has no `/up`). The pictures

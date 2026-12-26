@@ -50,6 +50,14 @@ async fn the_sites_own_layers_stand_where_they_must() {
             .expect("the logger's config");
         assert!(logger.get("config").is_none(), "Loco's logger: {logger}");
         assert_eq!(logger["enable"], true, "{logger}");
+        // So is the time limit (middleware/timeout.rs), with an upload's
+        // own: Loco's, under the same name, would cut a slow picture at 15 s.
+        let limit = stack
+            .iter()
+            .find(|layer| layer.name() == "timeout_request")
+            .and_then(|layer| layer.config().ok())
+            .expect("the time limit's config");
+        assert_eq!(limit["upload_seconds"], 110, "{limit}");
     })
     .await;
 }

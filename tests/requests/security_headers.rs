@@ -63,6 +63,25 @@ async fn page_has_nonce_csp_and_preset_headers() {
     .await;
 }
 
+/// Every answer's nonce is its own: one made once for the process would
+/// let an injected script carry it.
+#[tokio::test]
+#[serial]
+async fn every_answer_has_a_nonce_of_its_own() {
+    request::<App, _, _>(|request, _ctx| async move {
+        let mut seen = std::collections::HashSet::new();
+        for path in ["/", "/", "/login"] {
+            let body = request.get(path).await.text();
+            let nonce = nonces_in(&body).first().map(|nonce| (*nonce).to_owned());
+            assert!(
+                seen.insert(nonce.expect("a nonce")),
+                "{path}: a nonce twice"
+            );
+        }
+    })
+    .await;
+}
+
 /// A response that sets no CSP of its own gets the config's strict one, the
 /// `Content-Security-Policy` override under `secure_headers`: Loco only adds
 /// headers that are not already present. It replaces the github preset's,

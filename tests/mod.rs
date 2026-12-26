@@ -1,3 +1,4 @@
+mod boot;
 mod models;
 mod printed;
 mod requests;

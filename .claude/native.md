@@ -13,7 +13,7 @@ Read by `/native-audit`. The app: Tauri 2 around the live site, `src-tauri/`, a 
 
 ## The bridge
 
-None: no capabilities file, so the site calls no Tauri command. The app asks the page for its `theme-color` (Android); nothing goes the other way.
+None: no capabilities file, so the site calls no Tauri command. The app runs its own scripts in the page (`src-tauri/in-page/`): it asks for the `theme-color` and tells the bars' room and the Bold text setting (Android).
 
 ## App lanes
 

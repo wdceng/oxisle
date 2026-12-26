@@ -21,8 +21,8 @@ use serial_test::serial;
 
 use super::{
     html::assert_field_refused,
-    mails::subject,
-    prepare_data::{PASSWORD, session_cookie, sign_in, user},
+    mails::{mailed_code, subject},
+    prepare_data::{LONG_STREAK, PASSWORD, session_cookie, sign_in, user},
 };
 
 const EMAIL: &str = "admin@example.com";
@@ -40,21 +40,6 @@ async fn admin(ctx: &AppContext) -> i64 {
 /// The `signin` cookie's pair from a sign-in's answer.
 fn signin_cookie(set_cookie: &str) -> String {
     set_cookie.split(';').next().expect("the pair").to_string()
-}
-
-/// The code in the last mail sent.
-fn last_code(ctx: &AppContext) -> String {
-    let mails = ctx
-        .mailer
-        .as_ref()
-        .expect("stub mailer")
-        .deliveries()
-        .messages;
-    let mail = mails.last().expect("a mail");
-    mail.split("Your sign-in code: ")
-        .nth(1)
-        .map(|rest| rest.chars().take(6).collect())
-        .unwrap_or_else(|| panic!("no code in:\n{mail}"))
 }
 
 /// The password, then the admin's sign-in waiting: its cookie.
@@ -76,7 +61,7 @@ async fn an_admins_code_leads_back_to_the_page_kept() {
     request::<App, _, _>(|request, ctx| async move {
         admin(&ctx).await;
         let waiting = password_step(&request).await;
-        let code = last_code(&ctx);
+        let code = mailed_code(&ctx);
         // "/account" in base64url, no padding.
         let right = request
             .post("/login/code")
@@ -114,7 +99,7 @@ async fn an_admin_signs_in_with_the_mailed_code() {
             .deliveries()
             .messages;
         let subject = subject(mails.last().expect("a mail"));
-        let code = last_code(&ctx);
+        let code = mailed_code(&ctx);
         assert!(
             !subject.contains(&code),
             "the code stays out of the subject"
@@ -256,7 +241,7 @@ async fn a_new_code_replaces_the_old_and_renews_the_cookie() {
     request::<App, _, _>(|request, ctx| async move {
         let id = admin(&ctx).await;
         let waiting = password_step(&request).await;
-        let old = last_code(&ctx);
+        let old = mailed_code(&ctx);
         // One try spent on the first code: the tries go on across codes.
         let wrong = request
             .post("/login/code")
@@ -287,7 +272,7 @@ async fn a_new_code_replaces_the_old_and_renews_the_cookie() {
         assert_eq!(signin_cookie(set), waiting, "the same secret");
         assert!(set.contains("Max-Age=600"), "{set}");
         assert_eq!(mails(&ctx).0, 2, "the first code, then the new one");
-        let new = last_code(&ctx);
+        let new = mailed_code(&ctx);
         if new != old {
             let stale = request
                 .post("/login/code")
@@ -319,7 +304,7 @@ async fn the_first_code_after_the_wait_is_said_as_the_first() {
     request::<App, _, _>(|request, ctx| async move {
         let id = admin(&ctx).await;
         let pool = sql::pool(&ctx);
-        for _ in 0..auth_events::FREE_TRIES {
+        for _ in 0..LONG_STREAK {
             auth_events::record(pool, id, Event::CodeWrong)
                 .await
                 .expect("recorded");

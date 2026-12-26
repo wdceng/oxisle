@@ -5,6 +5,7 @@
 //! bucket off, so both are switched on here over a folder of the test's own.
 
 use std::{
+    future::IntoFuture,
     net::SocketAddr,
     path::{Path, PathBuf},
 };
@@ -20,6 +21,7 @@ use loco_rs::{
     app::AppContext,
     controller::middleware::{
         MiddlewareLayer,
+        remote_ip::{ClientIpSource, RemoteIpMiddleware},
         static_assets::{FolderConfig, StaticAssets},
     },
     testing::prelude::*,
@@ -29,11 +31,17 @@ use serial_test::serial;
 /// A year, as production's `static.cache_control` says.
 const CACHED: &str = "public, max-age=31536000, immutable";
 
-/// The files' bucket here: three at once, one more every 100 ms.
+/// The files' bucket here: three at once, one more every second and a half,
+/// longer than four files take a loaded machine.
 const BURST: u32 = 3;
+const REFILL_MS: u64 = 1_500;
+
+/// The header Cloudflare names a visitor by.
+const VISITOR: &str = "cf-connecting-ip";
 
 /// The site over `folder` (a `hello.txt` and a `sub/` folder in it), cached
-/// as production is, its files' bucket on where `bucket` says.
+/// as production is, its files' bucket on where `bucket` says. Every
+/// request comes from one peer, as behind a proxy.
 fn site_over(ctx: &AppContext, folder: &Path, bucket: bool) -> TestServer {
     std::fs::create_dir_all(folder.join("sub")).expect("the folder");
     std::fs::write(folder.join("hello.txt"), "hello").expect("hello.txt");
@@ -52,7 +60,7 @@ fn site_over(ctx: &AppContext, folder: &Path, bucket: bool) -> TestServer {
     });
     let mut settings = ctx.shared_store.get::<Settings>().expect("the settings");
     settings.file_rate_limit.enable = bucket;
-    settings.file_rate_limit.per_millisecond = 100;
+    settings.file_rate_limit.per_millisecond = REFILL_MS;
     settings.file_rate_limit.burst = BURST;
     ctx.shared_store.insert(settings);
 
@@ -85,12 +93,51 @@ async fn a_file_is_cached_as_configured_and_its_bucket_refuses_uncached() {
         assert_eq!(refused.status_code(), 429);
         assert_eq!(refused.header("cache-control"), "no-store");
 
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        // The peer is the key here: a made-up header buys no new bucket.
+        let made_up = server
+            .get("/hello.txt")
+            .add_header(VISITOR, "203.0.113.9")
+            .await;
+        assert_eq!(made_up.status_code(), 429, "a header made up");
+
+        tokio::time::sleep(std::time::Duration::from_millis(REFILL_MS + 50)).await;
         assert_eq!(
             server.get("/hello.txt").await.status_code(),
             200,
             "a token back"
         );
+        let _ = std::fs::remove_dir_all(&folder);
+    })
+    .await;
+}
+
+/// On a deployed server every request's peer is the proxy, so the visitor
+/// is Cloudflare's header: one who emptied a bucket is refused, the next
+/// one still served.
+#[tokio::test]
+#[serial]
+async fn each_visitor_behind_the_proxy_has_a_bucket() {
+    request::<App, _, _>(|_request, ctx| async move {
+        let folder =
+            std::env::temp_dir().join(format!("starter-files-visitors-{}", std::process::id()));
+        let mut ctx = ctx.clone();
+        ctx.config.server.middlewares.remote_ip = Some(RemoteIpMiddleware {
+            enable: true,
+            source: ClientIpSource::CfConnectingIp,
+        });
+        let server = site_over(&ctx, &folder, true);
+        let ask = |visitor: &'static str| {
+            server
+                .get("/hello.txt")
+                .add_header(VISITOR, visitor)
+                .into_future()
+        };
+
+        for at in 0..BURST {
+            assert_eq!(ask("203.0.113.9").await.status_code(), 200, "file {at}");
+        }
+        assert_eq!(ask("203.0.113.9").await.status_code(), 429, "emptied");
+        assert_eq!(ask("203.0.113.10").await.status_code(), 200, "the next");
         let _ = std::fs::remove_dir_all(&folder);
     })
     .await;

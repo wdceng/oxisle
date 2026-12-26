@@ -3,6 +3,7 @@
 //! HTML part as a mail program renders it.
 
 use app::views::layout::APP_NAME;
+use loco_rs::{config::SmtpMailer, mailer::EmailSender};
 
 /// Every auth mail is sent from `settings.mail.from` (`config/test.yaml`),
 /// the app's name on it, never Loco's default `System <system@example.com>`.
@@ -51,6 +52,36 @@ pub fn mailed_token(ctx: &loco_rs::app::AppContext, path: &str) -> String {
                 .collect()
         })
         .unwrap_or_else(|| panic!("no {path} link in:\n{mail}"))
+}
+
+/// The sign-in code in the last mail sent.
+pub fn mailed_code(ctx: &loco_rs::app::AppContext) -> String {
+    let mails = ctx
+        .mailer
+        .as_ref()
+        .expect("stub mailer")
+        .deliveries()
+        .messages;
+    let mail = mails.last().expect("a mail");
+    mail.split("Your sign-in code: ")
+        .nth(1)
+        .map(|rest| rest.chars().take(6).collect())
+        .unwrap_or_else(|| panic!("no code in:\n{mail}"))
+}
+
+/// A sender to a mail server of the test's own, on `server`'s port, in
+/// plain text with no account.
+pub fn smtp_at(server: &tokio::net::TcpListener) -> EmailSender {
+    EmailSender::smtp(&SmtpMailer {
+        enable: true,
+        host: "127.0.0.1".into(),
+        port: server.local_addr().expect("bound").port(),
+        secure: false,
+        tls: None,
+        auth: None,
+        hello_name: None,
+    })
+    .expect("a sender")
 }
 
 /// The `text/html` part of a raw multipart message, with its transfer

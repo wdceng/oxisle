@@ -2,7 +2,7 @@ use app::{
     app::App,
     models::{
         avatars,
-        sessions::{BROWSERS_LISTED, NewPassword, SEEN_EVERY_MINUTES, Session},
+        sessions::{BROWSERS_LISTED, NewPassword, SEEN_EVERY_MINUTES, SESSION_HOURS, Session},
         users,
     },
     secret, sql,
@@ -41,6 +41,14 @@ async fn an_open_session_is_found_by_its_secret_alone() {
     let (secret, opened) = open(pool, &user, BROWSER).await;
     assert!(secret::is_secret(&secret));
     assert_eq!(opened.user_id, user.id);
+    // It ends on the server too, a working day from the sign-in, whatever
+    // the cookie says.
+    let left = opened.expires_at - Utc::now();
+    let whole = Duration::hours(SESSION_HOURS);
+    assert!(
+        left <= whole && left > whole - Duration::minutes(1),
+        "ends in {left}"
+    );
     let found = Session::find(pool, &secret).await.expect("read");
     assert_eq!(found, Some(opened));
 

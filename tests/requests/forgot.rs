@@ -2,13 +2,15 @@
 //! it: the form, the reset link mailed, and an unknown address answered
 //! alike.
 
-use app::{app::App, models::users};
-use loco_rs::testing::prelude::*;
+use std::future::IntoFuture;
+
+use app::{app::App, mailers::auth::SEND_LIMIT, models::users};
+use loco_rs::{config::WorkerMode, testing::prelude::*};
 use serial_test::serial;
 
 use super::{
-    mails::{assert_from_the_configured_sender, mailed_token, unfolded},
-    prepare_data::{CSP, user, without_nonce},
+    mails::{assert_from_the_configured_sender, mailed_token, smtp_at, unfolded},
+    prepare_data::{CSP, page_server, user, without_nonce},
 };
 
 #[tokio::test]
@@ -122,6 +124,46 @@ async fn a_live_link_is_kept_and_not_mailed_again() {
             "{}",
             done.text()
         );
+    })
+    .await;
+}
+
+/// On a deployed server the answer never waits on the mail, or its time
+/// would tell which addresses have an account: with a mail server that
+/// takes the connection and says nothing, an account's post is answered at
+/// once, its mail started all the same.
+#[tokio::test]
+#[serial]
+async fn the_answer_never_waits_on_the_mail() {
+    request::<App, _, _>(|_request, ctx| async move {
+        user(&ctx, "known@example.com", true).await;
+        user(&ctx, "unverified@example.com", false).await;
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let mut ctx = ctx.clone();
+        ctx.config.workers.mode = WorkerMode::BackgroundAsync;
+        ctx.mailer = Some(smtp_at(&silent));
+        let server = page_server(&ctx);
+        // Held open, so each mail still waits for its greeting.
+        let mut connections = Vec::new();
+        for (path, email) in [
+            ("/forgot", "known@example.com"),
+            ("/verify/resend", "unverified@example.com"),
+        ] {
+            let post = server
+                .post(path)
+                .form(&serde_json::json!({ "email": email }))
+                .into_future();
+            let answer = tokio::time::timeout(SEND_LIMIT / 2, post)
+                .await
+                .unwrap_or_else(|_| panic!("{path} waited on the mail"));
+            assert_eq!(answer.status_code(), 200, "{path}");
+            let mail = tokio::time::timeout(SEND_LIMIT, silent.accept())
+                .await
+                .unwrap_or_else(|_| panic!("{path}: no mail after the answer"));
+            connections.push(mail.expect("the mailer"));
+        }
     })
     .await;
 }

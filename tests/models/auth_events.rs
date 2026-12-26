@@ -113,6 +113,34 @@ async fn a_password_asked_again_counts_with_the_codes() {
     );
 }
 
+/// Passwords asked again at once go one after another: the fifth in a row
+/// is one of them alone, counted once, and the others meet its wait.
+#[tokio::test]
+#[serial]
+async fn passwords_asked_again_at_once_meet_the_wait() {
+    let boot = boot_test::<App>().await.expect("the app boots");
+    let ctx = &boot.app_context;
+    let pool = sql::pool(ctx);
+    let id = user(ctx, "at-once@example.com").await;
+    for _ in 1..FREE_TRIES {
+        auth_events::record(pool, id, Event::PasswordWrong)
+            .await
+            .expect("recorded");
+    }
+    let ask = || auth_events::password_try(pool, id);
+    let (a, b, c) = tokio::join!(ask(), ask(), ask());
+    let counted = [a, b, c]
+        .into_iter()
+        .map(|asked| asked.expect("asked"))
+        .filter(|asked| matches!(asked, PasswordTry::Counted { .. }))
+        .count();
+    assert_eq!(counted, 1, "more than one slipped past the wait");
+    assert_eq!(
+        auth_events::failures(pool, id).await.expect("counted"),
+        FREE_TRIES
+    );
+}
+
 /// The purge at every start takes the rows older than `KEEP_DAYS` and
 /// keeps today's.
 #[tokio::test]
