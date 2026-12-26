@@ -353,6 +353,46 @@ fn the_docs_name_the_scanners_shared_ci_pins() {
     );
 }
 
+/// The tests a release build of the app runs (xtask/src/main.rs, `RELEASE`,
+/// `ANDROID_RELEASE`, `IOS_RELEASE`) are there by those names: one renamed
+/// in e2e/tests alone would leave the release run without it, still green.
+#[test]
+fn the_release_lists_name_tests_that_exist() {
+    let settings = read("xtask/src/main.rs");
+    let names = |list: &str| -> Vec<String> {
+        let (_, rest) = settings
+            .split_once(&format!("const {list}: "))
+            .unwrap_or_else(|| panic!("xtask/src/main.rs: no `{list}`"));
+        let (body, _) = rest
+            .split_once("= ")
+            .and_then(|(_, rest)| rest.split_once("];"))
+            .unwrap_or_else(|| panic!("xtask/src/main.rs: `{list}` no list"));
+        // Between quotes, the shared ones (`RELEASE[0]`) in no quotes.
+        body.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    };
+    for (list, files) in [
+        ("RELEASE", &["app.rs", "app_ios.rs"][..]),
+        ("ANDROID_RELEASE", &["app.rs"]),
+        ("IOS_RELEASE", &["app_ios.rs"]),
+    ] {
+        let names = names(list);
+        assert!(!names.is_empty(), "{list}: no name read");
+        for file in files {
+            let tests = read(&format!("e2e/tests/{file}"));
+            for name in &names {
+                assert!(
+                    tests.contains(&format!("fn {name}()")),
+                    "{list}: no test `{name}` in e2e/tests/{file}"
+                );
+            }
+        }
+    }
+}
+
 /// `cargo xtask opaque` takes an icon's alpha channel out (IHDR's colour
 /// type 6 to 2) and names a file it cannot read, exit 1, leaving it as it
 /// was: the word the iPhone's icons go through (docs/development.md,

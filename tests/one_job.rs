@@ -1343,6 +1343,41 @@ fn every_side_gap_reads_the_inset_variables() {
     );
 }
 
+/// Each side the helper takes from the app's word for its bars
+/// (`setBars`, public/js/safe-area.js) is a length the stylesheet knows
+/// (`@property --app-inset-<side>`) and reads (`var()`): the name is
+/// written in both, and a side renamed in one alone would leave the page
+/// under the app's status bar with nothing failing on a newer webview,
+/// whose own insets hide it.
+#[test]
+fn every_side_the_app_tells_is_read_by_the_stylesheet() {
+    let script = fs::read_to_string("public/js/safe-area.js").expect("safe-area.js");
+    let css = fs::read_to_string("style/tailwind.css").expect("tailwind.css");
+    assert!(
+        script.contains("`--app-inset-${side}`"),
+        "safe-area.js no longer sets `--app-inset-<side>`"
+    );
+    let sides = script
+        .split_once("for (const side of")
+        .and_then(|(_, rest)| rest.split_once("([")?.1.split_once("])"))
+        .map(|(list, _)| {
+            list.split(',')
+                .map(|side| side.trim().trim_matches('"'))
+                .filter(|side| !side.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .expect("setBars's list of sides in safe-area.js");
+    assert_eq!(sides.len(), 4, "a page has four sides: {sides:?}");
+    for side in sides {
+        for wanted in [
+            format!("@property --app-inset-{side} {{"),
+            format!("var(--app-inset-{side})"),
+        ] {
+            assert!(css.contains(&wanted), "style/tailwind.css: `{wanted}`");
+        }
+    }
+}
+
 /// A refused form says so in one way: "Error: " first in the title
 /// (`PageMeta::refused`), the field red from its own `aria-invalid`
 /// (`FIELD`), its line `PROBLEM`, the field marked and cleared by

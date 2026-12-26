@@ -505,6 +505,12 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## Tests and CI
 
+- 2026-12-26: **A page's own errors fail a test in Chrome, Edge and
+  Firefox alone:** Safari's driver, the emulators' Chrome and the apps'
+  webviews pass none on. No recorder put into the page there: it would
+  start after the page's own scripts, the errors at load, the likeliest,
+  already gone, and be lost at every full load. A page breaking in one of
+  those browsers alone shows as a test's missed wait.
 - 2026-12-26: **The runs at a hash on the test machine, not the
   development Mac,** the maintainer's, their log and watcher with them: the
   Mac the work is done on is free while a commit is tested. A branch goes

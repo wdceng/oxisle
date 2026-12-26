@@ -11,7 +11,8 @@
 use std::time::Duration;
 
 use app_e2e::{
-    GET_FORM, HOME_LINK, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, Page, RESET, WebDriverResult, browse,
+    CUT_OFF, GET_FORM, HANGS, HOME_LINK, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, OUT_OF_TIME_LOGGED,
+    Page, RESET, WebDriverResult, browse,
 };
 use serde_json::Value;
 
@@ -34,9 +35,10 @@ const HELD_EMPTY: &str = "await new Promise(done => setTimeout(done, 3000));
 
 /// The page itself reads the loading bar 600ms after `sender` (a selector)
 /// takes htmx's request class, past the bar's 200ms delay and its 150ms
-/// fade, into `window.__e2eBar`: its opacity, its width, the screen's and
-/// its transition's length. Read in the page, so a slow lane's own round
-/// trips never move the moment.
+/// fade, into `window.__e2eBar`: its opacity, its width, the screen's, its
+/// transition's length, its height and its colour, with the primary role's
+/// beside it. Read in the page, so a slow lane's own round trips never move
+/// the moment.
 async fn read_bar_when_sent(page: &Page, sender: &str) -> WebDriverResult<()> {
     let sent = format!("{sender}.htmx-request");
     page.eval(&format!(
@@ -47,10 +49,16 @@ async fn read_bar_when_sent(page: &Page, sender: &str) -> WebDriverResult<()> {
              watch.disconnect();
              setTimeout(() => {{
                  const style = getComputedStyle(bar);
+                 const role = document.createElement('i');
+                 role.style.backgroundColor = 'var(--color-primary)';
+                 document.body.append(role);
                  window.__e2eBar = {{ opacity: parseFloat(style.opacity),
                      width: Math.round(bar.getBoundingClientRect().width),
                      screen: document.documentElement.clientWidth,
-                     duration: style.transitionDuration }};
+                     duration: style.transitionDuration,
+                     height: style.height, colour: style.backgroundColor,
+                     primary: getComputedStyle(role).backgroundColor }};
+                 role.remove();
              }}, 600);
          }});
          watch.observe(document.body, {{ attributes: true, attributeFilter: ['class'], subtree: true }});
@@ -111,6 +119,10 @@ async fn the_loading_bar_shows_for_a_move_alone() {
         page.add_link(RESET).await?;
         let moved = bar_while_held(&page, "#e2e-link", "#e2e-link").await?;
         assert_eq!(moved["opacity"], 1.0, "a move: {moved}");
+        // Seen, not only there: a 3px line in the primary colour.
+        assert_eq!(moved["height"], "3px", "{moved}");
+        assert_eq!(moved["colour"], moved["primary"], "{moved}");
+        assert_ne!(moved["colour"], "rgba(0, 0, 0, 0)", "{moved}");
         Ok(())
     })
     .await;
@@ -282,6 +294,42 @@ async fn a_move_the_network_loses_says_so() {
             .await?;
             page.settled().await?;
             assert!(page.in_place().await?, "{what}: the next move in place");
+        }
+        Ok(())
+    })
+    .await;
+}
+
+/// A link whose answer never comes, once htmx's own time has run out (a
+/// second here, 60 as it ships), and one whose page is cut off on its way
+/// say so as a lost one does (`no_answer`, src/islands.rs). Pressed by
+/// script: a mouse's press is asked for at its mousedown, and that request
+/// has no such end.
+#[tokio::test]
+async fn a_move_that_hangs_or_is_cut_off_says_so() {
+    browse(|page| async move {
+        page.allow_logged(NO_ANSWER_LOGGED);
+        page.allow_logged(OUT_OF_TIME_LOGGED);
+        for (what, answer) in [("no answer", HANGS), ("a page cut off", CUT_OFF)] {
+            page.open("/").await?;
+            page.mark().await?;
+            page.eval("htmx.config.defaultTimeout = 1000").await?;
+            page.answer_with(RESET, answer).await?;
+            page.add_link(RESET).await?;
+            page.eval("document.getElementById('e2e-link').click()")
+                .await?;
+            page.until_within(
+                &format!("{what}: the line saying the page didn't load, read out"),
+                &format!(
+                    "return {NOT_LOADED_SHOWN}
+                         && document.getElementById('page-announce').textContent === {NOT_LOADED_SAYS:?}"
+                ),
+                Duration::from_secs(15),
+            )
+            .await?;
+            page.settled().await?;
+            assert!(page.in_place().await?, "{what}: the page left as it was");
+            assert_eq!(page.path().await?, "/", "{what}: the address unchanged");
         }
         Ok(())
     })
