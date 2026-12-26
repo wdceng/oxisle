@@ -705,7 +705,8 @@ impl<'a> Run<'a> {
     /// run whatever the one before found, one line for them all, a red one's
     /// output in `check-<check>.txt`.
     fn check(&mut self) -> Result<()> {
-        let plan = match check::plan(&self.root, self.settings, check::Tree::Commit) {
+        let since = self.since.as_deref();
+        let plan = match check::plan(&self.root, self.settings, check::Tree::Commit, since) {
             Ok(plan) => plan,
             Err(_) if steps::stopped() => return Err(self.stopped()),
             Err(error) => {
