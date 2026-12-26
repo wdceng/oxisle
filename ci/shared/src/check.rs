@@ -17,6 +17,9 @@
 //! `<that folder>/check/<check>.txt`. Stops at the first check that fails,
 //! one line naming it, exit 1; green, one line naming what ran. Exits 2 on
 //! a wrong call, 130 stopped.
+//!
+//! `plan` is the same list for a run, which does it again on the commit
+//! (`src/run.rs`).
 
 use std::{
     ffi::OsString,
@@ -35,10 +38,43 @@ use crate::{
 };
 
 /// A check: its name, its folder, its command.
-struct Check {
-    name: &'static str,
-    dir: PathBuf,
-    command: Vec<String>,
+pub struct Check {
+    pub name: &'static str,
+    pub dir: PathBuf,
+    pub command: Vec<String>,
+}
+
+/// A check red before any command: its name, why, and each thing found.
+pub struct Found {
+    pub name: &'static str,
+    pub why: String,
+    pub each: Vec<String>,
+}
+
+/// What a tree's checks are: green already, red already, still to run.
+pub struct Plan {
+    pub green: Vec<&'static str>,
+    pub red: Vec<Found>,
+    pub checks: Vec<Check>,
+}
+
+/// Which tree is checked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tree {
+    /// The working tree before a commit, its new files too.
+    Working,
+    /// A run's checkout at a hash: the commit's own files, on its own locks.
+    Commit,
+}
+
+impl Tree {
+    /// The files git lists: a run's checkout keeps what earlier runs left.
+    fn files(self) -> &'static [&'static str] {
+        match self {
+            Self::Working => FILES,
+            Self::Commit => &["ls-files", "--cached"],
+        }
+    }
 }
 
 /// The word `check`.
@@ -54,32 +90,83 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let target = root.join(settings.check_target);
     let out_dir = target.join("check");
     fs::create_dir_all(&out_dir).with_context(|| format!("{} not made", out_dir.display()))?;
-    let files = changed(&root, settings)?;
-    let every = named(&root, FILES)?;
-    let scripts = scripts(&root, settings, &every);
+    let plan = plan(&root, settings, Tree::Working)?;
+    if let Some(found) = plan.red.first() {
+        for each in &found.each {
+            eprintln!("{each}");
+        }
+        eprintln!("shared-ci check: red at {}: {}", found.name, found.why);
+        return Ok(1);
+    }
+    let mut ran = plan.green;
+    for check in plan.checks {
+        let out = out_dir.join(format!("{}.txt", check.name));
+        let file = File::create(&out).with_context(|| format!("{} not made", out.display()))?;
+        let errors = file.try_clone().context("the output not shared")?;
+        let (program, args) = check.command.split_first().context("an empty check")?;
+        let outcome = steps::run(
+            steps::command(program)
+                .args(args)
+                .current_dir(&check.dir)
+                .env("CARGO_TARGET_DIR", &target)
+                .stdout(file)
+                .stderr(errors),
+            None,
+        );
+        match outcome {
+            Ok(Outcome::Stopped) => return Ok(130),
+            Ok(Outcome::Exited(status)) if status.success() => ran.push(check.name),
+            Err(error) => {
+                eprintln!("shared-ci check: red at {}: {error:#}", check.name);
+                return Ok(1);
+            }
+            Ok(_) => {
+                eprintln!(
+                    "shared-ci check: red at {}: {} ({})",
+                    check.name,
+                    check.command.join(" "),
+                    out.display()
+                );
+                return Ok(1);
+            }
+        }
+    }
+    println!("shared-ci check: green: {}", ran.join(" "));
+    Ok(0)
+}
+
+/// The tree's checks: the files read alone, then each command its change
+/// reaches.
+pub fn plan(root: &Path, settings: &Settings, tree: Tree) -> Result<Plan> {
+    let files = changed(root, settings, tree)?;
+    let every = named(root, tree.files())?;
+    let mut green = Vec::new();
+    let mut red = Vec::new();
+    let scripts = scripts(root, settings, &every);
     if !scripts.is_empty() {
         let or_kept = if settings.scripts.kept {
             format!(", or give it a line \"{KEPT}<why>\"")
         } else {
             String::new()
         };
-        eprintln!(
-            "shared-ci check: red at scripts: {}: a script; write it in Rust (a shared CI word or the xtask), or allow it in the settings' scripts{or_kept}",
-            scripts.join(" ")
-        );
-        return Ok(1);
+        red.push(Found {
+            name: "scripts",
+            why: format!(
+                "{}: a script; write it in Rust (a shared CI word or the xtask), or allow it in the settings' scripts{or_kept}",
+                scripts.join(" ")
+            ),
+            each: Vec::new(),
+        });
     }
     let touched = |globs: &[&str]| files.iter().any(|file| glob::any(globs, file));
-    let mut ran = Vec::new();
-    if let Some(found) = shortcuts::check(&root, &every) {
-        if !found.is_empty() {
-            eprintln!(
-                "{}\nshared-ci check: red at shortcuts: a check got round in Swift or Kotlin, each above",
-                found.join("\n")
-            );
-            return Ok(1);
-        }
-        ran.push("shortcuts");
+    match shortcuts::check(root, &every) {
+        None => {}
+        Some(each) if each.is_empty() => green.push("shortcuts"),
+        Some(each) => red.push(Found {
+            name: "shortcuts",
+            why: "a check got round in Swift or Kotlin, each above".to_owned(),
+            each,
+        }),
     }
 
     let words = |list: &[&str]| {
@@ -95,12 +182,12 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let mut checks = vec![
         at(
             "fmt",
-            &root,
+            root,
             words(&["cargo", "fmt", "--all", "--", "--check"]),
         ),
         at(
             "clippy",
-            &root,
+            root,
             words(&[
                 "cargo",
                 "clippy",
@@ -128,7 +215,7 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
             "-D",
             "warnings",
         ]));
-        checks.push(at("clippy-wasm", &root, command));
+        checks.push(at("clippy-wasm", root, command));
     }
     if let Some(e2e) = settings.e2e
         && touched(&[&format!("{e2e}/*")])
@@ -184,8 +271,9 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         ));
         checks.push(at("xtask-test", &dir, words(&["cargo", "test"])));
     }
-    if !settings.lint_paths.is_empty() && touched(settings.lint_paths) {
-        checks.push(at("lint", &root, words(&["npm", "run", "lint"])));
+    // A run's lint is a line of its own, whatever changed.
+    if tree == Tree::Working && touched(settings.lint_paths) {
+        checks.push(at("lint", root, words(&["npm", "run", "lint"])));
     }
     if let Some(native) = settings.native
         && touched(native.paths)
@@ -193,26 +281,28 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         if !native.swift_lint.is_empty() {
             let mut command = words(&["swift", "format", "lint", "--strict", "-r"]);
             command.extend(words(native.swift_lint));
-            checks.push(at("native-swift-lint", &root, command));
+            checks.push(at("native-swift-lint", root, command));
         }
         if !native.kotlin_lint.is_empty() {
-            if !steps::on_path("ktlint") {
-                eprintln!(
-                    "shared-ci check: red at native-kotlin-lint: ktlint is not on the PATH (brew install ktlint)"
-                );
-                return Ok(1);
+            if steps::on_path("ktlint") {
+                let mut command = words(&["ktlint"]);
+                for dir in native.kotlin_lint {
+                    command.push(format!("{dir}/**/*.kt"));
+                    command.push(format!("{dir}/**/*.kts"));
+                }
+                checks.push(at("native-kotlin-lint", root, command));
+            } else {
+                red.push(Found {
+                    name: "native-kotlin-lint",
+                    why: "ktlint is not on the PATH (brew install ktlint)".to_owned(),
+                    each: Vec::new(),
+                });
             }
-            let mut command = words(&["ktlint"]);
-            for dir in native.kotlin_lint {
-                command.push(format!("{dir}/**/*.kt"));
-                command.push(format!("{dir}/**/*.kts"));
-            }
-            checks.push(at("native-kotlin-lint", &root, command));
         }
     }
-    // Every script, tracked or new, but the settings' skips, where one changed.
+    // Every script the tree has but the settings' skips, where one changed.
     if touched(&["*.sh"]) {
-        let mut scripts = named(&root, &[FILES, &["*.sh"]].concat())?;
+        let mut scripts = named(root, &[tree.files(), &["*.sh"]].concat())?;
         // One deleted and not yet staged is still listed.
         scripts.retain(|script| {
             !settings.shellcheck_skip.contains(&script.as_str()) && root.join(script).is_file()
@@ -220,44 +310,35 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         if !scripts.is_empty() {
             let mut command = words(&["shellcheck", "-x", "-S", "warning", "-P", "ci"]);
             command.extend(scripts);
-            checks.push(at("shellcheck", &root, command));
+            checks.push(at("shellcheck", root, command));
         }
     }
+    // A stale lock is the commit's fault, never mended in a run's checkout.
+    if tree == Tree::Commit {
+        for check in &mut checks {
+            if let [program, word, ..] = check.command.as_slice()
+                && program == "cargo"
+                && word != "fmt"
+            {
+                check.command.insert(2, "--locked".to_owned());
+            }
+        }
+    }
+    Ok(Plan { green, red, checks })
+}
 
-    for check in checks {
-        let out = out_dir.join(format!("{}.txt", check.name));
-        let file = File::create(&out).with_context(|| format!("{} not made", out.display()))?;
-        let errors = file.try_clone().context("the output not shared")?;
-        let (program, args) = check.command.split_first().context("an empty check")?;
-        let outcome = steps::run(
-            steps::command(program)
-                .args(args)
-                .current_dir(&check.dir)
-                .env("CARGO_TARGET_DIR", &target)
-                .stdout(file)
-                .stderr(errors),
-            None,
-        );
-        match outcome {
-            Ok(Outcome::Stopped) => return Ok(130),
-            Ok(Outcome::Exited(status)) if status.success() => ran.push(check.name),
-            Err(error) => {
-                eprintln!("shared-ci check: red at {}: {error:#}", check.name);
-                return Ok(1);
-            }
-            Ok(_) => {
-                eprintln!(
-                    "shared-ci check: red at {}: {} ({})",
-                    check.name,
-                    check.command.join(" "),
-                    out.display()
-                );
-                return Ok(1);
-            }
-        }
-    }
-    println!("shared-ci check: green: {}", ran.join(" "));
-    Ok(0)
+/// Whether a check reads the file `path` of the commit `full`, wherever it
+/// lies: a script, the phones' code, a file the lint reads.
+pub fn reads(root: &Path, settings: &Settings, full: &str, path: &str) -> bool {
+    let code = [".swift", ".kt", ".kts", ".swift-format-ignore"]
+        .iter()
+        .any(|end| path.ends_with(end));
+    code || glob::any(settings.lint_paths, path)
+        || is_script(
+            root,
+            path,
+            &git(root, &["show", &format!("{full}:{path}")]).unwrap_or_default(),
+        )
 }
 
 /// The line that keeps a script, where the settings let it, its reason
@@ -347,17 +428,24 @@ fn kept(text: &str) -> bool {
 }
 
 /// The files changed since the branch left main, committed or not, and the
-/// new ones; every file where there is no main to compare with.
-fn changed(root: &Path, settings: &Settings) -> Result<Vec<String>> {
-    let main = format!("{}/{}", settings.remote, settings.main);
+/// working tree's new ones; every file where there is no main to compare
+/// with. A run's checkout has main at its origin.
+fn changed(root: &Path, settings: &Settings, tree: Tree) -> Result<Vec<String>> {
+    let remote = match tree {
+        Tree::Working => settings.remote,
+        Tree::Commit => "origin",
+    };
+    let main = format!("{remote}/{}", settings.main);
     let Ok(base) = git(root, &["merge-base", "HEAD", &main]) else {
-        return named(root, FILES);
+        return named(root, tree.files());
     };
     let mut files = named(root, &["diff", "--no-renames", "--name-only", &base])?;
-    files.extend(named(
-        root,
-        &["ls-files", "--others", "--exclude-standard"],
-    )?);
+    if tree == Tree::Working {
+        files.extend(named(
+            root,
+            &["ls-files", "--others", "--exclude-standard"],
+        )?);
+    }
     Ok(files)
 }
 

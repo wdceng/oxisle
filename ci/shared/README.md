@@ -68,12 +68,13 @@ cargo xtask check
 
 ### The runs at a hash
 
-In the run Mac's checkout: the suite, the browser half's tests, the lint, the app's tests, the advisories and the lane, each a line in the results log, the verdict a git note on the hash (`refs/notes/ci`). Exits 1 where red; the flags (`--app`, `--lane`, `--carried-from`) in `src/run.rs`'s header:
+In the run Mac's checkout: the checks above again, the suite, the browser half's tests, the lint, the app's tests, the advisories and the lane, each a line in the results log, the verdict a git note on the hash (`refs/notes/ci`). Exits 1 where red; the flags (`--app`, `--lane`, `--carried-from`) in `src/run.rs`'s header:
 
 ```bash
 cargo xtask run <hash> <branch>
 ```
 
+- **The checks again** (from `v1.49.0`), so no commit merges unchecked: the `check` line, first, on the commit's own files and locks (`--locked`), every check run whatever the one before found, a red one's output in `target/ci/<hash>/check-<check>.txt`. The JS and CSS lint keeps its own line.
 - **The browser half's tests** (from `v1.25.0`, `Settings.wasm_tests`): the named crates' `wasm_bindgen_test`s, built for wasm32 with `wasm_features`, run in headless Chrome, their `wasm` line. The runner is `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER` where set, else cargo-leptos's download at the lock's wasm-bindgen, else fetched once into `~/Library/Caches/shared-ci/`; chromedriver as the Chrome lane's (`CHROMEDRIVER`, else fetched for the installed Chrome). `wasm_tests: &[]` for none.
 - **The phones' unit tests** (from `v1.36.0`, `Tauri.units`): with the app's tests, Swift's by `xcodebuild test` on the named Simulator (`ios-unit`) and Kotlin's by the Gradle task in `gen/android` on the app's Java and SDK (`android-unit`), after the app's Android build in its `app-build` turn, which alone writes wry's Kotlin they compile against (from `v1.36.1`), each counted from Xcode's summary or Gradle's JUnit results, an earlier build's results removed first. `Units { ios: None, android: None }` for none.
 - **The native apps** (from `v1.38.0`, `native`): SwiftUI and Compose apps beside the site. Where a path in `Native.paths` changed (or on `--app`), a run takes their unit tests by the same runs, from the root (`native-ios-unit`, `native-android-unit`), and `check` their lint (`swift format lint --strict -r`, `ktlint`; `brew install ktlint`). `native: None` for none.
@@ -477,7 +478,7 @@ cargo nextest run
 
 ## Fixed here, never a setting
 
-- **A changed test is never carried:** `--carried-from` refuses any path under a `tests/` or `test/` folder.
+- **A changed test is never carried:** `--carried-from` refuses any path under a `tests/` or `test/` folder; from `v1.49.0` also a file the checks read, wherever it lies: a script, Swift or Kotlin, a path in `lint_paths`.
 - **A carry keeps to the lane note** (from `v1.42.0`): refused where a browser change's note names tests the source's run never ran; the watcher then runs it in full.
 - **npm is optional:** with `npm: false`, a run skips `npm ci`, the lint and npm's audit; `check`'s lint follows `lint_paths` alone.
 - **The lane note** (`refs/notes/ci-lane`): a browser change is red until its hash's note names its tests, and a late note reruns it.

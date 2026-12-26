@@ -147,7 +147,8 @@ that run's hash, its advisories audited afresh:
 cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --carried-from <earlier hash> <why>
 ```
 
-- **What a run does:** `npm ci`, the suite (`--workspace`), the lint, the
+- **What a run does:** `npm ci`, `cargo xtask check`'s checks again on the
+  commit (the `check` line), the suite (`--workspace`), the lint, the
   app's Rust tests after a change in `src-tauri/`, the advisories and the
   lane, each whatever the one before found. One run at a time, by a lock
   in `target/ci/`; its output in `target/ci/<hash>/<run>.txt`, each line in

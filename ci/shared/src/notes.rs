@@ -226,7 +226,8 @@ pub fn filter_ran(wanted: &str, lines: &[String]) -> bool {
             !line.contains(LANE_NOT_RUN)
                 && !matches!(
                     field(line, 5),
-                    "suite"
+                    "check"
+                        | "suite"
                         | "wasm"
                         | "lint"
                         | "app"
@@ -299,6 +300,7 @@ mod tests {
     fn a_part_that_is_no_lane_never_runs_the_lane_notes_filter() {
         let line = |run: &str, words: &str| format!("d t h b {run} M5 {words}");
         for part in [
+            "check",
             "suite",
             "wasm",
             "lint",
