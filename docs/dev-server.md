@@ -63,6 +63,9 @@ keeps running untouched, and starts on a database of its own
 cargo xtask release-try
 ```
 
+While it runs, check in Chrome that its islands wake ("Hashed asset names"
+in `docs/testing.md`).
+
 ### Build and deploy
 
 ```bash
@@ -164,7 +167,7 @@ All 200, the linked `href` values among the listed files, `Disallow: /` and
 every start: `ssh <server> "journalctl -u app-dev -b | grep 'smtp login check'"`.
 On placeholder mail settings that's a warning, which is expected until
 the dev server should send real mail. Then open `https://<domain>` with the
-browser console open: no errors.
+browser console open: no errors, and the home page says "Islands: running".
 
 ### Config-only change
 

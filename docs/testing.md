@@ -887,6 +887,16 @@ And the same hashes in the hash file, plus `split:` and `manifest:`:
 cat target/release/hash.txt
 ```
 
+Then the release's front end in Chrome, the try still running, in a second
+terminal: the browser tests that wake the islands, on a whole load, twenty
+loads and a move in place. The lanes run a debug build, so only this shows
+a hashed, split WASM that doesn't load. The driver is the `chrome` lane's
+(one run of it fetches it). It prints `3 passed`:
+
+```bash
+mkdir -p target/e2e/release && { ~/Library/Caches/chromedriver/chromedriver-mac-arm64/chromedriver --port=9553 >target/e2e/release/driver.log 2>&1 & } && E2E_BROWSER=chrome E2E_BASE=http://localhost:5153 E2E_DRIVER=http://localhost:9553 E2E_DIR=$PWD/target/e2e/release E2E_MAILPIT=http://localhost:8100 cargo nextest run --manifest-path e2e/Cargo.toml -E 'test(a_full_load_wakes) + test(the_islands_wake) + test(a_link_moves_in_place)'; pkill -f 'chromedriver --port=9553'
+```
+
 Then the three refusals:
 
 1. Stop the try, edit a hash in `target/release/hash.txt` and start the
