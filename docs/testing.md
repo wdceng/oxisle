@@ -43,6 +43,13 @@ Each file's coverage, only on the maintainer's word:
 cargo llvm-cov nextest --summary-only
 ```
 
+The hand-written JS's, on Node alone, each file's with the lines no test
+reaches (`tests/js/alpine.mjs` shows low: the suite runs the rest of it):
+
+```bash
+node --test --experimental-test-coverage "tests/js/*.test.mjs"
+```
+
 Request tests use Loco's harness, `request::<App, _, _>(|request, ctx| ...)`:
 the app booted in-process with `config/test.yaml`, no server, port or
 browser, on `app_test.sqlite`, emptied at every boot.

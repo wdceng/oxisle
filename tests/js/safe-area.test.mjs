@@ -158,6 +158,20 @@ test("the app's bars are kept for the tab's next page", () => {
   assert.equal(appPage(tab).inset("top"), "24px");
 });
 
+test("with storage refused, the app's bars still set the page's insets", () => {
+  const refuse = () => {
+    throw new Error("The operation is insecure.");
+  };
+  /** @type {Map<string, string>} */
+  const tab = new Map();
+  tab.get = refuse;
+  tab.set = refuse;
+  const page = appPage(tab);
+  page.fire({ top: 24, bottom: 48, left: 0, right: 0 });
+  assert.equal(page.inset("top"), "24px");
+  assert.equal(page.inset("bottom"), "48px");
+});
+
 test("a value that is no length is passed over", () => {
   const page = appPage();
   page.fire({ top: -1, bottom: "48", left: Number.NaN, right: 8 });
