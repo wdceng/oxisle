@@ -611,7 +611,7 @@ here.
 | Small page state, like a menu | Alpine, its CSP build | 3.17.6 |
 | Styling | Tailwind v4, its default look | v4, the one cargo-leptos downloads, unpinned |
 | The app's own queries | SQLx `query!`, checked at compile time | 0.9.1 |
-| The app on desktops and phones | Tauri 2 | 2.13.0 |
+| The app on desktops and phones | Tauri 2 | 2.13.1 |
 | The build | cargo-leptos | 0.3.13 |
 | The language | Rust | 1.100 or newer |
 
