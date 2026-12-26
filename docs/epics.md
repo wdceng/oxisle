@@ -222,7 +222,7 @@ comes with an epic's first task.
 | E2t68s6 | Merged | The tests the review left out: the empty mail bucket, the cross-site token, TERM | 44c2727b |
 | E2t69 | Merged | Alpine's CSP build 3.17.6, cross-spawn 7.1.2, eslint 10.16.0 | 5af7e3a6 |
 | E2t69s2 | Merged | minimatch 11.0.10 for its advisory; tailwind-csstree 0.4.3 | 90fadca2 |
-| E2t69s3 | Testing | Alpine's CSP build leaves `window.fence` unread, so Chrome reports no deprecated API (the maintainer's go, relayed, 2026-12-26), until a release skips it itself | |
+| E2t69s3 | Merged | Alpine's CSP build leaves `window.fence` unread, so Chrome reports no deprecated API (the maintainer's go, relayed, 2026-12-26), until a release skips it itself | ba64a667 |
 | E2t70 | Merged | Tauri 2.13.0; the render guard passes wry 0.58's `doUpdateVisitedHistory` | 87aee076 |
 | E2t70s1 | Merged | Back on the first page sends the app to the background again (tauri#16548) | 0d52b01c |
 | E2t71 | Merged | AGP 9.5.3, built first in a scratch worktree | 5d59aa65 |
