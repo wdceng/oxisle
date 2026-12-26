@@ -203,6 +203,7 @@ comes with an epic's first task.
 | E2t65s4 | Merged | `ci/prepare.sh`: `cargo sqlx prepare` on a copy of the dev database | 351caad0 |
 | E2t65s5 | Merged | Every `middlewares` key named in `tests/config.rs` | aa304cb1 |
 | E2t65s6 | Merged | No attribute gets round the Rust rules (one list in every sister project, the maintainer's go, 2026-12-25): `unwrap_used` and `allow_attributes` at `forbid`, a silenced warning without its reason refused | f30b882d |
+| E2t65s7 | Merged | The rule on Swift's and Kotlin's shortcuts written beside the Rust's and the JS's (the maintainer's go, 2026-12-26); the check itself came with shared CI v1.48.0 | docs alone |
 | E2t66 | Merged | Guards (s1), skills (s2, s4), docs (s3, s5, s6), CI scripts (s7 to s9) | 6e97caa9 |
 | E2t66s1 | Merged | Five guards: `tap_target!`, mails as views, Android's permissions, secrets, hosts | f996563d |
 | E2t66s2 | Merged | The skills' copies level with their source; the skills and review lists completed | 37990fc2 |
@@ -285,7 +286,7 @@ comes with an epic's first task.
 | E3t2s12 | Merged | Shared CI re-pinned to `v1.42.0` (by ci, the maintainer's "go all" on shared CI's own review, 2026-12-24): the ways a run, a lane or the scan could read green when it was not are closed; `check` lints and tests the xtask itself; a missing setting exits 2; `wasm-size` refuses beside a watch loop | 2c9bc260 |
 | E3t2s13 | Merged | Shared CI re-pinned to `v1.43.0` (by ci, the maintainer's go, 2026-12-24): `green` and `dist` refuse edits not committed outside `carry_paths`, so a deploy builds only code a run has tested; the scan's raised limits fit a slow refill | 6a63f47b |
 | E3t2s14 | Merged | Shared CI re-pinned to `v1.45.0` (by ci, the maintainer's go, 2026-12-24): Nuclei's templates at v10.5.4; what is downloaded is checked, Nuclei's templates by their tag's commit, every browser and driver over https alone, Firefox by Mozilla's signature (the security audit's Low finding); `setup` fetches Firefox 128 again; its copy clean under Rust 1.101's lint | cb9a03b5 |
-| E3t2s15 | Testing | Shared CI re-pinned to `v1.48.0` (by ci, the maintainer's go, 2026-12-26), then one scan: `check` refuses shortcuts in Swift and Kotlin; a scan whose attacks were cut is red; `dist production` asks before it builds with placeholders left (none set here) | |
+| E3t2s15 | Merged | Shared CI re-pinned to `v1.48.0` (by ci, the maintainer's go, 2026-12-26), then one scan: `check` refuses shortcuts in Swift and Kotlin; a scan whose attacks were cut is red; `dist production` asks before it builds with placeholders left (none set here) | e7297085 |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
