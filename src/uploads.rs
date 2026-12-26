@@ -523,44 +523,50 @@ mod tests {
     }
 
     /// Saves take turns, and one runs to its end once the request waiting
-    /// for it is gone.
+    /// for it is gone. By signals, never sleeps: each request says it asked,
+    /// each save says it began, then waits to be let on.
     #[tokio::test]
     async fn saves_take_turns_and_finish_without_their_request() {
-        use std::{
-            sync::{
-                Arc,
-                atomic::{AtomicUsize, Ordering},
-            },
-            time::Duration,
-        };
-        let (now, most, done) = (
-            Arc::new(AtomicUsize::new(0)),
-            Arc::new(AtomicUsize::new(0)),
-            Arc::new(AtomicUsize::new(0)),
-        );
-        let asked: Vec<_> = (0..3)
+        use std::sync::{Arc, atomic::AtomicUsize};
+        use tokio::sync::mpsc::unbounded_channel;
+
+        const LOST: &str = "a save given up with its request";
+        let (asked, mut asks) = unbounded_channel();
+        let (began, mut begins) = unbounded_channel();
+        let (ended, mut ends) = unbounded_channel();
+        let on = Arc::new(Semaphore::new(0));
+        let running = Arc::new(AtomicUsize::new(0));
+        let requests: Vec<_> = (0..3)
             .map(|_| {
-                let (now, most, done) = (Arc::clone(&now), Arc::clone(&most), Arc::clone(&done));
-                tokio::spawn(in_turn(async move {
-                    let running = now.fetch_add(1, Ordering::SeqCst) + 1;
-                    most.fetch_max(running, Ordering::SeqCst);
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    now.fetch_sub(1, Ordering::SeqCst);
-                    done.fetch_add(1, Ordering::SeqCst);
-                }))
+                let (asked, began, ended) = (asked.clone(), began.clone(), ended.clone());
+                let (on, running) = (Arc::clone(&on), Arc::clone(&running));
+                tokio::spawn(async move {
+                    let save = in_turn(async move {
+                        let _ = began.send(running.fetch_add(1, Ordering::SeqCst) + 1);
+                        on.acquire().await.expect("open").forget();
+                        running.fetch_sub(1, Ordering::SeqCst);
+                        let _ = ended.send(());
+                    });
+                    let _ = asked.send(());
+                    save.await
+                })
             })
             .collect();
-        tokio::time::sleep(Duration::from_millis(5)).await;
-        for request in &asked {
+        // The saves' own senders alone are left: one dropped ends the wait.
+        drop((began, ended));
+        for request in &requests {
+            asks.recv().await.expect("asked");
+            assert!(!request.is_finished());
+        }
+        for request in &requests {
             request.abort();
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(most.load(Ordering::SeqCst), 1, "two saves at once");
-        assert_eq!(
-            done.load(Ordering::SeqCst),
-            3,
-            "a save given up with its request"
-        );
+        for save in 1..=3 {
+            let at_once = begins.recv().await.expect(LOST);
+            assert_eq!(at_once, 1, "save {save}: two at once");
+            on.add_permits(1);
+            ends.recv().await.expect(LOST);
+        }
     }
 
     /// The refusals name the limits they say.

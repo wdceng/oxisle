@@ -9,7 +9,7 @@ use serial_test::serial;
 use super::{
     html::assert_field_refused,
     mails::{assert_from_the_configured_sender, html_part, mailed_token, subject, unfolded},
-    prepare_data::{CSP, signs_in, without_nonce},
+    prepare_data::{CSP, assert_as_long, signs_in, user, without_nonce},
 };
 
 fn sign_up(name: &str, email: &str, password: &str) -> serde_json::Value {
@@ -325,6 +325,31 @@ async fn the_welcome_mail_leaves_the_typed_name_out() {
                 "the name in the mail:\n{part}"
             );
         }
+    })
+    .await;
+}
+
+/// A taken address takes as long as a new one, its password hashed before
+/// the insert finds it taken: the time tells nobody which addresses have an
+/// account ([`assert_as_long`]).
+#[tokio::test]
+#[serial]
+async fn a_taken_address_takes_as_long_as_a_new_one() {
+    request::<App, _, _>(|request, ctx| async move {
+        user(&ctx, "taken@example.com", true).await;
+        assert_as_long(["taken", "new"], async |address, round| {
+            let email = if address == 0 {
+                "taken@example.com".to_owned()
+            } else {
+                format!("new-{round}@example.com")
+            };
+            let done = request
+                .post("/register")
+                .form(&sign_up("loco", &email, "12341234"))
+                .await;
+            assert_eq!(done.status_code(), 200, "{email}");
+        })
+        .await;
     })
     .await;
 }

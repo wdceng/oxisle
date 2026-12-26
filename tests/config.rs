@@ -40,8 +40,8 @@ const PLACEHOLDERS: &[(&str, &str)] = &[
     // Each server's own folder by default (src/uploads.rs).
     ("UPLOADS_PATH", "/var/lib/app-canary/uploads"),
     ("MAILER_HOST", "smtp.example.test"),
-    ("MAILER_USER", "canary"),
-    ("MAILER_PASSWORD", "canary"),
+    ("MAILER_USER", "canary-user"),
+    ("MAILER_PASSWORD", "canary-password"),
     // A sender: `settings.mail.from` is validated as one at boot.
     ("MAILER_FROM", "TODO App <canary@example.test>"),
 ];
@@ -288,6 +288,7 @@ fn staging_is_shaped_like_production() {
             );
         }
         let logger = load(&env).logger;
+        assert!(logger.enable, "{env}: no log at all");
         assert!(!logger.pretty_backtrace, "{env}: no backtraces");
         assert_eq!(
             serde_json::to_value(&logger.level).ok(),
@@ -319,6 +320,12 @@ fn the_dev_server_keeps_its_debug_logs_and_placeholders() {
         );
     }
     let logger = load(&dev_server()).logger;
+    assert!(logger.enable, "dev-server: no log at all");
+    assert_eq!(
+        serde_json::to_value(&logger.format).ok(),
+        Some(serde_json::json!("compact")),
+        "dev-server: readable"
+    );
     assert!(logger.pretty_backtrace, "dev-server: backtraces");
     assert_eq!(
         serde_json::to_value(&logger.level).ok(),
@@ -1240,11 +1247,12 @@ fn the_pool_waits_for_a_connection_past_the_busy_timeout(#[case] env: Environmen
     assert_eq!(config.database.idle_timeout, 600_000, "{env}");
 }
 
-/// A deployed server mails over TLS (`STARTTLS`, or implicit on 465) and
-/// logs no SQL by default; staging and production log at info, the dev
-/// server's debug its own test's. `secure: false` or `DB_LOGGING=true` as a
-/// default would pass every boot check: the transport builds for every
-/// mode, cleartext too.
+/// A deployed server mails for real, never to Loco's stub, which would
+/// swallow every mail and say nothing; over TLS (`STARTTLS` on 587), signed
+/// in as its own account; and logs no SQL by default. Staging and
+/// production log at info, the dev server's debug its own test's.
+/// `secure: false` or `DB_LOGGING=true` as a default would pass every boot
+/// check: the transport builds for every mode, cleartext too.
 #[rstest]
 #[case::dev_server(dev_server())]
 #[case::staging(staging())]
@@ -1252,16 +1260,33 @@ fn the_pool_waits_for_a_connection_past_the_busy_timeout(#[case] env: Environmen
 fn a_deployed_server_mails_over_tls_and_logs_no_sql(#[case] env: Environment) {
     let config: Config = serde_yaml::from_str(&render_defaults(&env))
         .unwrap_or_else(|e| panic!("{}: not a Loco config: {e}", config_path(&env).display()));
-    let smtp = config
+    let mailer = config
+        .mailer
+        .as_ref()
+        .unwrap_or_else(|| panic!("{env}: no mailer"));
+    assert!(!mailer.stub, "{env}: every mail swallowed by the stub");
+    let smtp = mailer
+        .smtp
+        .as_ref()
+        .unwrap_or_else(|| panic!("{env}: no SMTP block"));
+    assert!(smtp.enable, "{env}: SMTP off");
+    assert_eq!(
+        (smtp.port, smtp.tls_mode()),
+        (587, MailerTls::Starttls),
+        "{env}: the submission port and its TLS"
+    );
+    // Rendered with the variables set, so each lands in its own field.
+    let set = load(&env);
+    let auth = set
         .mailer
         .as_ref()
         .and_then(|mailer| mailer.smtp.as_ref())
-        .unwrap_or_else(|| panic!("{env}: no SMTP block"));
-    assert!(smtp.enable, "{env}: SMTP off");
-    assert_ne!(
-        smtp.tls_mode(),
-        MailerTls::None,
-        "{env}: mail sent in cleartext"
+        .and_then(|smtp| smtp.auth.as_ref())
+        .unwrap_or_else(|| panic!("{env}: no mail account"));
+    assert_eq!(
+        (auth.user.as_str(), auth.password.as_str()),
+        ("canary-user", "canary-password"),
+        "{env}: the mail account's own fields"
     );
     assert!(!config.database.enable_logging, "{env}: SQL logged");
     if env != dev_server() {
@@ -1377,12 +1402,13 @@ fn every_environment_names_the_mail_sender(#[case] env: Environment, #[case] add
 
 /// The request tests count on this: twenty requests pass, the next is a 429.
 /// Large enough that the auth tests (sign up, verify, sign in, then the
-/// post under test) never trip it.
+/// post under test) never trip it, and slow enough to refill that none
+/// comes back while a loaded machine works through a burst.
 #[test]
 fn test_environment_has_the_burst_the_request_tests_expect() {
     let settings = Settings::from_config(&load(&Environment::Test)).expect("settings");
     assert_eq!(settings.rate_limit.burst, 20);
-    assert_eq!(settings.rate_limit.per_second, 1);
+    assert_eq!(settings.rate_limit.per_second, 60);
 }
 
 /// The sign-in's bucket (the auth forms', `rate_limit.auth`) and its
@@ -1622,6 +1648,27 @@ fn the_servers_release_profiles_keep_unwinding() {
             .lines()
             .any(|line| line.trim() == r#"inherits = "release""#),
         "the dev-server's profile is no release's"
+    );
+}
+
+/// The browser's release half is built by its own profile, which strips
+/// nothing: wasm-bindgen reads custom sections that `strip`, on in the
+/// server's release it inherits from, would take.
+#[test]
+fn the_browsers_release_profile_strips_nothing() {
+    assert_eq!(
+        settings_in(
+            "Cargo.toml",
+            Some("package.metadata.leptos"),
+            "lib-profile-release"
+        ),
+        ["\"wasm-release\""],
+        "the browser half's release profile"
+    );
+    assert_eq!(
+        settings_in("Cargo.toml", Some("profile.wasm-release"), "strip"),
+        ["false"],
+        "[profile.wasm-release] strip"
     );
 }
 

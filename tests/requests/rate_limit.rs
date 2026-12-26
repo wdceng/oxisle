@@ -7,10 +7,12 @@ use axum::http::HeaderValue;
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
+use super::prepare_data;
+
 /// `config/test.yaml` sets `settings.rate_limit.burst` to this and keys on
 /// the TCP peer, which the harness provides (it serves over a real loopback
-/// port), so every request here shares the `127.0.0.1` bucket. All requests
-/// finish in milliseconds, well inside the one-second refill.
+/// port), so every request here shares the `127.0.0.1` bucket. Its refill,
+/// one a minute, is longer than any test takes.
 const BURST: u32 = 20;
 
 /// `settings.rate_limit.auth.burst` in `config/test.yaml`: the bucket on
@@ -57,14 +59,11 @@ async fn request_past_the_burst_is_rejected_with_a_page() {
         // Bucket empty: 429 with the rendered page and the retry headers.
         let res = request.get("/robots.txt").await;
         assert_eq!(res.status_code(), 429);
-        // The bucket refills once a second, which tower_governor rounds down
-        // to 0; `Retry-After: 0` would send the client straight back.
+        // The bucket's own wait; a wait under a second, never 0, is
+        // src/middleware/rate_limit.rs's own test.
         let retry_after = res.header("retry-after");
-        assert_eq!(
-            retry_after_secs(&retry_after),
-            1,
-            "a wait under a second is 1, never 0"
-        );
+        let wait = retry_after_secs(&retry_after);
+        assert!((31..=61).contains(&wait), "retry-after {wait}");
         assert_eq!(res.header("x-ratelimit-after"), retry_after);
         for told in BUCKET_STATE {
             assert!(res.maybe_header(told).is_none(), "{told} on the 429");
@@ -114,7 +113,10 @@ async fn request_past_the_burst_is_rejected_with_a_page() {
             body.contains(r#"href="/pkg/app.css""#),
             "stylesheet link:\n{body}"
         );
-        assert!(body.contains("in 1 second."), "the wait:\n{body}");
+        assert!(
+            body.contains(&format!("in {wait} seconds.")),
+            "the wait:\n{body}"
+        );
 
         // Unmatched paths have a bucket of their own
         // (controllers/not_found.rs), untouched by the routes: still 404.
@@ -266,7 +268,8 @@ async fn a_repeat_that_mails_nothing_spends_no_mail() {
 /// `rate_limit::mail_allowed`), emptied: a sign-up still makes its account
 /// and answers as ever, but its welcome is held and no link written; a
 /// forgotten password's and a new welcome's mail to that unverified
-/// address are held too.
+/// address are held too. A verified person's reset link still goes: one
+/// visitor emptying the bucket never stops everyone's resets.
 #[tokio::test]
 #[serial]
 async fn an_empty_mail_bucket_holds_the_mails_to_unverified_addresses() {
@@ -300,11 +303,17 @@ async fn an_empty_mail_bucket_holds_the_mails_to_unverified_addresses() {
             user.reset_token.is_none(),
             "a reset link written that was never mailed"
         );
-        assert_eq!(
-            ctx.mailer.expect("stub mailer").deliveries().count,
-            0,
-            "a mail went past the empty bucket"
-        );
+        let mailed = || ctx.mailer.as_ref().expect("stub mailer").deliveries().count;
+        assert_eq!(mailed(), 0, "a mail went past the empty bucket");
+
+        let verified = "verified@example.com";
+        prepare_data::user(&ctx, verified, true).await;
+        let res = request
+            .post("/forgot")
+            .form(&serde_json::json!({ "email": verified }))
+            .await;
+        assert_eq!(res.status_code(), 200);
+        assert_eq!(mailed(), 1, "a verified person's reset link held");
     })
     .await;
 }

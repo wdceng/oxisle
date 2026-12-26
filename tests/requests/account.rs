@@ -19,7 +19,7 @@ use serial_test::serial;
 use super::{
     html::assert_field_refused,
     mails::{assert_from_the_configured_sender, subject, unfolded},
-    prepare_data::{PASSWORD, WantsPage, cookie_from, session_cookie, signs_in, user},
+    prepare_data::{LONG_STREAK, PASSWORD, WantsPage, cookie_from, session_cookie, signs_in, user},
 };
 
 const EMAIL: &str = "account@example.com";
@@ -288,7 +288,13 @@ async fn a_password_asked_again_waits_after_five_and_tells_the_owner() {
         assert!(subject(&mail).contains("Wrong passwords"), "{mail}");
         assert!(mail.contains("Firefox on a Mac"), "{mail}");
 
-        // Within the wait, even the right one is not checked.
+        // Within the wait, even the right one is not checked; made minutes
+        // long, as the fifth's one second may pass before the post.
+        for _ in auth_events::FREE_TRIES..LONG_STREAK {
+            auth_events::record(sql::pool(&ctx), user.id, Event::PasswordWrong)
+                .await
+                .expect("recorded");
+        }
         let waits = request
             .post("/account/password")
             .add_header("cookie", here.clone())

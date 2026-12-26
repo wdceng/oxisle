@@ -359,3 +359,4 @@ comes with an epic's first task.
 | E8t6 | Merged | `docs/decisions.md` and `docs/testing.md` cut to about half: every choice, reason and way back kept, what ended in one table | 4f9d3929 |
 | E8t7 | Merged | No comment in the JavaScript, its tests' too, switches a check off (one list in every sister project, the maintainer's go, 2026-12-25): `eslint-disable`, `@ts-ignore` and its kind, and `any` refused by ESLint | 4ee585d0 |
 | E8t7s2 | Merged | ESLint leaves every `target/` alone, a build's in `xtask/` too (the maintainer's go, 2026-12-25) | 554a9fbd |
+| E8t8 | Merged 2026-12-26 | What the coverage run of 2026-12-26 found untested, the server's part: the mailer never the stub, production's boot refused, the logs, the waits, the buckets, the migrations and `.sqlx/`; four tests that failed under load made to hold | |

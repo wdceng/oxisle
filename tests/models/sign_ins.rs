@@ -6,7 +6,7 @@
 use app::{
     app::App,
     models::{
-        auth_events,
+        auth_events::{self, Event},
         sessions::{NewPassword, Session},
         sign_ins::{Checked, SignIn},
         users,
@@ -18,7 +18,7 @@ use loco_rs::testing::prelude::*;
 use serial_test::serial;
 use sqlx::SqlitePool;
 
-use crate::requests::prepare_data::user;
+use crate::requests::prepare_data::{LONG_STREAK, user};
 
 /// A sign-in opened for `user`: its secret, its code and its row.
 async fn open(pool: &SqlitePool, user: &users::Model) -> (String, String, SignIn) {
@@ -83,6 +83,45 @@ async fn a_code_past_its_minutes_opens_nothing() {
     assert_eq!(renewed, None, "no new code");
     let checked = sign_in.check(pool, &secret, &code).await.expect("checked");
     assert!(matches!(checked, Checked::Spent { .. }), "{checked:?}");
+}
+
+/// Within the account's wait not even the right code is checked, or a
+/// guess would only have to be made often enough: the sign-in stays open,
+/// nothing counted, and the same code signs in once the wait is over.
+#[tokio::test]
+#[serial]
+async fn the_right_code_waits_with_the_account() {
+    let boot = boot_test::<App>().await.expect("the app boots");
+    let ctx = &boot.app_context;
+    let pool = sql::pool(ctx);
+    let user = user(ctx, "waits@example.com", true).await;
+    let id = user.id;
+    let (secret, code, sign_in) = open(pool, &user).await;
+    for _ in 0..LONG_STREAK {
+        auth_events::record(pool, id, Event::CodeWrong)
+            .await
+            .expect("recorded");
+    }
+
+    let checked = sign_in.check(pool, &secret, &code).await.expect("checked");
+    assert!(matches!(checked, Checked::Waiting(_)), "{checked:?}");
+    assert!(
+        SignIn::find(pool, &secret).await.expect("read").is_some(),
+        "the sign-in still open"
+    );
+    assert_eq!(
+        auth_events::failures(pool, id).await.expect("counted"),
+        LONG_STREAK,
+        "nothing counted"
+    );
+
+    sqlx::query("UPDATE auth_events SET at = ?")
+        .bind(Utc::now() - Duration::hours(1))
+        .execute(pool)
+        .await
+        .expect("moved back");
+    let checked = sign_in.check(pool, &secret, &code).await.expect("checked");
+    assert_eq!(checked, Checked::Right, "the wait over");
 }
 
 /// The right code checked twice: the first closes the sign-in in its own

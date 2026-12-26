@@ -23,7 +23,7 @@
 //!   warning in the journal, not a refusal: an outage at the mail provider
 //!   must not keep the site down. Loco keeps its own transport's type
 //!   private, so [`transport`] builds one from the same `mailer.smtp`
-//!   block, the same way Loco's `EmailSender::smtp` does (loco-rs 1.2).
+//!   block, the same way Loco's `EmailSender::smtp` does (loco-rs 1.4).
 
 use lettre::{
     AsyncSmtpTransport, Tokio1Executor,

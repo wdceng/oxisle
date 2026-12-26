@@ -28,8 +28,8 @@ use crate::{
 };
 
 /// How long one mail may take to send: lettre's own minute covers the
-/// connect alone, not the greeting, TLS or the login; the request's 15 s (`timeout_request`), and a stop waits
-/// 15 s (`after::WITHIN`). As an islands app on this stack limits it.
+/// connect alone, not the greeting, TLS or the login. Under the 15 s a stop
+/// waits for it (`after::WITHIN`). As an islands app on this stack limits it.
 /// Public for the order of the timeouts (tests/config.rs).
 pub const SEND_LIMIT: Duration = Duration::from_secs(5);
 
