@@ -803,11 +803,8 @@ The phones:
   (`RunEvent::Opened`), Android's is the main activity's intent. A link
   opens the browser until the phone trusts the site (Android verifies at
   install, the iPhone reads Apple's CDN's copy, fetched within 24 hours of
-  a deploy), and one that starts the iPhone app from cold is lost (tao
-  #1248, its fix #1376 approved, not merged): that app runs tao 0.37.2
-  with the PR's two commits, a fork pinned by its commit in
-  `src-tauri/Cargo.toml`'s `[patch.crates-io]`, dropped once a tao release
-  has the fix.
+  a deploy). One that starts the iPhone app from cold reaches Rust since
+  tao 0.38.0, the one here (#1376).
 - **A Play install and a USB debug build share the id, not the key:**
   Android installs one over the other only after the first is
   uninstalled, its data with it.
@@ -824,22 +821,19 @@ The phones:
 - **Apple may turn down an app that only shows a website** (its review
   guideline 4.2): a store app should do something the site can't, such as
   push.
-- **Built with the iOS 27 SDK, an app may need `UIApplicationSceneManifest`
-  in its `Info.plist` to launch** (Tauri #15719, cargo-mobile2 #519, both
-  open). Ours has none and starts on the Simulator with Xcode 27.3; a real
-  device or an App Store build is unchecked.
+- **The iPhone app declares its scene, `UIApplicationSceneManifest`** in
+  `src-tauri/Info.ios.plist`: Apple requires it of an app built with the
+  iOS 27 SDK (TN3187), and Tauri's template has none yet (cargo-mobile2
+  #519, Tauri #15719, both open). Without it our app still started on the
+  Simulator, but once turned on its side it kept its upright insets: no
+  room at the camera's side, the screen's angle 0 (2026-12-26, iOS 27.3).
+  The delegate's name, `TaoSceneDelegate`, is tao's class: check it at a
+  tao upgrade. A real iPhone is unchecked.
 - **The app's webview lies under the status bar** on iOS, iPadOS and
   Android (`viewport-fit=cover`; `enableEdgeToEdge` in `MainActivity.kt`):
   the page's top adds `--safe-area-top` ("Phones: safe areas and browser
   bars"). The app lanes test the top (`the_page_stays_clear_of_the_bars`);
   the foot is untested.
-- **The iPhone's app on its side has the upright insets** (found
-  2026-12-26 on the Simulator, iOS 27.3; no real iPhone tried): the status
-  bar still there, no room at the camera's side, the screen's angle 0,
-  though the page has turned. Likely tao's window, made with
-  `initWithFrame:` and given its scene after (0.38.0, `view.rs`), which
-  other apps found keeps its first insets. Not fixed yet; Android's lane
-  checks the camera's side, the iPhone's can't.
 
 Icons, one look on every home screen: the mark at about 73% of its tile.
 Each platform shows an icon its own way, so one logo takes four drawings

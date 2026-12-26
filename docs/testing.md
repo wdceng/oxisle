@@ -1033,8 +1033,9 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
    is the account's picture. No Simulator has a camera. On Android the lane
    opens the picker and goes back; a picture chosen in it is by hand.
 7. **The app on a real iPhone,** before any upload to the store: installed
-   by cable or TestFlight, started twice. No lane runs one, and the iOS 27
-   SDK may ask more of it (`development.md`, "The app").
+   by cable or TestFlight, started twice, then turned on its side: the text
+   clear of the camera. No lane runs one, and the iOS 27 SDK may ask more
+   of it (`development.md`, "The app").
 8. **The oldest systems,** before any upload to the store: the app on
    Android 15 (the `android-phone-low` emulator) and on iOS 26 where its
    runtime is installed. It starts, the header clear of the status bar, a

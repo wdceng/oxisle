@@ -191,9 +191,10 @@ async fn the_app_takes_no_pinch() {
 
 /// A turn of the screen keeps the page (the Info.plist's orientations):
 /// sideways, then upright, the same document and the sign-in form's email
-/// as typed. Upright again whatever happened; a skip where the Simulator's
-/// runtime refuses to turn. The camera's side is not checked: the app's
-/// window keeps its upright insets there (docs/development.md, "The app").
+/// as typed, and on the iPhone's side the text clear of the camera
+/// (`Page::app_clear_of_the_camera`; an iPad has no room there). Upright
+/// again whatever happened; a skip where the Simulator's runtime refuses to
+/// turn.
 #[tokio::test]
 async fn a_turn_keeps_the_page() {
     const TYPED: &str = "turned@example.com";
@@ -212,7 +213,15 @@ async fn a_turn_keeps_the_page() {
             page.skip("this Simulator's runtime refuses to turn (Unable To Rotate Device)");
             return Ok(());
         }
-        let sideways = page.until("the page kept through a turn sideways", &kept).await;
+        let sideways = async {
+            page.until("the page kept through a turn sideways", &kept)
+                .await?;
+            if page.browser != Browser::IphoneApp {
+                return Ok(());
+            }
+            page.app_clear_of_the_camera().await
+        }
+        .await;
         let upright = page.turned(false, "").await;
         sideways?;
         upright?;
