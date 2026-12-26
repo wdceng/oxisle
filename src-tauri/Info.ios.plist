@@ -9,6 +9,9 @@
   NSCameraUsageDescription: what iOS says before the camera opens. The
   account's picture field offers "Take Photo", and iOS ends an app that
   opens the camera without this sentence.
+  UIApplicationSceneManifest: the scene lifecycle, which the iOS 27 SDK
+  requires; without it a turned iPhone keeps its upright insets. The
+  delegate is tao's own class; one window, so an iPad offers no second.
 -->
 <plist version="1.0">
 <dict>
@@ -16,5 +19,22 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for your account picture.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>TaoSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 </dict>
 </plist>

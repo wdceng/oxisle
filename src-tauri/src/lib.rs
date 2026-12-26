@@ -1156,6 +1156,34 @@ mod tests {
         );
     }
 
+    /// The iPhone's app is on the scene lifecycle, one window, its delegate
+    /// tao's class by name: the same manifest in `Info.ios.plist` and in the
+    /// `Info.plist` an iOS build merges it into.
+    #[test]
+    fn the_iphones_app_declares_its_one_scene() {
+        let manifest = |plist: &'static str| {
+            plist
+                .split_once("<key>UIApplicationSceneManifest</key>")
+                .and_then(|(_, after)| after.split_once("\n\t</dict>"))
+                .map(|(scenes, _)| scenes)
+        };
+        let scenes = manifest(include_str!("../Info.ios.plist")).expect("a scene manifest");
+        let (_, windows) = scenes
+            .split_once("<key>UIApplicationSupportsMultipleScenes</key>")
+            .expect("whether it takes more than one window");
+        assert!(windows.trim_start().starts_with("<false/>"), "{windows}");
+        assert!(scenes.contains("<key>UIWindowSceneSessionRoleApplication</key>"));
+        assert_eq!(
+            plist_string(scenes, "UISceneDelegateClassName"),
+            Some("TaoSceneDelegate")
+        );
+        assert_eq!(
+            manifest(include_str!("../gen/apple/app-native_iOS/Info.plist")),
+            Some(scenes),
+            "the committed Info.plist says another"
+        );
+    }
+
     /// A page's script gets no camera, microphone or other permission, in
     /// every window `watched` builds: with no hook wry grants what Apple's
     /// webview asks, and the sentence above lets the iPhone ask. Read from

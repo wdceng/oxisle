@@ -50,4 +50,4 @@ The low bar (`docs/testing.md`, "The Low Bar"): Chrome 124, Firefox 128, Safari 
 ## Maps so far
 
 - 2026-12-26, before its gaps' tests: 889 behaviours, 590 tested, 117 partly, 82 untested, 27 by hand only, 73 with none needed. Lines: the server 81.5% (560 tests; the islands, which only a browser runs, the lowest), the app's Rust 89.1% (50), the browser tests' helpers 21.5% (22), the JS 100% (49). Not run: the server under the lanes, the routes no lane opens, the clean builds at the floors, mutation.
-- 2026-12-26, its gaps' tests merged the same day, not mapped again: the server's suite 576 tests, the app's Rust 52, the browser tests' helpers 24, the JS 52; the three app lanes run in full, 21, 13 and 13. Left untested on purpose: a second renderer crash within a minute, the iPhone's backup. Open: the iPhone app's insets once turned (`docs/development.md`, "The app").
+- 2026-12-26, its gaps' tests merged the same day, not mapped again: the server's suite 576 tests, the app's Rust 52, the browser tests' helpers 24, the JS 52; the three app lanes run in full, 21, 13 and 13. Left untested on purpose: a second renderer crash within a minute, the iPhone's backup.

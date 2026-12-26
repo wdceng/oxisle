@@ -334,6 +334,7 @@ comes with an epic's first task.
 | E6t2 | Merged | Appium 4.0.2 and its XCUITest driver 13.8.5 in the prerequisites, as the Macs run them (an alignment's gap) | 4b91c544 |
 | E6t3 | Merged | The whole review of 2026-12-23, the apps: the iPhone's camera sentence, Back after Android remakes the activity, a failed page back to the start page, the Linux box's CLI | 1e5234d6 |
 | E6t3s2 | Merged | The app's lost-load test really cut off: the webview offline too, as its open connections outlive airplane mode | 8052f99f |
+| E6t4 | Merged 2026-12-26 | The iPhone app's scene declared, as the iOS 27 SDK asks: turned on its side it keeps clear of the camera, its test with it | |
 
 ## E7: the site
 

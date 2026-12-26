@@ -60,9 +60,8 @@ impl Page {
 
     /// A phone turned on its side: the page keeps clear of the camera's
     /// side, whose room it has as `--safe-area-left` or `-right`: one of the
-    /// two more than none, and `<main>`'s text inside both. Android's test:
-    /// the iPhone app's window keeps its upright insets as it turns
-    /// (docs/development.md, "The app").
+    /// two more than none, and `<main>`'s text inside both. Both phones'
+    /// test.
     pub async fn app_clear_of_the_camera(&self) -> WebDriverResult<()> {
         const SIDES: &str = "const html = getComputedStyle(document.documentElement);
              const main = getComputedStyle(document.querySelector('main'));

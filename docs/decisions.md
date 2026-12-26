@@ -245,6 +245,11 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## The app
 
+- 2026-12-26: **The iPhone app declares one scene,**
+  `UIApplicationSupportsMultipleScenes` false: the iOS 27 SDK asks for the
+  manifest, and with more than one an iPad offers a second window, which
+  nothing here would fill. No patch of tao: the manifest alone fixed the
+  turned iPhone's insets.
 - 2026-12-23: **The icons are drawn from four SVGs**
   (`src-tauri/icons/source/`) by `cargo xtask icons`, the maintainer's:
   from the site's PNG, Android cut the mark's edges, the iPhone showed it
