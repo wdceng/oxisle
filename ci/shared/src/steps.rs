@@ -270,6 +270,32 @@ pub fn stopped() -> bool {
     STOP.load(Ordering::SeqCst)
 }
 
+/// A question put to the person at the terminal: the line typed, empty at
+/// the input's end; `None` where a stop came first (read on a thread of its
+/// own, so a stop ends the wait).
+pub fn asked(question: &str) -> Option<String> {
+    use std::{
+        io::{BufRead, Write},
+        sync::mpsc::{self, RecvTimeoutError},
+    };
+    print!("{question}");
+    let _ = std::io::stdout().flush();
+    let (said, heard) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let _ = std::io::stdin().lock().read_line(&mut line);
+        let _ = said.send(line);
+    });
+    loop {
+        match heard.recv_timeout(TICK) {
+            Err(RecvTimeoutError::Timeout) if stopped() => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(line) => return Some(line),
+            Err(RecvTimeoutError::Disconnected) => return Some(String::new()),
+        }
+    }
+}
+
 /// The command run as a step, within `limit` where one is given; its input
 /// none, as a shell script's background job.
 pub fn run(command: &mut Command, limit: Option<Duration>) -> Result<Outcome> {

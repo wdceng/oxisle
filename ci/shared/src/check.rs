@@ -10,7 +10,9 @@
 //! changed, and the scripts' shellcheck where one changed: changed since
 //! the branch left main, committed or not, new files too (every file where
 //! there is no main to compare with). First, every script tracked or new is
-//! refused unless the settings' `scripts` allow or keep it. Its builds in the settings' check
+//! refused unless the settings' `scripts` allow or keep it, then every
+//! shortcut round a check in the phones' Swift and Kotlin
+//! (`src/shortcuts.rs`), each on its line. Its builds in the settings' check
 //! folder, never a CARGO_TARGET_DIR the caller set; each check's output in
 //! `<that folder>/check/<check>.txt`. Stops at the first check that fails,
 //! one line naming it, exit 1; green, one line naming what ran. Exits 2 on
@@ -28,7 +30,7 @@ use anyhow::{Context, Result};
 use crate::{
     Settings,
     git::{self, git},
-    glob, nextest,
+    glob, nextest, shortcuts,
     steps::{self, Outcome},
 };
 
@@ -53,7 +55,8 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let out_dir = target.join("check");
     fs::create_dir_all(&out_dir).with_context(|| format!("{} not made", out_dir.display()))?;
     let files = changed(&root, settings)?;
-    let scripts = scripts(&root, settings)?;
+    let every = named(&root, FILES)?;
+    let scripts = scripts(&root, settings, &every);
     if !scripts.is_empty() {
         let or_kept = if settings.scripts.kept {
             format!(", or give it a line \"{KEPT}<why>\"")
@@ -67,6 +70,17 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         return Ok(1);
     }
     let touched = |globs: &[&str]| files.iter().any(|file| glob::any(globs, file));
+    let mut ran = Vec::new();
+    if let Some(found) = shortcuts::check(&root, &every) {
+        if !found.is_empty() {
+            eprintln!(
+                "{}\nshared-ci check: red at shortcuts: a check got round in Swift or Kotlin, each above",
+                found.join("\n")
+            );
+            return Ok(1);
+        }
+        ran.push("shortcuts");
+    }
 
     let words = |list: &[&str]| {
         list.iter()
@@ -210,7 +224,6 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
         }
     }
 
-    let mut ran = Vec::new();
     for check in checks {
         let out = out_dir.join(format!("{}.txt", check.name));
         let file = File::create(&out).with_context(|| format!("{} not made", out.display()))?;
@@ -270,10 +283,10 @@ fn named(root: &Path, args: &[&str]) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Every script tracked or new, but those the settings allow or, where
-/// they let it, a kept line keeps.
-fn scripts(root: &Path, settings: &Settings) -> Result<Vec<String>> {
-    let mut scripts = named(root, FILES)?;
+/// Every script among the files tracked or new, but those the settings
+/// allow or, where they let it, a kept line keeps.
+fn scripts(root: &Path, settings: &Settings, every: &[String]) -> Vec<String> {
+    let mut scripts = every.to_vec();
     scripts.retain(|file| {
         let path = root.join(file);
         !glob::any(settings.scripts.allowed, file)
@@ -283,7 +296,7 @@ fn scripts(root: &Path, settings: &Settings) -> Result<Vec<String>> {
     });
     scripts.sort();
     scripts.dedup();
-    Ok(scripts)
+    scripts
 }
 
 /// A file's first line, from its first bytes alone.

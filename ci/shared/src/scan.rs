@@ -11,7 +11,8 @@
 //! then ZAP's plan, `security/zap.yaml`, and Nuclei's templates under the config
 //! here, one after the other, each by its image's digest. The scan fails
 //! where a scanner wrote no report, an unreadable one, or failed, where ZAP
-//! raised a High or a rule the plan fails, where the session did not
+//! raised a High or a rule the plan fails, where an attack of the plan
+//! never ran, broke or was cut by its time limit, where the session did not
 //! last, where Nuclei skipped the site, lost it on more than 10 requests, or
 //! left matches out of its report, where the site answered a 5xx, where a
 //! form got no post, where one of our forged posts got another answer or the
@@ -78,6 +79,9 @@ struct Plan {
 /// Nuclei's config, one for every project: signed out, http alone, the
 /// templates that harm or never end left out, the site never dropped on its
 /// errors (a few timeouts dropped it whole): the lost count judges them.
+/// Akamai's cache poisoning out too: 204 connections at once, some of them
+/// lost, and no match in Nuclei 3.11.1 even where a server gives the answer
+/// it looks for (probed 2026-12-25); tried again with the next Nuclei.
 const NUCLEI_CONFIG: &str = "\
 disable-update-check: true
 no-interactsh: true
@@ -94,6 +98,7 @@ exclude-templates:
   - /templates/http/cves/2019/CVE-2019-14696.yaml
   - /templates/http/cves/2021/CVE-2021-28164.yaml
   - /templates/http/miscellaneous/crypto-address-detect.yaml
+  - /templates/http/misconfiguration/akamai/akamai-s3-cache-poisoning.yaml
   - /templates/http/vulnerabilities/wp-functions-php-disclosure.yaml
 timeout: 20
 no-mhe: true
@@ -535,6 +540,32 @@ impl Running<'_> {
                 "ZAP failed (exit {code}): target/security/zap.txt, zap.log"
             )),
         }
+        // Its report says nothing of the attacks it never came to.
+        let limits = attack_limits(&plan.text);
+        let attacked = match text_of(&lane.join("zap.log")) {
+            _ if limits.is_empty() => "",
+            None => {
+                fail("ZAP's log could not be read, nor whether its attacks were done: target/security/zap.log".to_owned());
+                ", attacks unread"
+            }
+            Some(log) => {
+                let attacks = attacks(&log, &limits);
+                for rule in &attacks.short {
+                    eprintln!(
+                        "ZAP cut a rule at its own time limit, its other pages not attacked by it: {rule}"
+                    );
+                }
+                if attacks.undone.is_empty() {
+                    ""
+                } else {
+                    fail(format!(
+                        "ZAP's attacks were not all done: {}: security/zap.yaml (target/security/zap.log)",
+                        attacks.undone.join("; ")
+                    ));
+                    ", attacks not done"
+                }
+            }
+        };
         // Where ZAP scans signed in, the line says whether its session held.
         let session = match (scan.sign_in.map(|sign_in| sign_in.page), &cookie) {
             (Some(page), Some(cookie)) if signed_in(&own, page, cookie) => {
@@ -669,7 +700,7 @@ impl Running<'_> {
             log::mac_of(),
             Verdict::of(!failed).as_str(),
             &format!(
-                "ZAP failing alerts {alarms}{session}, Nuclei lost the site on {lost} requests, 5xx {broke}, forms with no post {unreached}, forged posts {}/{} as expected (target/security/)",
+                "ZAP failing alerts {alarms}{attacked}{session}, Nuclei lost the site on {lost} requests, 5xx {broke}, forms with no post {unreached}, forged posts {}/{} as expected (target/security/)",
                 posted.as_expected, posted.sent
             ),
         )?;
@@ -820,6 +851,122 @@ fn zap_rules(plan: &str) -> Result<ZapRules, String> {
         );
     }
     Ok(rules)
+}
+
+/// Each attack of ZAP's plan (an `activeScan` job), in its order: its time
+/// limit in seconds, `None` where it sets none.
+fn attack_limits(plan: &str) -> Vec<Option<f64>> {
+    let mut limits = Vec::new();
+    let mut inside = false;
+    for line in plan.lines() {
+        let code = line.split('#').next().unwrap_or_default().trim();
+        let code = code.trim_start_matches("- ").trim_start();
+        if let Some(kind) = code.strip_prefix("type:") {
+            inside = kind.trim().trim_matches(['"', '\'']) == "activeScan";
+            if inside {
+                limits.push(None);
+            }
+        } else if inside
+            && let Some(minutes) = code.strip_prefix("maxScanDurationInMins:")
+            && let Some(limit) = limits.last_mut()
+        {
+            // 0 is ZAP's word for none.
+            *limit = minutes
+                .trim()
+                .trim_matches(['"', '\''])
+                .parse::<f64>()
+                .ok()
+                .filter(|minutes| *minutes > 0.0)
+                .map(|minutes| minutes * 60.0);
+        }
+    }
+    limits
+}
+
+/// What ZAP's log says of the plan's attacks.
+#[derive(Debug, Default, PartialEq)]
+struct Attacks {
+    /// Each attack that never ran, broke or was cut, and how.
+    undone: Vec<String>,
+    /// Each rule cut at its own time limit, the attack going on without it.
+    short: Vec<String>,
+}
+
+/// One attack in ZAP's log.
+struct Attack<'a> {
+    id: &'a str,
+    /// The rules it started.
+    rules: usize,
+    /// Whether a rule was stopped with it.
+    stopped: bool,
+    /// How long it took, once it ended.
+    seconds: Option<f64>,
+}
+
+/// The plan's attacks as ZAP's log tells them. One past its limit ends as
+/// completed too, the rules it never started named nowhere: the rule it
+/// stopped tells, or, between two rules, its time alone (ZAP 2.17.1,
+/// `HostProcess`).
+fn attacks(log: &str, limits: &[Option<f64>]) -> Attacks {
+    let mut seen: Vec<Attack> = Vec::new();
+    let mut attacks = Attacks::default();
+    for line in log.lines() {
+        if line.contains(" - An error occurred while active scanning") {
+            attacks.undone.push("one broke on an error".to_owned());
+        } else if let Some((_, said)) = line.split_once(" Scanner - scanner with ID ") {
+            let (id, said) = said.split_once(' ').unwrap_or_default();
+            if said == "started" {
+                seen.push(Attack {
+                    id,
+                    rules: 0,
+                    stopped: false,
+                    seconds: None,
+                });
+            } else if let Some(took) = said.strip_prefix("completed in ")
+                && let Some(attack) = seen.iter_mut().find(|attack| attack.id == id)
+            {
+                attack.seconds = took.trim_end_matches(['s', '.']).parse().ok();
+            }
+        } else if let Some((_, said)) = line.split_once(" HostProcess - ") {
+            if said.starts_with("start host ") {
+                if let Some(attack) = seen.last_mut() {
+                    attack.rules += 1;
+                }
+            } else if said.starts_with("stopped host/plugin ") {
+                if let Some(attack) = seen.last_mut() {
+                    attack.stopped = true;
+                }
+            } else if let Some(rule) = said.strip_prefix("skipped plugin [exceeded max rule time] ")
+            {
+                let rule = rule.split(" and ").next().unwrap_or_default();
+                attacks.short.push(rule.to_owned());
+            }
+        }
+    }
+    for at in 0..limits.len().max(seen.len()) {
+        let limit = limits.get(at).copied().flatten().unwrap_or(f64::INFINITY);
+        let how = match seen.get(at) {
+            None => "never ran".to_owned(),
+            Some(Attack {
+                seconds: None,
+                rules,
+                ..
+            }) => format!("did not end, {rules} rules started"),
+            Some(Attack {
+                seconds: Some(took),
+                rules,
+                stopped,
+                ..
+            }) if *stopped || *took > limit => format!(
+                "was cut after {:.0} minutes, {rules} rules started (fewer pages by its context's dataDrivenNodes, or a longer maxScanDurationInMins)",
+                took / 60.0
+            ),
+            Some(Attack { rules: 0, .. }) => "started no rule".to_owned(),
+            Some(_) => continue,
+        };
+        attacks.undone.push(format!("attack {} {how}", at + 1));
+    }
+    attacks
 }
 
 /// ZAP's alerts printed, the plan's ignored and its false positives
@@ -1247,6 +1394,69 @@ mod tests {
         for unread in ["{}", "[]", "null", r#"{"site":{}}"#] {
             assert_eq!(zap_alarms(unread, &rules), None, "{unread}");
         }
+    }
+
+    #[test]
+    fn attack_limits_are_the_plans_activescans_alone() {
+        let plan = "jobs:\n  - type: activeScan-config\n    parameters:\n      maxScanDurationInMins: 9\n  - type: activeScan # signed out\n    parameters:\n      maxScanDurationInMins: 15 # minutes\n  - type: spider\n    parameters:\n      maxDuration: 3\n  # - type: activeScan\n  - name: signed in\n    type: \"activeScan\"\n    parameters:\n      context: site\n  - type: activeScan\n    parameters:\n      maxScanDurationInMins: 0\n  - type: activeScan\n    parameters:\n      maxScanDurationInMins: \"30\"\n";
+        assert_eq!(attack_limits(plan), [Some(900.0), None, None, Some(1800.0)]);
+        assert!(attack_limits("jobs:\n  - type: spider\n").is_empty());
+    }
+
+    /// ZAP's own lines (the scan of 2026-12-25): the first attack whole, the
+    /// second cut at its half hour, its rules after the eighth named nowhere.
+    #[test]
+    fn an_attack_cut_by_its_limit_is_told_from_a_whole_one_and_a_rule_cut_alone() {
+        let first = "2026-12-25 14:39:54,449 [main ] INFO  Scanner - scanner with ID 0 started\n\
+            2026-12-25 14:39:54,468 [ZAP-Scanner-0] INFO  HostProcess - start host http://visitor.internal:3128 | PathTraversalScanRule strength MEDIUM threshold MEDIUM\n\
+            2026-12-25 14:39:57,301 [ZAP-Scanner-0] INFO  HostProcess - completed host/plugin http://visitor.internal:3128 | PathTraversalScanRule in 2.833s with 486 message(s) sent and 0 alert(s) raised.\n\
+            2026-12-25 14:43:57,487 [ZAP-Scanner-0] INFO  HostProcess - skipped plugin [no Active Scan OAST service is selected] http://visitor.internal:3128 | Log4ShellScanRule in 0.001s with 0 message(s) sent and 0 alert(s) raised.\n\
+            2026-12-25 14:44:20,335 [ZAP-Scanner-0] INFO  HostProcess - completed host http://visitor.internal:3128 in 265.881s with 183 alert(s) raised.\n\
+            2026-12-25 14:44:20,335 [Thread-4] INFO  Scanner - scanner with ID 0 completed in 265.886s\n";
+        let second = "2026-12-25 14:50:32,067 [main ] INFO  Scanner - scanner with ID 1 started\n\
+            2026-12-25 14:50:34,780 [ZAP-Scanner-0] INFO  HostProcess - start host http://host.docker.internal:3128 | PathTraversalScanRule strength MEDIUM threshold MEDIUM\n\
+            2026-12-25 14:55:34,829 [ZAP-Scanner-0] INFO  HostProcess - skipped plugin [exceeded max rule time] http://host.docker.internal:3128 | PathTraversalScanRule in 300.047s with 58673 message(s) sent and 0 alert(s) raised.\n\
+            2026-12-25 15:15:35,141 [ZAP-Scanner-0] INFO  HostProcess - start host http://host.docker.internal:3128 | ExternalRedirectScanRule strength MEDIUM threshold MEDIUM\n\
+            2026-12-25 15:20:32,136 [ZAP-Scanner-0] INFO  HostProcess - stopped host/plugin http://host.docker.internal:3128 | ExternalRedirectScanRule in 296.993s with 101781 message(s) sent and 0 alert(s) raised.\n\
+            2026-12-25 15:20:32,138 [Thread-803] INFO  Scanner - scanner with ID 1 completed in 1800.071s\n";
+        let both = format!("{first}{second}");
+        let short = [
+            "http://host.docker.internal:3128 | PathTraversalScanRule in 300.047s with 58673 message(s) sent",
+        ];
+        let cut = [
+            "attack 2 was cut after 30 minutes, 2 rules started (fewer pages by its context's dataDrivenNodes, or a longer maxScanDurationInMins)",
+        ];
+        // By the rule stopped with it, whatever was read of its limit.
+        for limits in [&[Some(900.0), Some(1800.0)][..], &[None, None], &[None]] {
+            let seen = attacks(&both, limits);
+            assert_eq!(seen.undone, cut);
+            assert_eq!(seen.short, short);
+        }
+        // Between two rules none is stopped: by its time, and whole under a
+        // longer limit, the rule cut alone still said.
+        let between = both.replace("stopped host/plugin", "completed host/plugin");
+        assert_eq!(attacks(&between, &[None, Some(1800.0)]).undone, cut);
+        let whole = attacks(&between, &[Some(900.0), Some(3600.0)]);
+        assert!(whole.undone.is_empty(), "{:?}", whole.undone);
+        assert_eq!(whole.short, short);
+
+        let undone = |log: &str| attacks(log, &[None]).undone;
+        assert_eq!(undone(""), ["attack 1 never ran"]);
+        let started = "x [main ] INFO  Scanner - scanner with ID 0 started\n";
+        assert_eq!(undone(started), ["attack 1 did not end, 0 rules started"]);
+        assert_eq!(
+            undone(&format!(
+                "{started}x INFO  Scanner - scanner with ID 0 completed in 0.1s\n"
+            )),
+            ["attack 1 started no rule"]
+        );
+        assert_eq!(
+            undone(&format!(
+                "{first}x ERROR HostProcess - An error occurred while active scanning:\n"
+            )),
+            ["one broke on an error"]
+        );
+        assert_eq!(attacks(first, &[None; 2]).undone, ["attack 2 never ran"]);
     }
 
     #[test]

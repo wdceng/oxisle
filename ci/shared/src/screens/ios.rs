@@ -4,14 +4,7 @@
 //! gets its upright picture alone, unless the run is asked for its turn
 //! (`--turn`): then it waits for a turn by hand and takes a second.
 
-use std::{
-    fs,
-    io::{BufRead, Write},
-    path::Path,
-    sync::mpsc::{self, RecvTimeoutError},
-    thread,
-    time::Instant,
-};
+use std::{fs, path::Path, time::Instant};
 
 use crate::{
     lanes::{self, STOPPED, Taken, slug},
@@ -159,23 +152,13 @@ fn shoot(run: &Run, udid: &str, at: &str) -> Result<(), String> {
     }
 }
 
-/// Enter waited for, read on a thread of its own so a stop ends the wait.
+/// Enter waited for.
 fn turned_by_hand(name: &str) -> Result<(), String> {
-    print!("   Turn the {name} a quarter (⌘← in DeviceHub), then press Enter: ");
-    let _ = std::io::stdout().flush();
-    let (said, heard) = mpsc::channel();
-    thread::spawn(move || {
-        let mut line = String::new();
-        let _ = std::io::stdin().lock().read_line(&mut line);
-        let _ = said.send(());
-    });
-    loop {
-        match heard.recv_timeout(steps::TICK) {
-            Err(RecvTimeoutError::Timeout) if steps::stopped() => return Err(STOPPED.to_owned()),
-            Err(RecvTimeoutError::Timeout) => {}
-            _ => return Ok(()),
-        }
-    }
+    steps::asked(&format!(
+        "   Turn the {name} a quarter (⌘← in DeviceHub), then press Enter: "
+    ))
+    .map(drop)
+    .ok_or_else(|| STOPPED.to_owned())
 }
 
 /// The app installed on the Simulator `udid` and opened, the site waited
