@@ -35,7 +35,7 @@ mod table;
 
 pub(crate) use app::{built_in_turn, in_build_turn, installed, ios_running};
 pub(crate) use claim::{
-    Claim, cache_folder, holder, slug, take as take_claim, wait as wait_for_claim,
+    Claim, cache_folder, holder, slug, take as take_claim, wait as wait_for_claim, whose,
 };
 pub(crate) use devices::{
     BOOT_WITHIN, Ran, Taken, Use, adb, adb_after, adb_must, adb_on, avd_exists, avd_serial,

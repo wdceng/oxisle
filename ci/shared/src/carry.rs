@@ -25,7 +25,8 @@ pub struct Refused(pub u8, pub String);
 /// `from` checked as the carry's source for `full`: marked green by a run
 /// of its own, an ancestor, nothing changed since outside the carry paths,
 /// no test and no file a check reads changed, onto a hash no run marked
-/// red, a browser change's lane note run there. Its short hash.
+/// red, a browser change's lane note (fetched already) run there. Its short
+/// hash.
 pub fn checked(
     root: &Path,
     settings: &Settings,
@@ -68,44 +69,10 @@ pub fn checked(
             "{hash} is marked red: a carry never covers it"
         )));
     }
-    // Both sides of a rename: a file moved into docs/ leaves its old path.
-    let changed = git(
-        root,
-        &["diff", "--no-renames", "--name-only", &carried, full],
-    )
-    .map_err(|error| refused(format!("{error:#}")))?;
-    let outside: Vec<&str> = changed
-        .lines()
-        .filter(|path| !path.is_empty() && !glob::any(settings.carry_paths, path))
-        .collect();
-    if !outside.is_empty() {
-        return Err(refused(format!(
-            "{hash} changes more than the carry paths since {carried}: {}",
-            outside.join(" ")
-        )));
-    }
-    // A changed test always runs again, whatever the settings carry.
-    let tests: Vec<&str> = changed.lines().filter(|path| is_test(path)).collect();
-    if !tests.is_empty() {
-        return Err(refused(format!(
-            "{hash} changes tests since {carried}, never carried: {}",
-            tests.join(" ")
-        )));
-    }
-    // Nor a file a check reads, which the source's run never saw.
-    let read: Vec<&str> = changed
-        .lines()
-        .filter(|path| !path.is_empty() && check::reads(root, settings, full, path))
-        .collect();
-    if !read.is_empty() {
-        return Err(refused(format!(
-            "{hash} changes files the checks read since {carried}, never carried: {}",
-            read.join(" ")
-        )));
-    }
+    carries(root, settings, &carried, full, hash).map_err(refused)?;
     // A browser change's own lane note: its tests ran at the source, or run now.
     if run::browser_changed(root, settings, full)
-        && let Some(wanted) = notes::lane_note(root, full)
+        && let Some(wanted) = notes::lane_filter(root, full)
         && !notes::filter_ran(&wanted, &notes::lines_of(root, &carried))
     {
         return Err(refused(format!(
@@ -115,11 +82,56 @@ pub fn checked(
     Ok(carried)
 }
 
-/// The watcher's carry for `full`: its nearest first-parent ancestor a run
-/// of its own marked green, where the carry holds; `None` where none does,
-/// or a red one comes first.
-pub fn found(root: &Path, settings: &Settings, full: &str, hash: &str) -> Option<String> {
-    let ancestors = git(
+/// Whether what changed from `carried` to `full` needs no run of its own:
+/// the carry paths alone, no test and no file a check reads; else why not.
+fn carries(
+    root: &Path,
+    settings: &Settings,
+    carried: &str,
+    full: &str,
+    hash: &str,
+) -> Result<(), String> {
+    // Both sides of a rename: a file moved into docs/ leaves its old path.
+    let changed = git(
+        root,
+        &["diff", "--no-renames", "--name-only", carried, full],
+    )
+    .map_err(|error| format!("{error:#}"))?;
+    let outside: Vec<&str> = changed
+        .lines()
+        .filter(|path| !path.is_empty() && !glob::any(settings.carry_paths, path))
+        .collect();
+    if !outside.is_empty() {
+        return Err(format!(
+            "{hash} changes more than the carry paths since {carried}: {}",
+            outside.join(" ")
+        ));
+    }
+    // A changed test always runs again, whatever the settings carry.
+    let tests: Vec<&str> = changed.lines().filter(|path| is_test(path)).collect();
+    if !tests.is_empty() {
+        return Err(format!(
+            "{hash} changes tests since {carried}, never carried: {}",
+            tests.join(" ")
+        ));
+    }
+    // Nor a file a check reads, which the source's run never saw.
+    let read: Vec<&str> = changed
+        .lines()
+        .filter(|path| !path.is_empty() && check::reads(root, settings, full, path))
+        .collect();
+    if !read.is_empty() {
+        return Err(format!(
+            "{hash} changes files the checks read since {carried}, never carried: {}",
+            read.join(" ")
+        ));
+    }
+    Ok(())
+}
+
+/// The first-parent ancestors of `full` a carry looks through, nearest first.
+fn ancestors(root: &Path, full: &str) -> Vec<String> {
+    git(
         root,
         &[
             "rev-list",
@@ -129,8 +141,39 @@ pub fn found(root: &Path, settings: &Settings, full: &str, hash: &str) -> Option
             &format!("{full}^"),
         ],
     )
-    .ok()?;
-    for ancestor in ancestors.lines() {
+    .map(|list| list.lines().map(str::to_owned).collect())
+    .unwrap_or_default()
+}
+
+/// Whether `full`, not run yet, is a browser change that came with no lane
+/// note at all (a plain `git push`) and no green run to carry from: held
+/// till `push` names its test.
+pub fn unnamed(root: &Path, settings: &Settings, full: &str, hash: &str) -> bool {
+    !notes::lane_noted(root, full)
+        && run::browser_changed(root, settings, full)
+        && found(root, settings, full, hash).is_none()
+}
+
+/// The nearest ancestor of `full` whose lane note names a test, and that
+/// test; the third whether `full` adds only what a carry covers since, so
+/// the test is its own too.
+pub fn named_before(
+    root: &Path,
+    settings: &Settings,
+    full: &str,
+) -> Option<(String, String, bool)> {
+    ancestors(root, full).into_iter().find_map(|ancestor| {
+        let filter = notes::lane_filter(root, &ancestor)?;
+        let kept = carries(root, settings, &ancestor, full, full).is_ok();
+        Some((ancestor, filter, kept))
+    })
+}
+
+/// The watcher's carry for `full`: its nearest first-parent ancestor a run
+/// of its own marked green, where the carry holds; `None` where none does,
+/// or a red one comes first.
+pub fn found(root: &Path, settings: &Settings, full: &str, hash: &str) -> Option<String> {
+    for ancestor in &ancestors(root, full) {
         match Mark::of(&notes::verdict_of(root, ancestor)) {
             Some(Mark::Red) => return None,
             Some(Mark::Green) => return checked(root, settings, ancestor, full, hash).ok(),

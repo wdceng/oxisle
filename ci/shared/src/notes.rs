@@ -6,15 +6,20 @@ use std::{
     fmt,
     io::Write,
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{Command, Stdio},
 };
 
 use anyhow::{Context, Result, bail};
 
-use crate::{Settings, git::git, log, steps};
+use crate::{
+    Settings,
+    git::{self, git},
+    lock::Lock,
+    log, steps,
+};
 
-/// The red line of a browser change run with no lane note: the run writes
-/// it, the watcher reads it.
+/// The red line a run before `v1.50.0` wrote for a browser change with no
+/// lane note, read in the marks of a branch pinned to one.
 pub const LANE_NOT_RUN: &str = "a browser change, its lane not run";
 /// The marks' ref: each hash's verdict and lines.
 pub const MARKS: &str = "refs/notes/ci";
@@ -45,6 +50,27 @@ impl fmt::Display for Runs {
     }
 }
 
+impl Runs {
+    /// A shell line run from the home folder on the run Mac, not started.
+    pub fn shell(&self, line: &str) -> Command {
+        match self {
+            Self::Here(_) => {
+                let mut bash = steps::command("bash");
+                bash.args(["-c", line]);
+                if let Ok(home) = log::home() {
+                    bash.current_dir(home);
+                }
+                bash
+            }
+            Self::Over { alias, .. } => {
+                let mut ssh = steps::command("ssh");
+                ssh.arg(alias).arg(line);
+                ssh
+            }
+        }
+    }
+}
+
 /// The run Mac's checkout, from the settings and this Mac.
 pub fn runs(settings: &Settings) -> Result<Runs> {
     Ok(if log::mac_of() == settings.run_mac {
@@ -57,14 +83,26 @@ pub fn runs(settings: &Settings) -> Result<Runs> {
     })
 }
 
-/// The marks fetched here from the run Mac's checkout (`runs`).
+/// The marks fetched here from the run Mac's checkout (`runs`); a checkout
+/// that marked nothing yet has none to fetch.
 pub fn fetched(root: &Path, runs: &Runs) -> Result<()> {
-    git(root, &["fetch", "-q", &runs.to_string(), &forced(MARKS)]).map(drop)
+    match git(root, &["fetch", "-q", &runs.to_string(), &forced(MARKS)]) {
+        Err(error) if format!("{error:#}").contains("couldn't find remote ref") => Ok(()),
+        fetched => fetched.map(drop),
+    }
 }
 
-/// The lane notes fetched here from `remote`.
+/// The lane notes fetched here from `remote`: in a repo `push` works in,
+/// under `lanes_lock` alone.
 pub fn lanes_fetched(root: &Path, remote: &str) -> Result<()> {
     git(root, &["fetch", "-q", remote, &forced(LANES)]).map(drop)
+}
+
+/// The lock of a repo's lane notes, from their fetch to their push: another
+/// word's forced fetch would drop the note a push just wrote. `None` where a
+/// stop came first.
+pub fn lanes_lock(root: &Path) -> Result<Option<Lock>> {
+    Lock::wait(&git::shared(root)?.join("shared-ci-push.lock"))
 }
 
 /// What a hash's mark says: its verdict's first words, written and read
@@ -135,20 +173,19 @@ pub fn lines_of(root: &Path, hash: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The filter a hash's lane note names, fetched from origin first; `None`
-/// where it has none, or it says `none`.
-pub fn lane_note(root: &Path, hash: &str) -> Option<String> {
-    // A fetch that fails leaves the notes this checkout has.
-    lanes_fetched(root, "origin").ok();
-    lane_filter(root, hash)
+/// A hash's whole mark, as `git notes` gives it; empty where it has none.
+pub fn mark_of(root: &Path, hash: &str) -> String {
+    note(root, MARKS, hash)
 }
 
 /// Whether a hash red for its lane not run alone has a lane note now, one
 /// that names tests (fetched already).
 pub fn lane_note_came(root: &Path, hash: &str) -> bool {
-    if lane_filter(root, hash).is_none() {
-        return false;
-    }
+    lane_filter(root, hash).is_some() && red_unnamed(root, hash)
+}
+
+/// Whether a hash is red for its lane not run alone (`LANE_NOT_RUN`).
+pub fn red_unnamed(root: &Path, hash: &str) -> bool {
     let gone = format!(" red: {LANE_NOT_RUN}");
     let reds: Vec<String> = lines_of(root, hash)
         .into_iter()
@@ -163,6 +200,28 @@ pub fn lane_filter(root: &Path, hash: &str) -> Option<String> {
     let note = note(root, LANES, hash);
     let filter = note.lines().next().unwrap_or_default().trim();
     (!filter.is_empty() && filter != "none").then(|| filter.to_owned())
+}
+
+/// The key the watcher keeps for a start of `key` (a hash, its test's name
+/// after it where its mark or its red waits for one), `queue` reads both.
+pub fn key(hash: &str, filter: Option<&str>) -> String {
+    filter.map_or_else(|| hash.to_owned(), |filter| format!("{hash} {filter}"))
+}
+
+/// The key of a start that left no mark, to be tried once more: no filter
+/// has a `;`.
+pub fn once_more(key: &str) -> String {
+    format!("{key}; again")
+}
+
+/// The command that names a browser change's test, as every word says it.
+pub fn name_its_test(branch: &str) -> String {
+    format!("cargo xtask push {branch} --lane '<part of a test's name>'")
+}
+
+/// Whether a hash has a lane note here, `none` too: it came by `push`.
+pub fn lane_noted(root: &Path, hash: &str) -> bool {
+    !note(root, LANES, hash).is_empty()
 }
 
 /// A note's text under the notes ref `notes`; empty where there is none.

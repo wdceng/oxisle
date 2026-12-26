@@ -1,11 +1,12 @@
 //! `wait <hash>`: a hash's run waited for, from the project's repo: its
 //! mark fetched from the run Mac's checkout every 20 seconds until it has
 //! one; then its verdict and its lines printed. Exits 0 green, 1 red, 3
-//! waiting for its lane note, 124 with no mark after two hours, 2 on a
-//! wrong call, 130 stopped.
+//! waiting for its lane note, or a branch's tip held till its test is
+//! named, 124 with no mark after two hours, 2 on a wrong call, 130 stopped.
 
 use std::{
     ffi::OsString,
+    path::Path,
     thread,
     time::{Duration, Instant},
 };
@@ -13,7 +14,9 @@ use std::{
 use anyhow::Result;
 
 use crate::{
-    Settings, git,
+    Settings, carry,
+    git::{self, git},
+    log,
     notes::{self, Mark},
     steps, words,
 };
@@ -55,6 +58,18 @@ pub fn wait(settings: &Settings, args: &[OsString]) -> Result<u8> {
             }
             return Ok(code_of(&verdict));
         }
+        if let Some(branch) = held(&root, settings, &full, &short)?
+            && !run_on(settings, &runs)
+            // One by hand that ended since the marks came.
+            && notes::fetched(&root, &runs).is_ok()
+            && notes::verdict_of(&root, &full).is_empty()
+        {
+            println!(
+                "{short}: no run till its test is named: {}",
+                notes::name_its_test(&branch)
+            );
+            return Ok(3);
+        }
         if !said {
             println!("{short}: no verdict yet, waiting");
             said = true;
@@ -72,6 +87,35 @@ pub fn wait(settings: &Settings, args: &[OsString]) -> Result<u8> {
             thread::sleep(Duration::from_millis(200));
         }
     }
+}
+
+/// The pushed branch of a tip the watcher holds till its test is named; the
+/// remote's lane notes are fetched only where the ones here have none.
+fn held(root: &Path, settings: &Settings, full: &str, short: &str) -> Result<Option<String>> {
+    let unnamed = || carry::unnamed(root, settings, full, short);
+    if !unnamed() {
+        return Ok(None);
+    }
+    let remote = settings.remote;
+    if let Some(_lock) = notes::lanes_lock(root)? {
+        notes::lanes_fetched(root, remote).ok();
+    }
+    if !unnamed() {
+        return Ok(None);
+    }
+    git(root, &["fetch", "-q", remote]).ok();
+    let main = format!("refs/remotes/{remote}/{}", settings.main);
+    let tips = git::task_tips(root, remote, &main)?;
+    Ok(tips
+        .into_iter()
+        .find_map(|(tip, branch)| (tip == full).then_some(branch)))
+}
+
+/// Whether a run is on in the run Mac's checkout, one by hand of a held tip
+/// maybe: its lock open there.
+fn run_on(settings: &Settings, runs: &notes::Runs) -> bool {
+    let lock = format!("{}/target/ci/run.lock", settings.run_repo);
+    steps::must(&mut runs.shell(&format!("lsof -t {}", log::quoted(&lock)))).is_ok()
 }
 
 /// A verdict's exit: 0 green, 3 waiting, 1 anything else.

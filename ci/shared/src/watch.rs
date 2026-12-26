@@ -10,8 +10,10 @@
 //! for its lane note's filter, or one red for its lane not run alone whose
 //! lane note came after; one main does not hold, and this watcher never
 //! started (`target/ci/watch-tried.txt`, by hash, and by its lane note too
-//! where it waits or is red, so a start that fails is not tried again every
-//! pass). A tip with no xtask is said once, never started; a run that ends
+//! where it waits or is red, so a start that fails, its mark left as it
+//! was, is tried once more and not every pass). A browser change that came with no lane
+//! note is held, said once, till `push` names its test. A tip with no
+//! xtask is said once, never started; a run that ends
 //! but 0, 1 or 130 (its xtask did not build or start) gets one red `run`
 //! line from here. None while a run holds the checkout's lock or a lane, a
 //! bar, the scan or the pictures work in it, none on
@@ -118,54 +120,37 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
             .with_context(|| format!("{} not removed", started_at.display()))?;
     }
     let tried = fs::read_to_string(&tried_at).unwrap_or_default();
-    let tips = git(
-        root,
-        &[
-            "for-each-ref",
-            "--sort=committerdate",
-            "--format=%(objectname) %(refname)",
-            "refs/remotes/origin/",
-        ],
-    )?;
-    for tip in tips.lines() {
-        let Some((full, branch)) = tip
-            .split_once(' ')
-            .and_then(|(full, name)| Some((full, name.strip_prefix("refs/remotes/origin/")?)))
-        else {
-            continue;
-        };
-        if !git::is_task_branch(branch) {
-            continue;
-        }
+    for (full, branch) in &git::task_tips(root, "origin", &main)? {
         let hash = git::short(root, full)?;
         let verdict = notes::verdict_of(root, &hash);
-        let again = match Mark::of(&verdict) {
-            None if verdict.is_empty() => false,
-            Some(Mark::Waiting) => true,
-            Some(Mark::Red) if notes::lane_note_came(root, &hash) => true,
-            Some(Mark::Green | Mark::Carried | Mark::Red) | None => continue,
-        };
-        let key = if again {
+        let named = notes::lane_filter(root, &hash);
+        let key = match (Mark::of(&verdict), named) {
+            (None, _) if verdict.is_empty() => notes::key(&hash, None),
             // Keyed by its lane note too: a hand run of another filter can
             // leave waiting a hash this watcher already ran red.
-            format!(
-                "{hash} {}",
-                notes::lane_filter(root, &hash).unwrap_or_default()
-            )
-        } else {
-            hash.clone()
+            (Some(Mark::Waiting), Some(filter)) => notes::key(&hash, Some(&filter)),
+            (Some(Mark::Red), Some(filter)) if notes::lane_note_came(root, &hash) => {
+                notes::key(&hash, Some(&filter))
+            }
+            _ => continue,
         };
-        if git(root, &["merge-base", "--is-ancestor", full, &main]).is_ok()
-            || tried.lines().any(|line| line == key)
-        {
+        let has_tried = |key: &str| tried.lines().any(|line| line == key);
+        if has_tried(&key) {
             continue;
         }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&tried_at)
-            .with_context(|| format!("{} not opened", tried_at.display()))?;
-        writeln!(file, "{key}").with_context(|| format!("{} not written", tried_at.display()))?;
+        if verdict.is_empty() && carry::unnamed(root, settings, full, &hash) {
+            let held = format!("{hash}; held");
+            if !has_tried(&held) {
+                noted(&tried_at, &held)?;
+                println!(
+                    "{} {hash} {branch}: a browser change, its test not named, held: {}",
+                    log::stamp()?,
+                    notes::name_its_test(branch)
+                );
+            }
+            continue;
+        }
+        noted(&tried_at, &key)?;
         if git(
             root,
             &["cat-file", "-e", &format!("{full}:xtask/Cargo.toml")],
@@ -187,20 +172,37 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
         };
         fs::write(&started_at, format!("{key}\n"))
             .with_context(|| format!("{} not written", started_at.display()))?;
+        let before = notes::mark_of(root, &hash);
         let mut status = start(settings, root, &hash, branch, carried.as_deref())?;
         // A carry the hash's own settings refused leaves it unmarked: a full run.
         if carried.is_some() && status == 1 && notes::verdict_of(root, &hash).is_empty() {
             status = start(settings, root, &hash, branch, None)?;
         }
-        // A stopped run was no try: the next pass starts it again.
+        // A stopped run was no try: the next pass starts it again. One that
+        // left the mark as it was did not start (npm, a fetch, a tool): once
+        // more.
+        let once_more = notes::once_more(&key);
         if status == 130 {
             forget(&tried_at, &key)?;
+        } else if notes::mark_of(root, &hash) == before && !has_tried(&once_more) {
+            forget(&tried_at, &key)?;
+            noted(&tried_at, &once_more)?;
         }
         fs::remove_file(&started_at)
             .with_context(|| format!("{} not removed", started_at.display()))?;
         return Ok(if steps::stopped() { 130 } else { 0 });
     }
     daily(settings, root, &main)
+}
+
+/// The key added to the tried list.
+fn noted(tried_at: &Path, key: &str) -> Result<()> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(tried_at)
+        .and_then(|mut file| writeln!(file, "{key}"))
+        .with_context(|| format!("{} not written", tried_at.display()))
 }
 
 /// The key taken out of the tried list.

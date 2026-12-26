@@ -160,8 +160,8 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <
   never hides a red one.
 - **A browser change names its tests** (`browser_paths` in
   `xtask/src/main.rs`: the islands, the views, `public/`, `style/`,
-  `e2e/`) in the hash's note, or the lane's line is red. The word is a part
-  of a test's name, never an `-E` expression, which matches none:
+  `e2e/`) in the hash's note, or its run is held till it does. The word is
+  a part of a test's name, never an `-E` expression, which matches none:
 
 ```bash
 git notes --ref=ci-lane add -m 'swaps::' <hash>
@@ -178,7 +178,12 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
 - **A TERM or Ctrl-C** stops the run's step and leaves the hash unmarked.
 - **A failed start is one red `run` line,** `did not run:` and why, no
   mark: another Mac, a tool not on the PATH (over ssh, `bash -lc` gives
-  the login PATH), a checkout with changes, the fetch, `npm ci`.
+  the login PATH), a checkout with changes, the fetch, `npm ci`. The
+  watcher tries it once more.
+- **Two runs at a time a Mac,** whatever their projects; a bar and the
+  full run take both turns, the next waits.
+- **Where each pushed branch stands:** `cargo xtask queue`; `--merge`
+  merges the green ones, `--take-main` brings main into the branch here.
 
 ### The watcher
 

@@ -3,8 +3,10 @@
 //! remote's lane notes fetched first, the note written on the tip (`none`
 //! for no lane), then the branch and `refs/notes/ci-lane` pushed together
 //! (atomic) to the remote, and to the run origin where the settings have
-//! one, its notes made the remote's. Exits 1
-//! where a push failed, 2 on a wrong call, 130 stopped before it pushed.
+//! one, its notes made the remote's. `none` is refused on a branch that
+//! changed a browser path; but where it adds only what a carry covers to a
+//! commit that named its test, that test is its own. Exits 1 where refused
+//! or a push failed, 2 on a wrong call, 130 stopped before it pushed.
 //! One push a repo at a time, the next waiting.
 
 use std::ffi::OsString;
@@ -12,11 +14,10 @@ use std::ffi::OsString;
 use anyhow::Result;
 
 use crate::{
-    Settings,
+    Settings, carry,
     git::{self, git},
-    lock::Lock,
     notes::{self, LANES as NOTES},
-    words,
+    run, words,
 };
 
 const USAGE: &str = "usage: cargo xtask push <task branch> --lane <part of a test's name|none>, from the project's repo";
@@ -42,16 +43,33 @@ pub fn push(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let short = git::short(&root, &full)?;
     let mut remotes = vec![settings.remote];
     remotes.extend(settings.run_origin);
-    // One push a repo at a time, from the notes' fetch to the last push:
-    // another's forced fetch would drop this one's note. In git's own folder,
-    // which the repo's worktrees share as they do the notes.
-    let shared = root.join(git(&root, &["rev-parse", "--git-common-dir"])?);
-    let Some(_lock) = Lock::wait(&shared.join("shared-ci-push.lock"))? else {
+    // One push a repo at a time, from the notes' fetch to the last push.
+    let Some(_lock) = notes::lanes_lock(&root)? else {
         eprintln!("shared-ci push: stopped, {branch} not pushed");
         return Ok(130);
     };
-    // The remote's notes first, so this push only adds to them.
+    // The remote's notes first, so this push only adds to them; its main,
+    // which the branch's change is read against.
     notes::lanes_fetched(&root, settings.remote).ok();
+    git(&root, &["fetch", "-q", settings.remote, settings.main]).ok();
+    let named = if filter == "none" && run::browser_changed(&root, settings, &full) {
+        match carry::named_before(&root, settings, &full) {
+            Some((_, before, true)) => Some(before),
+            before => {
+                let before = before.map_or_else(String::new, |(at, test, _)| {
+                    let at = git::short(&root, &at).unwrap_or(at);
+                    format!(" ({at} below it named {test})")
+                });
+                eprintln!(
+                    "shared-ci push: {branch} not pushed: it changes a browser path, so it names its test{before}: --lane '<part of a test's name>'"
+                );
+                return Ok(1);
+            }
+        }
+    } else {
+        None
+    };
+    let filter = named.as_deref().unwrap_or(filter);
     git(
         &root,
         &[

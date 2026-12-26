@@ -61,6 +61,37 @@ pub fn short(root: &Path, rev: &str) -> Result<String> {
     git(root, &["rev-parse", "--short=8", rev])
 }
 
+/// The folder git keeps for the repo, which all its worktrees share, their
+/// refs and notes too.
+pub fn shared(root: &Path) -> Result<PathBuf> {
+    git(root, &["rev-parse", "--git-common-dir"]).map(|folder| root.join(folder))
+}
+
+/// The task branches of `remote` as fetched here whose tips `main` does not
+/// hold, the oldest first: each tip's full hash and its branch.
+pub fn task_tips(root: &Path, remote: &str, main: &str) -> Result<Vec<(String, String)>> {
+    let folder = format!("refs/remotes/{remote}/");
+    let tips = git(
+        root,
+        &[
+            "for-each-ref",
+            "--sort=committerdate",
+            "--no-merged",
+            main,
+            "--format=%(objectname) %(refname)",
+            &folder,
+        ],
+    )?;
+    Ok(tips
+        .lines()
+        .filter_map(|tip| {
+            let (full, name) = tip.split_once(' ')?;
+            let branch = name.strip_prefix(&folder)?;
+            is_task_branch(branch).then(|| (full.to_owned(), branch.to_owned()))
+        })
+        .collect())
+}
+
 /// The tracked files of the checkout `at` with edits not committed, staged
 /// or not. A file never added is not among them.
 pub fn uncommitted(at: &Path) -> Result<Vec<String>> {
@@ -71,17 +102,22 @@ pub fn uncommitted(at: &Path) -> Result<Vec<String>> {
 /// Whether a branch is one the runs and the merge take: a task's
 /// (`e<N>t<M>…`) or the instruction files' (`claude-…`).
 pub fn is_task_branch(name: &str) -> bool {
-    let task = name.strip_prefix('e').is_some_and(|rest| {
-        let epic = rest.bytes().take_while(u8::is_ascii_digit).count();
-        rest[epic..].strip_prefix('t').is_some_and(|task| {
-            epic > 0
-                && task
-                    .bytes()
-                    .next()
-                    .is_some_and(|byte| byte.is_ascii_digit())
-        })
-    });
-    task || name.starts_with("claude-")
+    task_of(name).is_some() || name.starts_with("claude-")
+}
+
+/// A task branch's epic, task and sub-task (`e2t7s3-words`), 0 where it has
+/// none; `None` for a branch of no task's shape.
+pub fn task_of(name: &str) -> Option<[u32; 3]> {
+    let number = |rest: &str| {
+        let end = rest.bytes().take_while(u8::is_ascii_digit).count();
+        Some((rest[..end].parse::<u32>().ok()?, end))
+    };
+    let rest = name.strip_prefix('e')?;
+    let (epic, end) = number(rest)?;
+    let rest = rest[end..].strip_prefix('t')?;
+    let (task, end) = number(rest)?;
+    let step = rest[end..].strip_prefix('s').and_then(number);
+    Some([epic, task, step.map_or(0, |(step, _)| step)])
 }
 
 /// `at` a detached worktree of `root` at `full`: the one there checked
@@ -152,5 +188,8 @@ mod tests {
         ] {
             assert_eq!(is_task_branch(name), said, "{name}");
         }
+        assert_eq!(task_of("e12t3s4-words"), Some([12, 3, 4]));
+        assert_eq!(task_of("e12t3-s4"), Some([12, 3, 0]));
+        assert_eq!(task_of("claude-rules"), None);
     }
 }

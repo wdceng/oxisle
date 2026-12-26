@@ -79,6 +79,7 @@ cargo xtask run <hash> <branch>
 - **The phones' unit tests** (from `v1.36.0`, `Tauri.units`): with the app's tests, Swift's by `xcodebuild test` on the named Simulator (`ios-unit`) and Kotlin's by the Gradle task in `gen/android` on the app's Java and SDK (`android-unit`), after the app's Android build in its `app-build` turn, which alone writes wry's Kotlin they compile against (from `v1.36.1`), each counted from Xcode's summary or Gradle's JUnit results, an earlier build's results removed first. `Units { ios: None, android: None }` for none.
 - **The native apps** (from `v1.38.0`, `native`): SwiftUI and Compose apps beside the site. Where a path in `Native.paths` changed (or on `--app`), a run takes their unit tests by the same runs, from the root (`native-ios-unit`, `native-android-unit`), and `check` their lint (`swift format lint --strict -r`, `ktlint`; `brew install ktlint`). `native: None` for none.
 - **The native apps' lanes** (from `v1.39.0`, `Native.lanes`): app lanes (`Lanes.apps`, in `appium`) that build the debug app (Xcode's scheme for the Simulator, Gradle's `assembleDebug`) in the build turn in place of the Tauri app's, install and start it over as an app lane does, boot by `Native.boot_test`, and run their module under Appium, on the emulator too (UiAutomator2). The tests start the app with the site's address themselves.
+- **Two runs at a time a Mac** (from `v1.50.0`), whatever their projects: a run takes one of its two turns once its hash is checked out, a bar and the full run both; the next waits, `waiting for a turn on <Mac> (<whose>)`. What they start has theirs; a lane by hand and a carry take none. The locks are in `~/Library/Caches/shared-ci/turns/`, freed however their holder ends. A project pinned to an older tag takes none.
 - **A run never moves the tree under a lane** (from `v1.42.0`): it waits while a lane, a bar, the full run, the scan or the pictures work in its checkout (`waiting for <names>, running in this checkout`), and the watcher starts nothing there. A checkout that moved while a run tested it is one red `run` line, the hash unmarked.
 - **A step has an hour, the lane three** (from `v1.42.0`): past it the step is stopped and red, the rest still run, so a hung test never holds the checkout. A stopped lane gets its TERM alone first, and a minute to stop its own driver and device. The Swift unit tests claim their Simulator as a lane does.
 - **A hash whose `.cargo` or toolchain file is not main's** (from `v1.42.0`) leaves the run checkout on main at its end, since cargo reads both from the folder it starts in.
@@ -103,7 +104,7 @@ cargo xtask line --at <rev> --branch <branch> --where <device> hand green "<what
 
 ### The watcher
 
-launchd runs the watcher's job every 2 minutes on the run Mac: it fetches main, checks it out in `target/ci/main`, builds its xtask in `target/ci/build` and runs its `watch origin/main`, so a red branch left checked out never stops it. Each pass starts one run on the oldest task branch's tip with no verdict (carried, no test run, where it changes only the carry paths since its nearest ancestor's own green run, from `v1.6.0`), one waiting for its lane note, or one red whose lane note came after. A run stopped (a restart) or cut off (the watcher killed, power lost, from `v1.42.0`) is started again on the next pass, and a carry the hash's own settings refuse runs in full (from `v1.7.0`); a pass that starts none audits main's advisories once a day. It never merges. Its log is `/tmp/<name>-ci-watch.log`.
+launchd runs the watcher's job every 2 minutes on the run Mac: it fetches main, checks it out in `target/ci/main`, builds its xtask in `target/ci/build` and runs its `watch origin/main`, so a red branch left checked out never stops it. Each pass starts one run on the oldest task branch's tip with no verdict (carried, no test run, where it changes only the carry paths since its nearest ancestor's own green run, from `v1.6.0`), one waiting for its lane note, or one red whose lane note came after. A browser change with no lane note is held till it has one, and a run that did not start, no mark left, is tried once more (from `v1.50.0`). A run stopped (a restart) or cut off (the watcher killed, power lost, from `v1.42.0`) is started again on the next pass, and a carry the hash's own settings refuse runs in full (from `v1.7.0`); a pass that starts none audits main's advisories once a day. It never merges. Its log is `/tmp/<name>-ci-watch.log`.
 
 The job installed or swapped, from the run checkout, on the maintainer's word (from `v1.32.0`). It writes shared CI's `src/watch.plist` with the settings' name, run_repo and main to `~/Library/LaunchAgents/local.<name>.ci-watch.plist` and loads it in place of the one loaded, once that one is gone (up to 30 s, from `v1.42.0`). A plist changed by a tag needs this word again. Prints its label and log:
 
@@ -125,9 +126,45 @@ A task's branch pushed with its tip's lane note (from `v1.6.0`), so a browser ch
 cargo xtask push <branch> --lane <part of a test's name>
 ```
 
+- **A browser change names its test** (from `v1.50.0`): `--lane none` on one is refused, exit 1. A commit on top that a carry covers (docs) keeps the test the one below it named, `none` given.
+
+### The queue
+
+The Gate: every pushed task branch is run at its hash, oldest first, and a green one may be merged; nobody waits for it (from `v1.50.0`). Main's verdict on top, then each branch main does not hold, a line each, read from the marks and the watcher's files, never kept by hand:
+
+```bash
+cargo xtask queue
+```
+
+| It says | It means |
+|---|---|
+| `waiting`, `testing` | in the queue (for a turn on the Mac, its named test, a second try), or run now |
+| `green` | it may be merged |
+| `red` | its red lines under it: fixed on its own branch |
+| `needs its test named` | a browser change, pushed with no test: held till `push` names one |
+| `clashes with main in <files>` | green, main taken into it first (below) |
+| `green, but holds commits of <branch>` | built on a branch that is not green: that one first |
+| `did not start` | npm, a fetch, a tool, twice (or no xtask at it): not tried again, so mend the cause, then a new commit or a run by hand |
+| `not at the runs` | a plain `git push` left it out of the run origin |
+| `main: not run as it is` | two merges in a row: no run saw both together |
+
+Each green one that merges clean merged, one after another, then the list. Exits 1 where one of them was refused for another reason than a clash:
+
+```bash
+cargo xtask queue --merge
+```
+
+Main merged into the branch checked out here, the task list row by row; what clashes is left to be solved and committed, exit 1:
+
+```bash
+cargo xtask queue --take-main
+```
+
+- **The task list row by row** (`docs/epics.md`, in every merge here): a row is a table line that opens with a task's id. One a side changed, moved to another table or removed takes that side, new ones of both are kept, main's first. A row both changed, an id new on both or standing twice, or a row for a table's old columns is refused by name; the text around the rows merges as any text. A plain `git merge` by hand knows none of it.
+
 ### Waiting for a run
 
-From the project's repo (from `v1.6.0`): the hash's mark fetched from the run Mac every 20 seconds until its run marks it, then its verdict and lines printed. Exits 0 green, 1 red, 3 waiting for its lane note, 124 after two hours with none:
+From the project's repo (from `v1.6.0`): the hash's mark fetched from the run Mac every 20 seconds until its run marks it, then its verdict and lines printed. Exits 0 green, 1 red, 3 waiting for its lane note or held till its test is named, 124 after two hours with none:
 
 ```bash
 cargo xtask wait <hash>
@@ -217,11 +254,13 @@ cargo xtask dist production
 
 ### Merging
 
-A green hash into main, by main's own xtask (never HEAD's), `--no-ff --no-edit`; then the branch deleted everywhere, a clean checkout of it here switched to main first (from `v1.6.0`). Prints the merged main's hash, or why not:
+One green hash into main, by main's own xtask (never HEAD's), `--no-ff --no-edit`; then the branch deleted everywhere, a clean checkout of it here switched to main first (from `v1.6.0`). Prints the merged main's hash, or why not:
 
 ```bash
 cargo xtask merge <hash> <branch> main
 ```
+
+- **Main here moves too** (from `v1.50.0`), with a run origin as without one, so the next task starts from the merged main. Edits not committed stay as they are; only where one is in a file the merge changes is main left, and said.
 
 ### Advisories
 
@@ -481,6 +520,6 @@ cargo nextest run
 - **A changed test is never carried:** `--carried-from` refuses any path under a `tests/` or `test/` folder; from `v1.49.0` also a file the checks read, wherever it lies: a script, Swift or Kotlin, a path in `lint_paths`.
 - **A carry keeps to the lane note** (from `v1.42.0`): refused where a browser change's note names tests the source's run never ran; the watcher then runs it in full.
 - **npm is optional:** with `npm: false`, a run skips `npm ci`, the lint and npm's audit; `check`'s lint follows `lint_paths` alone.
-- **The lane note** (`refs/notes/ci-lane`): a browser change is red until its hash's note names its tests, and a late note reruns it.
+- **The lane note** (`refs/notes/ci-lane`): a browser change waits until its hash's note names its tests, never red for it (from `v1.50.0`), and a late note runs it.
 - **The toolchain's versions** (from `v1.37.0`): cargo-leptos 0.3.13, sqlx-cli 0.9.1 and Node 24 at least, the same in every project; a new one is a shared CI release (`src/lanes/setup.rs`).
 - **The sh version is gone** (from `v1.7.0`): every project runs the Rust one; `v0.1.0` keeps it for the record.

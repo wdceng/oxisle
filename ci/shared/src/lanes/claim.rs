@@ -61,8 +61,8 @@ pub(crate) fn holder(root: &Path, user: &str) -> String {
     format!("{} {user}", root.display())
 }
 
-/// Whose a claim is, from its file: `<repo> <user> (pid <pid>)`.
-fn whose(said: &str) -> String {
+/// Whose a claim or a turn is, from its file: `<repo> <user> (pid <pid>)`.
+pub(crate) fn whose(said: &str) -> String {
     let (pid, words) = said.split_once('\n').unwrap_or((said, ""));
     let words = words.trim();
     let pid = pid.trim();
