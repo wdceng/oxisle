@@ -71,6 +71,9 @@ keeps running untouched, and starts on a database of its own
 cargo xtask release-try
 ```
 
+While it runs, check in Chrome that its islands wake ("Hashed asset names"
+in `docs/testing.md`).
+
 ### Build and deploy
 
 ```bash
@@ -157,7 +160,8 @@ ssh <server> 'cd /srv/app/prod && for p in / /robots.txt $(ls site/pkg | grep -v
 
 - All 200, the linked `href` values among the listed files, `robots.txt`
   says `Allow: /`, no `X-Robots-Tag`.
-- `https://<domain>` in the browser with the console open: no errors.
+- `https://<domain>` in the browser with the console open: no errors, and
+  the home page says "Islands: running".
   `https://www.<domain>` lands on `https://<domain>`.
 - The mail account logs in: right after every start the app logs in to
   SMTP once, sending nothing, and the journal says how it went.
