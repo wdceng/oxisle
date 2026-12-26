@@ -167,6 +167,7 @@ comes with an epic's first task.
 | E2t62s2 | Merged | The app's guards: Bold text, Back to the background, the webview destroyed, the CSP | e3867e7c |
 | E2t62s3 | Merged | Config guards: the security baseline, the e2e site, mail over TLS, the timeouts' order | e3867e7c |
 | E2t62s4 | Merged | `safe-area.js`'s 2 px boundary tested both sides | e3867e7c |
+| E2t62s5 | Merged 2026-12-26 | `safe-area.js` tested with storage refused; the hand-written JS's coverage command in `docs/testing.md` | |
 | E2t63 | Merged | The advisories audited afresh each run; red on a new one, npm's held by `tools/npm-audit.mjs` | e17288be |
 | E2t64 | Merged | The runs at a hash: `ci/run.sh`, the results log, `ci/check.sh`, `ci/merge.sh`, the watcher | a206337a |
 | E2t64s1 | Merged | The results log's one line: date, hash, branch, run, where, verdict, count | e7f896fc |
