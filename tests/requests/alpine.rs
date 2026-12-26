@@ -149,9 +149,19 @@ async fn every_alpine_expression_is_one_the_csp_build_reads() {
     .await;
 }
 
+/// The globals Alpine's CSP build leaves unread as it starts, as its
+/// package writes them.
+const SKIPPED: &str = r#"if(e==="styleMedia"||e==="sharedStorage")return;"#;
+
+/// The same in the vendored copy: `fence` too, which Chrome reports as
+/// deprecated on every page when it is read (alpinejs/alpine#4947; its fix,
+/// #4935, open on 2026-12-26).
+const SKIPPED_HERE: &str = r#"if(e==="styleMedia"||e==="sharedStorage"||e==="fence")return;"#;
+
 /// The parser is the browser's: `@alpinejs/csp` in package.json at the
 /// version of the vendored file the pages load, so an upgrade of the one
-/// moves the other.
+/// moves the other. An Alpine that skips `fence` itself fails here: its
+/// build is then copied as it is, and the two constants go.
 #[test]
 fn the_parser_is_the_vendored_alpines() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -179,16 +189,22 @@ fn the_parser_is_the_vendored_alpines() {
         [parser],
         "public/vendor's Alpine and package.json's"
     );
-    // Byte for byte, not by name alone: the file the pages load is the
-    // package's build the check runs (as an islands app on this stack
-    // checks it, 2026-12-09).
+    // Byte for byte but for that one condition, not by name alone: the file
+    // the pages load is the package's build the check runs (as an islands
+    // app on this stack checks it, 2026-12-09).
     let file = |path: &str| {
-        std::fs::read(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}; `npm ci`"))
+        std::fs::read_to_string(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}; `npm ci`"))
     };
+    let package = file("node_modules/@alpinejs/csp/dist/cdn.min.js");
+    assert_eq!(
+        package.matches(SKIPPED).count(),
+        1,
+        "Alpine's list of skipped globals changed: if it has `fence` now, copy its build as it is"
+    );
     assert!(
         file(&format!("public/vendor/alpinejs-csp-{parser}.min.js"))
-            == file("node_modules/@alpinejs/csp/dist/cdn.min.js"),
-        "public/vendor's Alpine is not @alpinejs/csp's build, byte for byte"
+            == package.replace(SKIPPED, SKIPPED_HERE),
+        "public/vendor's Alpine is not @alpinejs/csp's build with `fence` skipped"
     );
 }
 

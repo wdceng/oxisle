@@ -69,6 +69,7 @@ Each out of `.cargo/audit.toml`, the day and why, so a returning id is known:
 - **tauri 2.13.0's Back** (`AppPlugin` adds its callback to the first activity alone, so a remade one has none; read in its source 2026-12-23, no issue filed): `pageBack` in `MainActivity.kt`. Its test: the end of `a_display_size_change_leaves_one_page`. Ends with a Tauri release that adds it for each activity.
 - **htmx #4274** (Back's request never timed out, `ajax()` replacing the request): `back_asked` in `src/islands/waiting.rs`; `e2e/tests/moves.rs` checks it. Ends with a release that has #4276, open 2026-12-24.
 - **htmx #4193** (the history state wiped): `keep_scroll` merges `htmx: true` (`HTMX_KEY`, `src/islands/scroll.rs`); `e2e/tests/moves.rs` checks it. Ends with a release that has #4198.
+- **alpinejs/alpine #4947** (the CSP build reads every global as it starts, `window.fence` among them, which Chrome reports as deprecated on every page): `fence` added to the list it skips in `public/vendor/alpinejs-csp-3.17.6.min.js`, that one condition alone. Canary: `the_parser_is_the_vendored_alpines` (`tests/requests/alpine.rs`), red once a release changes that list. Ends with a release that has #4935, open 2026-12-26: its build is then copied as it is.
 
 ## Last run
 
