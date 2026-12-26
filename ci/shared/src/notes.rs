@@ -202,6 +202,22 @@ pub fn lane_filter(root: &Path, hash: &str) -> Option<String> {
     (!filter.is_empty() && filter != "none").then(|| filter.to_owned())
 }
 
+/// The commits with a lane note here, `none` too: their full hashes.
+pub fn lanes_noted(root: &Path) -> Vec<String> {
+    git(root, &["notes", &format!("--ref={LANES}"), "list"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(_, commit)| commit.to_owned())
+        .collect()
+}
+
+/// The hash a carried verdict names (`green: carried from <hash>, <why>`).
+pub fn carried_from(verdict: &str) -> Option<&str> {
+    let rest = verdict.strip_prefix(Mark::Carried.words())?;
+    rest.strip_prefix(" from ")?.split([',', ' ']).next()
+}
+
 /// The key the watcher keeps for a start of `key` (a hash, its test's name
 /// after it where its mark or its red waits for one), `queue` reads both.
 pub fn key(hash: &str, filter: Option<&str>) -> String {
@@ -351,6 +367,11 @@ mod tests {
         assert_eq!(Mark::of(""), None);
         assert_eq!(Mark::of("greenish: suite"), None);
         assert_eq!(Mark::of("green: carriedaway"), Some(Mark::Green));
+        assert_eq!(
+            carried_from(&Mark::Carried.verdict("from 0123abcd, only docs")),
+            Some("0123abcd")
+        );
+        assert_eq!(carried_from("green: suite"), None);
     }
 
     /// Only a lane's own line runs the whole lane (`all`), never another

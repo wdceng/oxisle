@@ -65,37 +65,43 @@ struct Entry {
     state: State,
 }
 
-impl fmt::Display for Entry {
+impl fmt::Display for State {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "{} {}: ", self.hash, self.branch)?;
-        match &self.state {
-            State::Waiting(why) if why.is_empty() => write!(out, "waiting"),
-            State::Waiting(why) => write!(out, "waiting, {why}"),
-            State::Testing => write!(out, "testing"),
-            State::Green => write!(out, "green"),
-            State::Red(lines) => {
+        match self {
+            Self::Waiting(why) if why.is_empty() => write!(out, "waiting"),
+            Self::Waiting(why) => write!(out, "waiting, {why}"),
+            Self::Testing => write!(out, "testing"),
+            Self::Green => write!(out, "green"),
+            Self::Red(lines) => {
                 write!(out, "red")?;
                 for line in lines {
                     write!(out, "\n  {line}")?;
                 }
                 Ok(())
             }
-            State::Unnamed => write!(
-                out,
-                "needs its test named: {}",
-                notes::name_its_test(&self.branch)
-            ),
-            State::Clashes(files) => write!(
+            Self::Unnamed => write!(out, "needs its test named"),
+            Self::Clashes(files) => write!(
                 out,
                 "clashes with main in {files}: on it, cargo xtask queue --take-main, solve, push"
             ),
-            State::Holds(other) => write!(out, "green, but holds commits of {other}, not green"),
-            State::NotStarted(why) => write!(out, "did not start: {why}"),
-            State::NotThere(origin) => write!(
+            Self::Holds(other) => write!(out, "green, but holds commits of {other}, not green"),
+            Self::NotStarted(why) => write!(out, "did not start: {why}"),
+            Self::NotThere(origin) => write!(out, "not at the runs ({origin})"),
+        }
+    }
+}
+
+impl fmt::Display for Entry {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{} {}: {}", self.hash, self.branch, self.state)?;
+        match self.state {
+            State::Unnamed => write!(out, ": {}", notes::name_its_test(&self.branch)),
+            State::NotThere(_) => write!(
                 out,
-                "not at the runs ({origin}): cargo xtask push {} --lane <part of a test's name|none>",
+                ": cargo xtask push {} --lane <part of a test's name|none>",
                 self.branch
             ),
+            _ => Ok(()),
         }
     }
 }
@@ -228,12 +234,6 @@ fn read(settings: &Settings, root: &Path) -> Result<Vec<Entry>> {
         None => bail!(STOPPED),
     };
     let main = git::full_hash(root, &format!("refs/remotes/{remote}/{}", settings.main))?;
-    println!(
-        "{} {}: {}",
-        git::short(root, &main)?,
-        settings.main,
-        main_verdict(root, &main)
-    );
 
     let there = match settings.run_origin {
         Some(origin) => Some((
@@ -252,7 +252,15 @@ fn read(settings: &Settings, root: &Path) -> Result<Vec<Entry>> {
             state: State::Waiting(String::new()),
         });
     }
-    let kept = Kept::read(settings, &runs, &entries)?;
+    let at_main = git::short(root, &main)?;
+    let mut hashes = vec![at_main.as_str()];
+    hashes.extend(entries.iter().map(|entry| entry.hash.as_str()));
+    let kept = Kept::read(settings, &runs, &hashes)?;
+    println!(
+        "{at_main} {}: {}",
+        settings.main,
+        main_verdict(root, &kept, &main, &at_main)
+    );
     for entry in &mut entries {
         entry.state = match &there {
             Some((origin, heads)) if !is_at(heads, entry) => State::NotThere(origin),
@@ -269,11 +277,21 @@ fn is_at(heads: &str, entry: &Entry) -> bool {
     heads.lines().any(|head| head == line)
 }
 
-/// Main's own verdict, a red one's lines too.
-fn main_verdict(root: &Path, main: &str) -> String {
+/// Main's own verdict, a red one's lines too; its own run where the watcher
+/// has it on or, with none or one waiting, could not start it.
+fn main_verdict(root: &Path, kept: &Kept, main: &str, hash: &str) -> String {
     let tested = green::tested(root, main);
     let verdict = notes::verdict_of(root, &tested);
-    match Mark::of(&verdict) {
+    let mark = Mark::of(&verdict);
+    let own_run = kept.running(hash).or_else(|| {
+        matches!(mark, None | Some(Mark::Waiting))
+            .then(|| kept.start_failed(hash, &notes::key(hash, None)))
+            .flatten()
+    });
+    if let Some(state) = own_run {
+        return state.to_string();
+    }
+    match mark {
         // No mark, and no branch's tip whose files it has.
         None if tested == main && git::full_hash(root, &format!("{main}^2")).is_ok() => {
             "not run as it is: its last merge met commits its branch did not have".to_owned()
@@ -314,8 +332,7 @@ struct Kept {
 }
 
 impl Kept {
-    fn read(settings: &Settings, runs: &notes::Runs, entries: &[Entry]) -> Result<Self> {
-        let hashes: Vec<&str> = entries.iter().map(|entry| entry.hash.as_str()).collect();
+    fn read(settings: &Settings, runs: &notes::Runs, hashes: &[&str]) -> Result<Self> {
         let line = format!(
             "cd {}/target/ci 2>/dev/null || exit 0; sed 's/^/started /' watch-started.txt 2>/dev/null; sed 's/^/tried /' watch-tried.txt 2>/dev/null; for hash in {}; do [ -f watch-$hash.txt ] && echo \"last $hash $(grep . watch-$hash.txt | tail -n 1)\"; done; true",
             log::quoted(settings.run_repo),
@@ -352,6 +369,19 @@ impl Kept {
             .map(|(_, said)| said.as_str())
     }
 
+    /// The hash's run the watcher has on, waiting for its turn or testing.
+    fn running(&self, hash: &str) -> Option<State> {
+        if self.started.split(' ').next() != Some(hash) {
+            return None;
+        }
+        Some(match self.last_of(hash) {
+            Some(last) if last.starts_with(turns::WAITING) => {
+                State::Waiting(last.trim_start_matches("waiting ").to_owned())
+            }
+            _ => State::Testing,
+        })
+    }
+
     /// Where the start of `key` for `hash` stands, once it left no mark.
     fn start_failed(&self, hash: &str, key: &str) -> Option<State> {
         let why = || self.last_of(hash).unwrap_or("no xtask at it").to_owned();
@@ -371,13 +401,8 @@ impl Kept {
 /// Where a branch stands by its own mark and the watcher's files alone.
 fn stands(settings: &Settings, root: &Path, kept: &Kept, entry: &Entry) -> State {
     let hash = entry.hash.as_str();
-    if kept.started.split(' ').next() == Some(hash) {
-        return match kept.last_of(hash) {
-            Some(last) if last.starts_with(turns::WAITING) => {
-                State::Waiting(last.trim_start_matches("waiting ").to_owned())
-            }
-            _ => State::Testing,
-        };
+    if let Some(state) = kept.running(hash) {
+        return state;
     }
     let for_its_test = || match notes::lane_filter(root, hash) {
         Some(filter) => kept

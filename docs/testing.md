@@ -221,6 +221,10 @@ cargo xtask watcher remove
 - **Its output,** on the run Mac: each pass's in `/tmp/oxisle-ci-watch.log`, each run's in
   `target/ci/watch-<hash>.txt`. Its runs are throttled by launchd: one
   started by hand is faster.
+- **Main tested again:** where no branch waits and two merges in a row
+  left `main` with files no run saw, a pass runs `main` itself, once,
+  with every browser test its branches named since its own last green
+  run. It never merges; a red `main` stands on top of `cargo xtask queue`.
 - **Main's advisories, once a day,** on the first pass that starts no run:
   a `main advisories` line in the results log, no mark on `main`.
 

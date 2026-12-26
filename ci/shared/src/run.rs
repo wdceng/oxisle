@@ -10,6 +10,9 @@
 //! - `--lane none|all|<filter>`: the project's browser lane (its `lane_command`);
 //!   by default the hash's lane note's filter where the branch changed a
 //!   browser path (waiting where it has none), else none.
+//! - `<branch>` main's own name: what changed is read from main's last own
+//!   green run, and the lane runs once with every filter its branches'
+//!   notes named since, waiting where `--lane` left them out (`main_again`).
 //! - `--carried-from <hash> <why>`: no tests run, the suite's line carried
 //!   from an earlier hash a run of its own marked green, its ancestor, with
 //!   nothing changed since outside the carry paths and no test changed.
@@ -47,6 +50,7 @@ use crate::{
     lanes,
     lock::{self, Lock},
     log::{self, Verdict},
+    main_again,
     nextest::{self, read},
     notes::{self, LANE_NOT_RUN, Mark, field, filter_of},
     running,
@@ -88,7 +92,8 @@ fn halt(code: u8, words: &str) -> anyhow::Error {
 enum Lane {
     None,
     All,
-    Filter(String),
+    /// The tests with one of these in their name.
+    Filters(Vec<String>),
 }
 
 impl Lane {
@@ -96,7 +101,18 @@ impl Lane {
         match word {
             "none" => Self::None,
             "all" => Self::All,
-            filter => Self::Filter(filter.to_owned()),
+            filter => Self::Filters(vec![filter.to_owned()]),
+        }
+    }
+
+    /// The tests of several branches' filters, in one lane run.
+    fn of_all(filters: Vec<String>) -> Self {
+        if filters.is_empty() {
+            Self::None
+        } else if filters.iter().any(|filter| filter == "all") {
+            Self::All
+        } else {
+            Self::Filters(filters)
         }
     }
 }
@@ -292,6 +308,8 @@ struct Run<'a> {
     said: Vec<String>,
     red: bool,
     out_dir: PathBuf,
+    /// Main's own run: the main its changes are read from (`main_again`).
+    since: Option<String>,
 }
 
 impl<'a> Run<'a> {
@@ -326,6 +344,7 @@ impl<'a> Run<'a> {
             said: Vec::new(),
             red: false,
             out_dir,
+            since: None,
         };
         run.go(&flags)
     }
@@ -549,6 +568,10 @@ impl<'a> Run<'a> {
             return Ok(u8::from(self.red));
         }
 
+        if self.branch == self.settings.main {
+            self.since = main_again::since(&self.root, &self.full);
+        }
+
         // The checkout's lock first, then the Mac's turn: a run that waits
         // for its checkout holds none.
         let user = format!("run {} {}", self.hash, self.branch);
@@ -612,18 +635,21 @@ impl<'a> Run<'a> {
         // lane note names where no --lane was given; with none it waits, one
         // that says `none` too: a note never turns a browser change green.
         let browser = browser_changed(&self.root, self.settings, &self.full);
-        if browser {
+        let since = self.since.as_ref().filter(|_| self.settings.lane.is_some());
+        if browser || since.is_some() {
             notes::lanes_fetched(&self.root, "origin").ok();
         }
-        let note = notes::lane_filter(&self.root, &self.full).filter(|_| browser);
-        let mut lane = flags.lane.clone().unwrap_or(Lane::None);
+        // Main's own run: what its branches named since its last one.
+        let named = match since {
+            Some(since) => main_again::filters(&self.root, since, &self.full),
+            None => notes::lane_filter(&self.root, &self.full)
+                .filter(|_| browser)
+                .into_iter()
+                .collect(),
+        };
+        let note = (!named.is_empty()).then(|| named.join(","));
         // `--lane none`: the note's tests wait for a run of their own.
-        if browser
-            && flags.lane.is_none()
-            && let Some(filter) = &note
-        {
-            lane = Lane::of(filter);
-        }
+        let lane = flags.lane.clone().unwrap_or_else(|| Lane::of_all(named));
         let unnamed = browser && note.is_none() && lane == Lane::None;
         if let Some(ci_lane) = self.settings.lane
             && lane != Lane::None
@@ -796,9 +822,7 @@ impl<'a> Run<'a> {
     /// changed or the `--app` flag says so: the same runs as the Tauri
     /// app's, from the project's root.
     fn native_units(&mut self, native: &crate::Native, flag: Option<bool>) -> Result<()> {
-        if !flag.unwrap_or_else(|| {
-            changed_from_main(&self.root, self.settings, &self.full, native.paths)
-        }) {
+        if !flag.unwrap_or_else(|| self.changed(native.paths)) {
             return Ok(());
         }
         if let Some((project, scheme, simulator)) = native.ios {
@@ -992,7 +1016,16 @@ impl<'a> Run<'a> {
         let folder = format!("{app}/*");
         let mut paths = vec![folder.as_str()];
         paths.extend(self.settings.app_sources);
-        changed_from_main(&self.root, self.settings, &self.full, &paths)
+        self.changed(&paths)
+    }
+
+    /// Whether the hash changed a file one of `globs` matches: a branch's
+    /// since it left main, main's own since its last own run.
+    fn changed(&self, globs: &[&str]) -> bool {
+        match &self.since {
+            Some(since) => changed_since(&self.root, since, &self.full, globs),
+            None => changed_from_main(&self.root, self.settings, &self.full, globs),
+        }
     }
 
     /// The advisories' line.
@@ -1012,12 +1045,12 @@ impl<'a> Run<'a> {
             .context("no lane command in the project's settings (lane_command)")?;
         let mut script = self.dressed(script);
         script.arg(ci_lane);
-        if let Lane::Filter(filter) = lane {
-            script.arg(filter);
+        if let Lane::Filters(filters) = lane {
+            script.args(either(filters));
         }
         let status = self.step_within(script, &out, LANE_WITHIN, steps::run_lane)?;
         let filter = match lane {
-            Lane::Filter(filter) => format!("; filter {filter}"),
+            Lane::Filters(filters) => format!("; filter {}", filters.join(",")),
             _ => String::new(),
         };
         let lanes = nextest::lanes_judged(&read(&out), &self.root);
@@ -1047,12 +1080,16 @@ impl<'a> Run<'a> {
 
     /// The run lines the mark keeps: an earlier run's, this run's taking
     /// the place of one of the same part and filter; an earlier "its lane
-    /// not run" gone once this run ran a lane.
+    /// not run" gone once this run ran a lane, and on main every filter's,
+    /// whose names are others once an older main has its own run.
     fn kept_lines(&self, lane_ran: bool) -> Vec<String> {
         let gone = format!(" red: {LANE_NOT_RUN}");
+        let is_gone = |line: &String| {
+            line.contains(&gone) || (self.since.is_some() && !filter_of(line).is_empty())
+        };
         let earlier = notes::lines_of(&self.root, &self.full)
             .into_iter()
-            .filter(|line| !lane_ran || !line.contains(&gone));
+            .filter(|line| !(lane_ran && is_gone(line)));
         notes::latest(earlier.chain(self.said.iter().cloned()))
     }
 
@@ -1068,6 +1105,24 @@ impl<'a> Run<'a> {
     }
 }
 
+/// The words by which nextest runs the tests of any one filter: it takes any
+/// of several names, or of several expressions, but beside an expression a
+/// name only narrows it, so there each name is made one.
+fn either(filters: &[String]) -> Vec<String> {
+    let is_expression = |filter: &String| filter.starts_with('-');
+    if !filters.iter().any(is_expression) {
+        return filters.to_vec();
+    }
+    let as_expression = |filter: &String| {
+        if is_expression(filter) {
+            return filter.clone();
+        }
+        let name = filter.replace(')', "\\)").replace(',', "\\,");
+        format!("--filterset=test(~{name})")
+    };
+    filters.iter().map(as_expression).collect()
+}
+
 /// Whether `full` changed a file one of `globs` matches since it left main;
 /// yes where git cannot say.
 fn changed_from_main(root: &Path, settings: &Settings, full: &str, globs: &[&str]) -> bool {
@@ -1075,8 +1130,13 @@ fn changed_from_main(root: &Path, settings: &Settings, full: &str, globs: &[&str
         root,
         &["merge-base", &format!("origin/{}", settings.main), full],
     )
-    .and_then(|base| git(root, &["diff", "--no-renames", "--name-only", &base, full]))
-    .map_or(true, |changed| {
+    .map_or(true, |base| changed_since(root, &base, full, globs))
+}
+
+/// Whether a file one of `globs` matches differs from `base` to `full`; yes
+/// where git cannot say.
+fn changed_since(root: &Path, base: &str, full: &str, globs: &[&str]) -> bool {
+    git(root, &["diff", "--no-renames", "--name-only", base, full]).map_or(true, |changed| {
         changed.lines().any(|path| glob::any(globs, path))
     })
 }
@@ -1113,11 +1173,28 @@ mod tests {
     }
 
     #[test]
+    fn a_name_beside_an_expression_is_made_one() {
+        let words = |list: &[&str]| -> Vec<String> { list.iter().map(|&w| w.to_owned()).collect() };
+        let names = words(&["menu::", "a_start"]);
+        assert_eq!(either(&names), names);
+        let own = "--filterset=test(/^(a|b)::/)";
+        assert_eq!(either(&words(&[own])), [own]);
+        assert_eq!(
+            either(&words(&["menu::", own, "a(b),c"])),
+            [
+                "--filterset=test(~menu::)",
+                own,
+                "--filterset=test(~a(b\\)\\,c)"
+            ]
+        );
+    }
+
+    #[test]
     fn the_flags_are_read_and_a_wrong_one_refused() {
         let words = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
         let read = flags(&words(&["abc", "e9t1-x", "--no-app", "--lane", "moves"])).expect("read");
         assert_eq!(read.app, Some(false));
-        assert_eq!(read.lane, Some(Lane::Filter("moves".to_owned())));
+        assert_eq!(read.lane, Some(Lane::Filters(vec!["moves".to_owned()])));
         let carry = ["abc", "e9t1-x", "--carried-from", "def", "a", "doc"];
         assert_eq!(
             flags(&words(&carry)).expect("read").carry,

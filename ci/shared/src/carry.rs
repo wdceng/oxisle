@@ -130,7 +130,7 @@ fn carries(
 }
 
 /// The first-parent ancestors of `full` a carry looks through, nearest first.
-fn ancestors(root: &Path, full: &str) -> Vec<String> {
+pub fn ancestors(root: &Path, full: &str) -> Vec<String> {
     git(
         root,
         &[

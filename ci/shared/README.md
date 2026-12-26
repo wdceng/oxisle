@@ -106,6 +106,8 @@ cargo xtask line --at <rev> --branch <branch> --where <device> hand green "<what
 
 launchd runs the watcher's job every 2 minutes on the run Mac: it fetches main, checks it out in `target/ci/main`, builds its xtask in `target/ci/build` and runs its `watch origin/main`, so a red branch left checked out never stops it. Each pass starts one run on the oldest task branch's tip with no verdict (carried, no test run, where it changes only the carry paths since its nearest ancestor's own green run, from `v1.6.0`), one waiting for its lane note, or one red whose lane note came after. A browser change with no lane note is held till it has one, and a run that did not start, no mark left, is tried once more (from `v1.50.0`). A run stopped (a restart) or cut off (the watcher killed, power lost, from `v1.42.0`) is started again on the next pass, and a carry the hash's own settings refuse runs in full (from `v1.7.0`); a pass that starts none audits main's advisories once a day. It never merges. Its log is `/tmp/<name>-ci-watch.log`.
 
+- **Main tested again** (from `v1.51.0`): where it starts no branch and no run saw main's files (two merges in a row), or one by hand with `--lane` left it waiting, it runs main's own tip, once: `check`, the suite and the rest as for a branch, what changed read from main's own last green run (the 20th main back where it had none), and the lane once with every test the branches merged since had named and run green (`all` names none). Only docs since a green main: carried. No green main among the last 20: left alone. By hand, a red one again: `cargo xtask run <hash> main`.
+
 The job installed or swapped, from the run checkout, on the maintainer's word (from `v1.32.0`). It writes shared CI's `src/watch.plist` with the settings' name, run_repo and main to `~/Library/LaunchAgents/local.<name>.ci-watch.plist` and loads it in place of the one loaded, once that one is gone (up to 30 s, from `v1.42.0`). A plist changed by a tag needs this word again. Prints its label and log:
 
 ```bash
@@ -146,7 +148,7 @@ cargo xtask queue
 | `green, but holds commits of <branch>` | built on a branch that is not green: that one first |
 | `did not start` | npm, a fetch, a tool, twice (or no xtask at it): not tried again, so mend the cause, then a new commit or a run by hand |
 | `not at the runs` | a plain `git push` left it out of the run origin |
-| `main: not run as it is` | two merges in a row: no run saw both together |
+| `main: not run as it is` | two merges in a row: no run saw both together; the watcher runs main itself once no branch waits (from `v1.51.0`) |
 
 Each green one that merges clean merged, one after another, then the list. Exits 1 where one of them was refused for another reason than a clash:
 
@@ -415,7 +417,7 @@ The site scanned by ZAP and Nuclei in Docker, on the maintainer's word alone (th
 cargo xtask scan
 ```
 
-- **The project's commands, each an argv from its root** (from `v1.8.0`, every project sets them): `lane_command` (`&["cargo", "xtask", "lane"]`, the lane and a filter appended), `site_command` (`&["cargo", "xtask", "scan-site"]`); `&[]` where the project has none. A program with a `/` is the project's, else the PATH's.
+- **The project's commands, each an argv from its root** (from `v1.8.0`, every project sets them): `lane_command` (`&["cargo", "xtask", "lane"]`, the lane and its filters appended, a word each, a test of any one run), `site_command` (`&["cargo", "xtask", "scan-site"]`); `&[]` where the project has none. A program with a `/` is the project's, else the PATH's.
 - **The scan needs the `site` settings** (from `v1.9.0`): its health page is the site's, and `Scan.mail` holds `scan-site`'s Mailpit ports.
 - **The site command (`cargo xtask scan-site`, or the project's own):** checks its mail's ports free (the scan refuses a taken `port` itself), builds (unless `E2E_BUILT=1`) and starts the throwaway site with a fresh database, bound where `E2E_BINDING` says, the raised rate variables and `RUST_LOG` as given; runs until a TERM. Its log, `target/security/server.log`, has a `finished processing request` line a request with `status=`, `http.method=` and the settings' `path_field=`, and a `cross-site post refused` line for each refusal.
 - **The scan's admin is shared CI's `sign-in`** (from `v1.22.0`, in place of `sign_in_command` and `signed_in`): `Scan.sign_in` says the admin (seeded, its one-time link in `lane.env`, or signed up by the form and made an admin by SQL), the password's letters, the login's two forms, the code mail and the cookie; the code read from Mailpit, every post's `Origin` its own host, every value on curl's input, never its command line. `cargo xtask sign-in` prints the cookie against a running `scan-site` bound as the scan binds it (`E2E_BINDING=127.0.0.1 cargo xtask scan-site`), once a fresh site (the link and the sign-up are each good once). **`security/probes.sh`** (where `probes` is set) checks `SCAN_SITE`, exit 0 green. Nuclei's config is the crate's.
