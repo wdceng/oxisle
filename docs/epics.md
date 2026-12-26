@@ -203,6 +203,7 @@ comes with an epic's first task.
 | E2t65s4 | Merged | `ci/prepare.sh`: `cargo sqlx prepare` on a copy of the dev database | 351caad0 |
 | E2t65s5 | Merged | Every `middlewares` key named in `tests/config.rs` | aa304cb1 |
 | E2t65s6 | Merged | No attribute gets round the Rust rules (one list in every sister project, the maintainer's go, 2026-12-25): `unwrap_used` and `allow_attributes` at `forbid`, a silenced warning without its reason refused | f30b882d |
+| E2t65s7 | Merged | The rule on Swift's and Kotlin's shortcuts written beside the Rust's and the JS's (the maintainer's go, 2026-12-26); the check itself came with shared CI v1.48.0 | docs alone |
 | E2t66 | Merged | Guards (s1), skills (s2, s4), docs (s3, s5, s6), CI scripts (s7 to s9) | 6e97caa9 |
 | E2t66s1 | Merged | Five guards: `tap_target!`, mails as views, Android's permissions, secrets, hosts | f996563d |
 | E2t66s2 | Merged | The skills' copies level with their source; the skills and review lists completed | 37990fc2 |

@@ -617,6 +617,10 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## Working
 
+- 2026-12-26: **No shortcut gets round the checks in the app's Swift and
+  Kotlin,** the maintainer's, as the Rust and the JS below: forced unwraps
+  refused outside tests, a silenced warning kept only with its reason above
+  it (`cargo xtask check`, `shortcuts`).
 - 2026-12-25: **No comment switches a check off in the JS,** its tests' too, the
   maintainer's, as `[workspace.lints]` holds the Rust: ESLint's
   `noInlineConfig`, and `@ts-ignore`, its kind, `any` and `*` refused

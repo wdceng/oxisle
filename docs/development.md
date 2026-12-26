@@ -143,7 +143,8 @@ cargo xtask check
   (`src-tauri/`, its whole workspace) where it changed; `npm run lint`
   where JS, a `jsconfig`, `package.json` or a stylesheet changed.
   Changed since the branch left main, committed or not. A hand-written
-  script, tracked or new, is refused first.
+  script, tracked or new, is refused first, and a shortcut in the app's
+  Swift or Kotlin (below).
 - **Its builds go to `target/claude`,** whatever `CARGO_TARGET_DIR`
   says, apart from the watch loop's `target/`. The runs and the lanes
   (`cargo xtask run`, its watcher, `cargo xtask lane`, `cargo xtask
@@ -204,6 +205,11 @@ island code, and it fails if a server-only dependency leaks out of the
   `src-tauri/`, `tests/js/`): `eslint-disable` does nothing there, and
   `@ts-ignore`, its kind, the type `*` and the word `any` are errors, in a
   plain comment too. `string|*` and `*[]` still pass.
+- **No shortcut in the app's Swift and Kotlin** (`src-tauri/`): a forced
+  unwrap (`x!`, `as!`, `try!`, a `T!`, Kotlin's `!!`) is refused outside
+  tests; a silenced warning or an unsafe word needs
+  `// shortcut kept: <why>` on the line right above it, in tests too
+  (`cargo xtask check`, `shortcuts`; the words in `ci/shared/README.md`).
 - **A mistyped class** (`text-primay`) is caught by nothing: Tailwind
   writes no CSS for it and says nothing. Look at the page.
 
