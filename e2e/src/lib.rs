@@ -86,12 +86,33 @@ pub const NEWER_BUILD: &str = "const real = await original(...args);
      Object.defineProperty(made, 'redirected', { value: real.redirected });
      return made;";
 
+/// An [`Page::answer_with`] answer that never comes: it ends as the
+/// browser's own fetch does, when htmx's time runs out and calls it off.
+pub const HANGS: &str = "return new Promise((_, lost) => {
+         const { signal } = args[1];
+         signal.addEventListener('abort', () => lost(signal.reason));
+     });";
+
+/// An [`Page::answer_with`] answer: the real one's headers and its first
+/// words, then the network gone.
+pub const CUT_OFF: &str = "const real = await original(...args);
+     const words = new TextEncoder().encode('<!doctype html><title>e2e');
+     const body = new ReadableStream({
+         start(page) { page.enqueue(words); },
+         pull(page) { page.error(new TypeError('Failed to fetch')); },
+     });
+     return new Response(body, { status: 200, headers: real.headers });";
+
 /// The header's link home, on every page.
 pub const HOME_LINK: &str = "header a[href='/']";
 
 /// What htmx logs for a request with no answer, which a test fakes on
 /// purpose ([`Page::allow_logged`]).
 pub const NO_ANSWER_LOGGED: &str = "htmx:error: Failed to fetch";
+
+/// What htmx logs for a request its own time limit called off, as
+/// [`NO_ANSWER_LOGGED`].
+pub const OUT_OF_TIME_LOGGED: &str = "htmx:error: timeout";
 
 /// A script's expression: whether the line a move that never loaded shows
 /// is on the screen (`PAGE_NOT_LOADED`, src/islands.rs).

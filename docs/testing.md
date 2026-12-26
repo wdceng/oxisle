@@ -511,15 +511,19 @@ HTML, the logs.
 
 Writing one:
 
-- **Every test fails on a page error:** an exception, a console error or
+- **Every test fails on a page error** in Chrome, Edge and Firefox (the
+  others' drivers pass none on): an exception, a console error or
   warning, a CSP refusal. A failed load on purpose is named
   (`page.allow_failed_load(404, "/no-such-page")`); a refused script's
   dependants expected (`page.allow_errors()`).
 - **An answer is changed in the page itself** (`Page::answer_with`,
   `window.fetch` wrapped): a newer build, a 502, a slow answer, in every
   lane.
-- **Count a page's requests where they leave, `window.fetch` wrapped.**
+- **Count a page's requests where they leave, `window.fetch` wrapped**
+  (`Page::count_posts`).
   Chrome lists one among the page's resources only once its answer is read.
+- **While Back's page is on its way, chromedriver runs no script:** what
+  happens meanwhile is done by the page itself, in the made answer.
 - **A press is a mouse's at a measured point** (`Page::press`), held 300 ms
   so it preloads. Never the driver's element: chromedriver keeps each one
   it hands out, and that holds the old page in memory.

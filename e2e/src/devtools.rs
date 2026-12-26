@@ -9,7 +9,10 @@
 //! answer is changed in the page itself, in every browser
 //! ([`Page::answer_with`]).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -20,7 +23,7 @@ use thirtyfour::common::command::{Command, ExtensionCommand};
 use thirtyfour::prelude::*;
 use tokio::task::AbortHandle;
 
-use crate::{Browser, Page, session::Run};
+use crate::{Browser, POLL, Page, session::Run};
 
 /// A DevTools command sent to msedgedriver's own address,
 /// `/ms/cdp/execute`, for the driver's own session: thirtyfour's `cdp()`
@@ -81,6 +84,31 @@ pub(crate) struct Heard {
     /// Whether the test expects the page's errors ([`Page::allow_errors`]).
     errors_expected: bool,
 }
+
+impl Heard {
+    /// The problems the test didn't allow: what fails it.
+    fn unexpected(&self) -> Vec<String> {
+        if self.errors_expected {
+            return Vec::new();
+        }
+        self.problems
+            .iter()
+            .filter(|problem| {
+                !self.allowed.iter().any(|(status, url)| {
+                    problem.contains(&format!("status of {status} "))
+                        && problem.ends_with(&format!(" {url}"))
+                }) && !self
+                    .allowed_logs
+                    .iter()
+                    .any(|words| problem.contains(words.as_str()))
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// How long the browser has to pass on what the page logged.
+const HEARD_WITHIN: Duration = Duration::from_secs(10);
 
 /// The shared state, locked briefly and never across an await.
 pub(crate) type Shared = Arc<Mutex<Heard>>;
@@ -150,24 +178,32 @@ impl Page {
 
     /// What the page logged that wasn't allowed.
     pub(crate) fn problems(&self) -> Vec<String> {
-        let heard = lock(&self.heard);
-        if heard.errors_expected {
-            return Vec::new();
+        lock(&self.heard).unexpected()
+    }
+
+    /// Whether this browser passes the page's errors on, so a test fails
+    /// on them: Chrome, Edge and Firefox.
+    #[must_use]
+    pub fn hears(&self) -> bool {
+        self.watcher.is_some()
+    }
+
+    /// Wait until a problem holding `words`, one that would fail the test,
+    /// has been heard.
+    pub async fn until_heard(&self, words: &str) -> WebDriverResult<()> {
+        let started = tokio::time::Instant::now();
+        loop {
+            let problems = self.problems();
+            if problems.iter().any(|problem| problem.contains(words)) {
+                return Ok(());
+            }
+            if started.elapsed() > HEARD_WITHIN {
+                return Err(WebDriverError::Timeout(format!(
+                    "{words:?} not heard within {HEARD_WITHIN:?}, only {problems:?}"
+                )));
+            }
+            tokio::time::sleep(POLL).await;
         }
-        heard
-            .problems
-            .iter()
-            .filter(|problem| {
-                !heard.allowed.iter().any(|(status, url)| {
-                    problem.contains(&format!("status of {status} "))
-                        && problem.ends_with(&format!(" {url}"))
-                }) && !heard
-                    .allowed_logs
-                    .iter()
-                    .any(|words| problem.contains(words.as_str()))
-            })
-            .cloned()
-            .collect()
     }
 
     /// A failed load the test causes on purpose, not counted: Chrome's
@@ -536,4 +572,48 @@ fn watch(cdp: CdpSession, heard: Shared) -> AbortHandle {
 
 fn note(heard: &Shared, problem: String) {
     lock(heard).problems.push(problem);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chrome's line for a refused load, as [`watch`] notes it.
+    fn failed_load(status: u16, url: &str) -> String {
+        format!(
+            "log.error: Failed to load resource: the server responded with a status of {status} (Bad Request) {url}"
+        )
+    }
+
+    #[test]
+    fn an_allowed_failed_load_passes_on_its_own_address_and_status_alone() {
+        let allowed = failed_load(400, "http://localhost:5160/reset");
+        let elsewhere = failed_load(400, "http://localhost:5160/login");
+        let longer = failed_load(400, "http://localhost:5160/reset/more");
+        let another = failed_load(500, "http://localhost:5160/reset");
+        let heard = Heard {
+            problems: vec![allowed, elsewhere.clone(), longer.clone(), another.clone()],
+            allowed: vec![(400, "http://localhost:5160/reset".to_owned())],
+            ..Heard::default()
+        };
+        assert_eq!(heard.unexpected(), [elsewhere, longer, another]);
+    }
+
+    #[test]
+    fn an_allowed_line_passes_by_its_words_and_the_rest_fail() {
+        let heard = Heard {
+            problems: vec![
+                "console.error: htmx:error: Failed to fetch".to_owned(),
+                "exception: TypeError: x is undefined".to_owned(),
+            ],
+            allowed_logs: vec!["htmx:error: Failed to fetch".to_owned()],
+            ..Heard::default()
+        };
+        assert_eq!(heard.unexpected(), ["exception: TypeError: x is undefined"]);
+        let expected = Heard {
+            errors_expected: true,
+            ..heard
+        };
+        assert!(expected.unexpected().is_empty());
+    }
 }

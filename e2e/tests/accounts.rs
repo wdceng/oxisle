@@ -208,14 +208,9 @@ async fn a_chosen_photo_is_shrunk_before_it_goes() {
         page.open("/account").await?;
         // A drawn picture of noise, 2400 by 1600, a PNG of several MB, put
         // in the field as a person's choice is, and its change sent.
-        let chosen = "picture(2400, 1600, 'image/png').then((blob) => {
-               const chosen = new DataTransfer();
-               chosen.items.add(new File([blob], 'big.png', { type: 'image/png' }));
-               const field = document.getElementById('avatar');
-               field.files = chosen.files;
-               field.dispatchEvent(new Event('change', { bubbles: true }));
-             });";
-        page.eval(&[PICTURE, chosen].concat()).await?;
+        let chosen = "picture(2400, 1600, 'image/png')
+                 .then((blob) => choose(new File([blob], 'big.png', { type: 'image/png' })))";
+        page.eval(&[PICTURE, CHOOSE, chosen].concat()).await?;
         page.until(
             "the photo shrunk to a JPEG under 1 MB",
             "const file = document.getElementById('avatar').files[0];
@@ -225,11 +220,167 @@ async fn a_chosen_photo_is_shrunk_before_it_goes() {
         .await?;
         page.press("form[action='/account/avatar'] button[type=submit]")
             .await?;
+        page.until("the avatar shown", AVATAR_SHOWN).await?;
+        assert!(
+            page.says("Your picture is changed.").await?,
+            "the picture said to be changed"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// Whether the page shows an avatar.
+const AVATAR_SHOWN: &str = "return !!document.querySelector('img[src^=\"/uploads/avatars/\"]')";
+
+/// `choose(file)` for a script: `file` put in the avatar's field as a
+/// person's choice is, its change sent.
+const CHOOSE: &str = "const choose = (file) => {
+         const chosen = new DataTransfer();
+         chosen.items.add(file);
+         const field = document.getElementById('avatar');
+         field.files = chosen.files;
+         field.dispatchEvent(new Event('change', { bubbles: true }));
+     };
+     ";
+
+/// A form whose picture still shrinks is not sent: Enter, or a press,
+/// meanwhile sends nothing (`shrink::holds`, src/islands/shrink.rs), and
+/// the form is free once it's done, the next press sending the small one.
+#[tokio::test]
+async fn a_form_whose_picture_still_shrinks_is_not_sent() {
+    browse(|page| async move {
+        let email = mailbox("held");
+        page.sign_up("Ana", &email).await?;
+        page.sign_in(&email, PASSWORD).await?;
+        page.open("/account").await?;
+        page.count_posts().await?;
+        // The form sent in the same breath as the choice, well before a
+        // picture this large is read.
+        let held = "return picture(2400, 1600, 'image/png').then((blob) => {
+                 choose(new File([blob], 'big.png', { type: 'image/png' }));
+                 const { form } = document.getElementById('avatar');
+                 const marked = form.hasAttribute('data-shrinking');
+                 form.requestSubmit();
+                 return marked;
+             })";
+        assert_eq!(
+            page.eval(&[PICTURE, CHOOSE, held].concat()).await?,
+            Value::Bool(true),
+            "the form sent while its picture shrinks"
+        );
         page.until(
-            "the avatar shown",
-            "return !!document.querySelector('img[src^=\"/uploads/avatars/\"]')",
+            "the picture shrunk, the form neither held nor busy",
+            "const field = document.getElementById('avatar');
+             return field.files[0]?.name === 'big.jpg' && !field.form.hasAttribute('data-shrinking')
+                 && field.form.getAttribute('aria-busy') !== 'true'",
         )
         .await?;
+        // Long enough for a post queued behind the shrink to have gone.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(page.posts().await?, Some(0), "nothing sent meanwhile");
+        page.press("form[action='/account/avatar'] button[type=submit]")
+            .await?;
+        page.until("the avatar shown", AVATAR_SHOWN).await?;
+        assert_eq!(page.posts().await?, Some(1), "one press, one post");
+        Ok(())
+    })
+    .await;
+}
+
+/// A phone's upright photo is stored on its side, its EXIF saying how to
+/// turn it: shrunk, it goes upright, for the JPEG a canvas makes has no
+/// EXIF left to turn it by (src/islands/shrink.rs). A JPEG drawn half red,
+/// half blue, side by side, marked "turn a quarter clockwise" (orientation
+/// 6): in the field after it, red over blue, taller than wide.
+#[tokio::test]
+async fn a_phones_upright_photo_is_shrunk_upright() {
+    browse(|page| async move {
+        let email = mailbox("upright");
+        page.sign_up("Ana", &email).await?;
+        page.sign_in(&email, PASSWORD).await?;
+        page.open("/account").await?;
+        // The segment after the JPEG's first two bytes: APP1, "Exif", and
+        // big-endian TIFF with the one tag 0x0112, orientation, 6.
+        let turned = "const canvas = document.createElement('canvas');
+             canvas.width = 1600; canvas.height = 800;
+             const drawing = canvas.getContext('2d');
+             drawing.fillStyle = 'red'; drawing.fillRect(0, 0, 800, 800);
+             drawing.fillStyle = 'blue'; drawing.fillRect(800, 0, 800, 800);
+             const exif = new Uint8Array([0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0,
+                 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1,
+                 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
+             return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.9)).then((blob) => {
+                 choose(new File([blob.slice(0, 2), exif, blob.slice(2)], 'phone.jpg', { type: 'image/jpeg' }));
+                 return document.getElementById('avatar').form.hasAttribute('data-shrinking');
+             })";
+        assert_eq!(
+            page.eval(&[CHOOSE, turned].concat()).await?,
+            Value::Bool(true),
+            "the photo being shrunk"
+        );
+        page.until(
+            "the photo shrunk",
+            "return !document.getElementById('avatar').form.hasAttribute('data-shrinking')",
+        )
+        .await?;
+        let seen = page
+            .eval(
+                "return createImageBitmap(document.getElementById('avatar').files[0], { imageOrientation: 'none' })
+                     .then((photo) => {
+                         const canvas = document.createElement('canvas');
+                         canvas.width = photo.width; canvas.height = photo.height;
+                         const drawing = canvas.getContext('2d', { willReadFrequently: true });
+                         drawing.drawImage(photo, 0, 0);
+                         const colour = (part) => {
+                             const [red, , blue] = drawing.getImageData(photo.width / 2, photo.height * part, 1, 1).data;
+                             return red > 200 && blue < 60 ? 'red' : blue > 200 && red < 60 ? 'blue' : 'neither';
+                         };
+                         return { width: photo.width, height: photo.height, top: colour(0.25), foot: colour(0.75) };
+                     })",
+            )
+            .await?;
+        assert_eq!(
+            seen,
+            serde_json::json!({ "width": 512, "height": 1024, "top": "red", "foot": "blue" }),
+            "the photo upright, at the shrink's side"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// Signed out in place, Back shows no account page: its request is
+/// answered as signed out (401), so it loads plainly, and the browser is
+/// sent to the sign-in.
+#[tokio::test]
+async fn back_after_signing_out_shows_no_account() {
+    browse(|page| async move {
+        let email = mailbox("signed-out");
+        page.sign_up("Ana", &email).await?;
+        page.sign_in(&email, PASSWORD).await?;
+        page.open("/").await?;
+        page.mark().await?;
+        page.move_to("header a[href='/login']", "/account").await?;
+        assert!(page.says(&email).await?, "the account page before");
+        page.press("form[action='/logout'] button[type=submit]")
+            .await?;
+        page.until(
+            "signed out, the sign-in page",
+            "return location.pathname === '/login' && !!document.querySelector('form[action=\"/login\"]')",
+        )
+        .await?;
+        page.settled().await?;
+        assert!(page.in_place().await?, "signed out in place");
+        page.allow_failed_load(401, "/account");
+        page.eval("history.back()").await?;
+        page.until(
+            "the sign-in page loaded plainly",
+            "return window.__e2eMark !== true && location.pathname === '/login'
+                 && document.readyState === 'complete'",
+        )
+        .await?;
+        assert!(!page.says(&email).await?, "nothing of the account");
         Ok(())
     })
     .await;

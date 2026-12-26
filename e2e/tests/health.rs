@@ -86,6 +86,93 @@ async fn no_page_has_a_script_error_or_a_csp_refusal() {
     .await;
 }
 
+/// The harness hears what a page does wrong, so every other test fails on
+/// it (`Page::problems`, checked as each test ends): an error thrown, a
+/// console's error and warning, and, where DevTools listens, a file not
+/// found and a script the CSP refuses, which Firefox's log leaves out.
+/// Each made here on purpose, heard, and only then allowed.
+#[tokio::test]
+async fn the_harness_hears_a_pages_trouble() {
+    browse(|page| async move {
+        if !page.hears() {
+            page.skip("this driver passes no page's errors on");
+            return Ok(());
+        }
+        page.open("/").await?;
+        page.eval(
+            "setTimeout(() => { throw new Error('e2e thrown'); }, 0);
+             console.error('e2e said');
+             console.warn('e2e warned')",
+        )
+        .await?;
+        for words in ["e2e thrown", "e2e said", "e2e warned"] {
+            page.until_heard(words).await?;
+            page.allow_logged(words);
+        }
+        if page.browser.has_devtools() {
+            page.eval(&format!("fetch({MISSING:?})")).await?;
+            page.until_heard("status of 404 ").await?;
+            expect_the_miss(&page);
+            page.eval(
+                "const script = document.createElement('script');
+                 script.textContent = 'window.__e2eRan = true';
+                 document.head.append(script)",
+            )
+            .await?;
+            page.until_heard(CSP_REFUSED).await?;
+            page.allow_logged(CSP_REFUSED);
+            assert_ne!(
+                page.eval("return window.__e2eRan").await?,
+                Value::Bool(true),
+                "an inline script ran"
+            );
+        }
+        Ok(())
+    })
+    .await;
+}
+
+/// The words every Chrome's line for a script the CSP refuses holds.
+const CSP_REFUSED: &str = "Content Security Policy directive";
+
+/// The submit buttons on the page whose words can't be told from their
+/// fill, as `text colour on fill`: no fill, or one of the words' own
+/// colour. The accessibility audit answers "incomplete" for that and
+/// reports nothing.
+async fn unfilled_buttons(page: &Page) -> WebDriverResult<Vec<String>> {
+    let found = page
+        .eval(
+            "const buttons = [...document.querySelectorAll('main button[type=submit]')];
+             if (buttons.length === 0) return ['no submit button on the page'];
+             return buttons
+                 .map(button => [button.textContent.trim(), getComputedStyle(button)])
+                 .filter(([, { color, backgroundColor }]) =>
+                     backgroundColor === color || backgroundColor === 'rgba(0, 0, 0, 0)')
+                 .map(([text, style]) => `${text}: ${style.color} on ${style.backgroundColor}`)",
+        )
+        .await?;
+    Ok(found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|said| said.as_str().map(str::to_owned))
+        .collect())
+}
+
+/// A form's button is filled, its words readable on it.
+#[tokio::test]
+async fn a_forms_button_is_filled() {
+    browse(|page| async move {
+        for path in ["/login", "/register", RESET] {
+            page.open(path).await?;
+            let found = unfilled_buttons(&page).await?;
+            assert!(found.is_empty(), "{path}: {found:?}");
+        }
+        Ok(())
+    })
+    .await;
+}
+
 /// htmx parses every answer with `DOMParser` on every page: the islands
 /// script takes `Document.parseHTMLUnsafe` away (public/js/htmx-islands.js),
 /// which drops Leptos's comments in Chrome 150 to 156 (htmx #4147) and,
@@ -356,6 +443,8 @@ async fn the_pages_behind_a_sign_in_keep_what_every_page_must() {
         page.until("the home page", "return location.pathname === '/'")
             .await?;
         found.extend(read_behind_a_sign_in(&page, "/account").await?);
+        // The account's forms and the deletion's, in the danger colour.
+        found.extend(unfilled_buttons(&page).await?);
         assert!(found.is_empty(), "found:\n{}", found.join("\n"));
         Ok(())
     })
@@ -484,6 +573,57 @@ async fn the_page_keeps_clear_of_a_status_bar_over_it() {
             page.eval(TOP).await?,
             json!({ "header": 24, "skip": 16 }),
             "no bar"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// The Android app tells the page its bars itself, `app:bars`
+/// (src-tauri/in-page/bars.js), where its webview hands the page no insets:
+/// the page's top and side clear them as they clear the browser's own
+/// (`--app-inset-*`, public/js/safe-area.js, style/tailwind.css), and a
+/// turned phone's camera side marked the other way takes none of it back.
+/// The event sent by hand, so a browser on a desktop shows it.
+#[tokio::test]
+async fn the_page_keeps_clear_of_the_bars_the_app_tells_it() {
+    browse(|page| async move {
+        if page.browser.screen().is_some() {
+            page.skip("a device's own bars would be read with these");
+            return Ok(());
+        }
+        page.viewport(393, 852).await?;
+        page.open("/").await?;
+        page.eval(
+            "dispatchEvent(new CustomEvent('app:bars',
+                 { detail: { top: 40, bottom: 0, left: 30, right: 0 } }))",
+        )
+        .await?;
+        // The insets' 500ms glide to its end.
+        page.until(
+            "the bars told",
+            "const html = getComputedStyle(document.documentElement);
+             return html.getPropertyValue('--safe-area-top') === '40px'
+                 && html.getPropertyValue('--safe-area-left') === '30px'",
+        )
+        .await?;
+        assert_eq!(
+            page.eval(TOP).await?,
+            json!({ "header": 64, "skip": 56 }),
+            "under the app's status bar"
+        );
+        assert_eq!(
+            page.eval(SIDES).await?,
+            json!({ "mark": "", "left": 30, "right": 24 }),
+            "beside the app's camera"
+        );
+        page.eval("document.documentElement.dataset.safeArea = 'right'")
+            .await?;
+        page.still().await?;
+        assert_eq!(
+            page.eval(SIDES).await?,
+            json!({ "mark": "right", "left": 30, "right": 24 }),
+            "the app's word kept on the other side"
         );
         Ok(())
     })

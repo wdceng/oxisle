@@ -43,10 +43,17 @@ const ONE_REGION: usize = 1_000;
 /// page, the allocator's own step.
 const WASM_SLOPE: u64 = 64 * 1024;
 
-/// What the page holds once it has come to rest ([`REST`]).
+/// What the page holds once it has come to rest ([`REST`]), each measure
+/// read: a counter DevTools renamed, or a build without `__wasmMemory`
+/// (src/lib.rs), reads 0 every time and would never grow.
 async fn settled_memory(page: &Page) -> WebDriverResult<Held> {
     tokio::time::sleep(REST).await;
-    page.held().await
+    let held = page.held().await?;
+    assert!(
+        held.documents > 0 && held.listeners > 0 && held.heap > 0.0 && held.wasm > 0,
+        "a measure reads nothing: {held:?}"
+    );
+    Ok(held)
 }
 
 /// One move away from home to the reset page by a link added for it, and
@@ -226,6 +233,51 @@ async fn the_first_pages_region_is_let_go_after_a_move() {
             let held = page.held_tagged("data-e2e-first").await?;
             assert_eq!(held, 0, "{start}: the first page's region still held");
         }
+        Ok(())
+    })
+    .await;
+}
+
+/// The measure sees a leak: a tree taken off the page and kept by a
+/// variable is counted, and let go it is not. Without it, a DevTools
+/// answer in another shape would read as no leak at all.
+#[tokio::test]
+async fn a_tree_kept_off_the_page_is_counted_until_let_go() {
+    browse(|page| async move {
+        if !page.browser.has_devtools() {
+            page.skip("no DevTools: nothing to count");
+            return Ok(());
+        }
+        if !page.can_count_detached().await? {
+            page.skip("this DevTools can't list detached nodes");
+            return Ok(());
+        }
+        page.open("/").await?;
+        let before = page.held().await?;
+        page.eval(
+            "const kept = document.createElement('div');
+             kept.dataset.e2eKept = '';
+             kept.append(document.createElement('p'));
+             document.querySelector('main').append(kept);
+             kept.remove();
+             window.__e2eKept = kept",
+        )
+        .await?;
+        assert!(
+            page.held_tagged("data-e2e-kept").await? > 0,
+            "the kept tree not counted by its tag"
+        );
+        let kept = page.held().await?;
+        assert!(
+            kept.detached > before.detached && kept.trees > before.trees,
+            "the kept tree not counted: {before:?} then {kept:?}"
+        );
+        page.eval("delete window.__e2eKept; return true").await?;
+        assert_eq!(
+            page.held_tagged("data-e2e-kept").await?,
+            0,
+            "let go, still counted"
+        );
         Ok(())
     })
     .await;

@@ -65,7 +65,8 @@ const start = async ({
     retry: part(),
   };
   parts.problem.hidden = true;
-  /** @type {{ quiet: boolean, again: () => void }[]} */
+  // Every timer set, `live` until it runs or is cleared.
+  /** @type {{ quiet: boolean, wait: number, live: boolean, again: () => void }[]} */
   const timers = [];
   /** @type {string[]} */
   const replaced = [];
@@ -100,12 +101,25 @@ const start = async ({
     },
     AbortController,
     // A retry is the one timer handed `quiet`, the check's own argument.
-    /** @param {(...args: unknown[]) => void} again @param {number} _wait @param {...unknown} args */
-    setTimeout: (again, _wait, ...args) => {
-      timers.push({ quiet: args[0] === true, again: () => again(...args) });
+    /** @param {(...args: unknown[]) => void} again @param {number} wait @param {...unknown} args */
+    setTimeout: (again, wait, ...args) => {
+      const timer = {
+        quiet: args[0] === true,
+        wait,
+        live: true,
+        again: () => {
+          timer.live = false;
+          again(...args);
+        },
+      };
+      timers.push(timer);
       return timers.length;
     },
-    clearTimeout() {},
+    /** @param {number} id */
+    clearTimeout: (id) => {
+      const timer = timers[id - 1];
+      if (timer) timer.live = false;
+    },
     /** @param {string} _url @param {{ signal: AbortSignal }} init */
     fetch: async (_url, init) => {
       const answer = answers[Math.min(asked, answers.length - 1)];
@@ -155,6 +169,49 @@ const start = async ({
     },
   };
 };
+
+test("each wait is as long as it says: a check, a retry, the hand-over, a look", async () => {
+  const failed = await start({ answers: ["offline"], online: false });
+  assert.deepEqual(
+    failed.timers.map(({ quiet, wait }) => ({ quiet, wait })),
+    [
+      { quiet: false, wait: 5000 },
+      { quiet: true, wait: 5000 },
+    ],
+    "a check's limit, then the wait before the next"
+  );
+  const opened = await start({ answers: ["ok"] });
+  assert.equal(opened.timers.at(-1)?.wait, 30000, "the hand-over's time");
+  const phone = await start({
+    answers: ["ok"],
+    touch: true,
+    agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit",
+  });
+  assert.equal(phone.timers.at(-1)?.wait, 50, "a look for the app's word");
+});
+
+test("one retry waits at a time, whatever asked for the check", async () => {
+  const page = await start({ answers: ["offline"], online: false });
+  const waiting = () => page.timers.filter((timer) => timer.live);
+  assert.equal(waiting().length, 1, "after the first check");
+  await page.fire("online");
+  assert.equal(waiting().length, 1, "after the network's return");
+  page.parts.retry.listeners.click();
+  await page.settle();
+  assert.equal(waiting().length, 1, "after a tap");
+  assert.equal(waiting()[0].quiet, true, "and it is the retry");
+});
+
+test("every part the script looks up is on the page, once", () => {
+  const names = [
+    ...readFileSync(SCRIPT, "utf8").matchAll(/\bpart\("([^"]+)"\)/g),
+  ].map(([, name]) => name);
+  assert.ok(names.length >= 5, `only ${names.join(", ")} read`);
+  const html = readFileSync("src-tauri/offline/index.html", "utf8");
+  for (const name of names) {
+    assert.equal(html.split(`id="${name}"`).length - 1, 1, `id="${name}"`);
+  }
+});
 
 test("the site's own ok opens the site", async () => {
   const page = await start({ answers: ["ok"] });

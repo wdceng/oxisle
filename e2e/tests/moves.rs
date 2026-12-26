@@ -12,8 +12,8 @@
 use std::time::Duration;
 
 use app_e2e::{
-    GET_FORM, HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN, PASSWORD, Page, RESET,
-    WebDriverResult, browse, mailbox,
+    Browser, GET_FORM, HANGS, HOME_LINK, NEWER_BUILD, NO_ANSWER_LOGGED, NOT_LOADED_SHOWN,
+    OUT_OF_TIME_LOGGED, PASSWORD, Page, RESET, WebDriverResult, browse, mailbox,
 };
 use serde_json::{Value, json};
 
@@ -388,6 +388,199 @@ async fn a_late_page_of_moves_before_back_stays_out() {
     .await;
 }
 
+/// A link pressed while Back's page is on its way wins: Back's page,
+/// coming late, stays out, the link's page is not scrolled to where Back's
+/// was, and the end of Back's wait, a second and a half here, loads
+/// nothing over it (`let_restore_go`, src/islands/scroll.rs). The page
+/// itself presses the link once Back's page is asked for: chromedriver runs
+/// no script while Back is on its way, htmx answering it inside the
+/// browser's own navigation.
+#[tokio::test]
+async fn a_link_pressed_while_back_waits_wins() {
+    browse(|page| async move {
+        page.viewport(800, 300).await?;
+        page.open("/").await?;
+        page.mark().await?;
+        page.add_link(RESET).await?;
+        page.eval("scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
+            .await?;
+        if page.eval("return window.scrollY").await? == 0 && page.browser.screen().is_some() {
+            page.skip("the home page fits this device's screen: no scroll to keep");
+            return Ok(());
+        }
+        page.until(
+            "the home page's scroll kept in its entry",
+            "return (history.state?.pageScroll ?? 0) > 0",
+        )
+        .await?;
+        page.eval("document.getElementById('e2e-link').click()")
+            .await?;
+        page.until(
+            "the reset page",
+            &format!("return location.pathname + location.search === {RESET:?}"),
+        )
+        .await?;
+        page.settled().await?;
+        page.answer_with(
+            "/",
+            "window.__e2eScrolls = [];
+             const scroll = window.scrollTo.bind(window);
+             window.scrollTo = (...to) => {
+                 window.__e2eScrolls.push(to[0]?.top ?? to[1]);
+                 return scroll(...to);
+             };
+             document.getElementById('e2e-link').click();
+             await new Promise(done => {
+                 const started = Date.now();
+                 const wait = () => document.querySelector('form[action=\"/login\"]')
+                     || Date.now() - started > 10000 ? done() : setTimeout(wait, 20);
+                 wait();
+             });
+             const late = await original(...args);
+             setTimeout(() => { window.__e2eCame = true; }, 200);
+             return late;",
+        )
+        .await?;
+        page.add_link("/login").await?;
+        page.eval(&format!(
+            "htmx.config.defaultTimeout = {}; history.back()",
+            BACK_WAIT.as_millis()
+        ))
+        .await?;
+        page.until("Back's late page come", "return window.__e2eCame === true")
+            .await?;
+        let shown = "return location.pathname === '/login'
+             && !!document.querySelector('form[action=\"/login\"]') && window.scrollY === 0";
+        tokio::time::sleep(BACK_WAIT + Duration::from_millis(500)).await;
+        assert!(page.in_place().await?, "no full load");
+        assert_eq!(
+            page.eval(shown).await?,
+            Value::Bool(true),
+            "the link's page left as it came, at its top, at {}",
+            page.path().await?
+        );
+        // Asked to its top again a frame later, the page ends there even
+        // after a scroll to Back's place: every one asked for is read.
+        let scrolls = page.eval("return window.__e2eScrolls").await?;
+        assert!(
+            scrolls
+                .as_array()
+                .is_some_and(|asked| asked.iter().all(|top| top.as_f64() == Some(0.0))),
+            "never scrolled to where Back's page was: {scrolls}"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// How long Back's page may take in
+/// [`a_link_pressed_while_back_waits_wins`], htmx's own wait set to it.
+const BACK_WAIT: Duration = Duration::from_millis(1500);
+
+/// Scrolling writes the history once it rests, never at every frame
+/// (`SCROLL_REST`, src/islands.rs): Safari refuses more than a hundred
+/// writes in thirty seconds, Back's place lost with them. Thirty frames of
+/// scrolling, the writes counted: a few at most, where a slow Mac's frames
+/// came further apart than the rest, and the last place kept.
+#[tokio::test]
+async fn scrolling_keeps_its_place_once_it_rests() {
+    browse(|page| async move {
+        page.viewport(800, 300).await?;
+        page.open(RESET).await?;
+        page.eval(
+            "const write = history.replaceState.bind(history);
+             window.__writes = 0;
+             history.replaceState = (...args) => { window.__writes++; return write(...args); };
+             let frames = 0;
+             const frame = () => {
+                 scrollBy({ top: 2, behavior: 'instant' });
+                 if (++frames < 30) requestAnimationFrame(frame); else window.__scrolled = scrollY;
+             };
+             requestAnimationFrame(frame)",
+        )
+        .await?;
+        page.until(
+            "the page scrolled",
+            "return typeof window.__scrolled === 'number'",
+        )
+        .await?;
+        if page.eval("return window.__scrolled").await? == 0 && page.browser.screen().is_some() {
+            page.skip("the reset page fits this device's screen: nothing to scroll");
+            return Ok(());
+        }
+        page.until(
+            "the last place kept",
+            "return window.__scrolled > 0
+                 && Math.abs((history.state?.pageScroll ?? -1) - window.__scrolled) < 2",
+        )
+        .await?;
+        let writes = page.eval("return window.__writes").await?;
+        assert!(
+            writes
+                .as_u64()
+                .is_some_and(|writes| (1..=5).contains(&writes)),
+            "{writes} writes for thirty frames of scrolling"
+        );
+        Ok(())
+    })
+    .await;
+}
+
+/// An island a move brings in before the WASM has started still wakes: a
+/// slow phone's first tap comes sooner than the main file. The islands
+/// script leaves such an island to Leptos's first pass
+/// (public/js/htmx-islands.js). Every `.wasm` held back from before the
+/// page's own scripts, the move made, then let through.
+#[tokio::test]
+async fn an_island_a_move_brings_before_the_wasm_wakes_with_it() {
+    browse(|page| async move {
+        if !(page.browser.has_devtools() || page.browser == Browser::Firefox) {
+            page.skip("no script before the page's own in this driver");
+            return Ok(());
+        }
+        page.preload(
+            "const real = window.fetch.bind(window);
+             window.fetch = async (...args) => {
+                 const url = new URL(args[0]?.url ?? args[0], location.href);
+                 if (url.pathname.endsWith('.wasm')) {
+                     window.__e2eHeld = true;
+                     while (!window.__e2eLet) await new Promise(done => setTimeout(done, 20));
+                 }
+                 return real(...args);
+             };",
+        )
+        .await?;
+        page.load(RESET).await?;
+        page.until(
+            "the WASM asked for and held, htmx there",
+            "return window.__e2eHeld === true && !!window.htmx",
+        )
+        .await?;
+        page.mark().await?;
+        page.press(HOME_LINK).await?;
+        page.until(
+            "the home page and its island, asleep",
+            "return location.pathname === '/'
+                 && !!document.querySelector('leptos-island[data-component^=\"IslandsCheck\"]')",
+        )
+        .await?;
+        assert!(
+            !page.says("Islands: running").await?,
+            "no island runs before the WASM"
+        );
+        page.eval("window.__e2eLet = true").await?;
+        page.ready().await?;
+        page.until(
+            "the island awake",
+            "return document.body.innerText.includes('Islands: running')",
+        )
+        .await?;
+        assert!(page.in_place().await?, "the move in place");
+        Ok(())
+    })
+    .await;
+}
+
 /// A form refused low on a long page: its line and its field are on the
 /// screen, not left under the window's foot with the page at its top
 /// (`focused_field_below`, src/islands/scroll.rs).
@@ -566,22 +759,6 @@ async fn back_to_a_page_that_fails_loads_it_plainly() {
     .await;
 }
 
-/// Every POST htmx sends from now on counted in `window.__posts`, where it
-/// leaves: htmx binds `window.fetch` per request, a queued one too.
-async fn count_posts(page: &Page) -> WebDriverResult<()> {
-    page.eval(
-        "window.__posts = 0;
-         const fetchFirst = window.fetch;
-         window.fetch = (...args) => {
-             const method = (args[1]?.method ?? args[0]?.method ?? 'GET').toUpperCase();
-             if (method === 'POST') window.__posts++;
-             return fetchFirst(...args);
-         }",
-    )
-    .await
-    .map(drop)
-}
-
 /// The reset form sent with `password`, as Enter in the field sends it.
 async fn send_reset(page: &Page, password: &str) -> WebDriverResult<()> {
     page.eval(&format!(
@@ -609,7 +786,7 @@ async fn a_newer_builds_answer_to_a_post_swaps_in_without_a_second_post() {
         page.open(RESET).await?;
         page.mark().await?;
         page.answer_with("/reset", NEWER_BUILD).await?;
-        count_posts(&page).await?;
+        page.count_posts().await?;
         send_reset(&page, "short").await?;
         page.until(
             "the refused form in the region",
@@ -620,11 +797,7 @@ async fn a_newer_builds_answer_to_a_post_swaps_in_without_a_second_post() {
         // Long enough for a plain load to have started.
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(page.in_place().await?, "swapped in, no full load");
-        assert_eq!(
-            page.eval("return window.__posts").await?,
-            Value::from(1),
-            "one post"
-        );
+        assert_eq!(page.posts().await?, Some(1), "one post");
         Ok(())
     })
     .await;
@@ -660,7 +833,7 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
             page.open(RESET).await?;
             page.mark().await?;
             page.answer_with("/reset", answer).await?;
-            count_posts(&page).await?;
+            page.count_posts().await?;
             send_reset(&page, "long enough to pass").await?;
             page.until(
                 &format!("{what}: the form saying it did not go through"),
@@ -687,11 +860,7 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
                 Value::from("password"),
                 "{what}: the focus kept"
             );
-            assert_eq!(
-                page.eval("return window.__posts").await?,
-                Value::from(1),
-                "{what}: one post"
-            );
+            assert_eq!(page.posts().await?, Some(1), "{what}: one post");
             assert!(
                 !not_loaded_shown(&page).await?,
                 "{what}: no page line for a post"
@@ -714,6 +883,40 @@ async fn a_failed_post_keeps_the_form_and_says_so() {
                  && form.querySelector('[role=alert]').hidden",
         )
         .await
+    })
+    .await;
+}
+
+/// A post whose answer never comes ends once its form's own wait has
+/// passed, its `hx-config`'s `timeout` (an upload's, `UPLOAD_CONFIG`,
+/// src/views/layout.rs), a second here and not htmx's 60: the form says so,
+/// and is free for the next try.
+#[tokio::test]
+async fn a_post_that_hangs_says_so_after_its_forms_own_wait() {
+    browse(|page| async move {
+        page.allow_logged(OUT_OF_TIME_LOGGED);
+        page.open(RESET).await?;
+        page.mark().await?;
+        page.eval(
+            "document.querySelector('main form').setAttribute('hx-config', '{\"timeout\":1000}')",
+        )
+        .await?;
+        page.answer_with("/reset", HANGS).await?;
+        send_reset(&page, "long enough to pass").await?;
+        page.until_within(
+            "the form saying it did not go through, no longer busy",
+            &format!(
+                "const form = document.querySelector('main form');
+                 const line = form?.querySelector('[role=alert]');
+                 return !!line && line.checkVisibility() && line.textContent.trim() === {NOT_SENT:?}
+                     && form.getAttribute('aria-busy') !== 'true'"
+            ),
+            Duration::from_secs(15),
+        )
+        .await?;
+        assert!(page.in_place().await?, "no full load");
+        assert_eq!(page.path().await?, RESET, "the address the page's");
+        Ok(())
     })
     .await;
 }
@@ -1205,6 +1408,21 @@ async fn a_refused_form_swaps_in_and_keeps_the_address() {
             Value::from("password"),
             "the focus in the field for the next try, not on <main>"
         );
+        // The refusal in red: the line and the field's thicker border.
+        let look = "const line = getComputedStyle(document.getElementById('password-problem'));
+             const field = getComputedStyle(document.getElementById('password'));
+             return { line: line.color, border: field.borderTopColor, width: field.borderTopWidth,
+                      text: getComputedStyle(document.body).color }";
+        let refused = page.eval(look).await?;
+        assert_eq!(
+            refused["border"], refused["line"],
+            "the field's border the line's colour: {refused}"
+        );
+        assert_ne!(
+            refused["line"], refused["text"],
+            "not the text's: {refused}"
+        );
+        assert_eq!(refused["width"], "2px", "{refused}");
         // Put right, the mark and the line go together, as a change of the
         // field does.
         page.eval(
@@ -1220,6 +1438,12 @@ async fn a_refused_form_swaps_in_and_keeps_the_address() {
                  && !!line && getComputedStyle(line).visibility === 'hidden'",
         )
         .await?;
+        let cleared = page.eval(look).await?;
+        assert_ne!(
+            cleared["border"], refused["border"],
+            "the field's own border back: {cleared}"
+        );
+        assert_eq!(cleared["width"], "1px", "{cleared}");
         Ok(())
     })
     .await;
@@ -1236,7 +1460,7 @@ async fn a_second_press_sends_no_second_post() {
         page.allow_failed_load(400, "/reset");
         page.open(RESET).await?;
         page.mark().await?;
-        count_posts(&page).await?;
+        page.count_posts().await?;
         page.eval(
             "const field = document.getElementById('password');
              field.value = 'long enough to pass';
@@ -1252,11 +1476,7 @@ async fn a_second_press_sends_no_second_post() {
         page.settled().await?;
         // Long enough for a queued second post to have gone out.
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        assert_eq!(
-            page.eval("return window.__posts").await?,
-            Value::from(1),
-            "one press, one post"
-        );
+        assert_eq!(page.posts().await?, Some(1), "one press, one post");
         Ok(())
     })
     .await;

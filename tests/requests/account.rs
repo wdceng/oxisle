@@ -11,6 +11,7 @@ use app::{
         users,
     },
     sql, uploads,
+    views::layout::UPLOAD_CONFIG,
 };
 use chrono::{Duration, Utc};
 use loco_rs::testing::prelude::*;
@@ -680,6 +681,14 @@ async fn the_avatar_is_made_served_replaced_and_taken_away() {
         ] {
             assert!(page.contains(wanted), "{wanted}: {page}");
         }
+        // The upload's own wait in the browser, past htmx's 60 s.
+        let form = page
+            .split("<form")
+            .find(|form| form.contains(r#"action="/account/avatar""#))
+            .and_then(|form| form.split('>').next())
+            .expect("the picture's form");
+        let config = format!("hx-config=\"{}\"", UPLOAD_CONFIG.replace('"', "&quot;"));
+        assert!(form.contains(&config), "{config}: {form}");
         assert!(!page.contains("<img src="), "no avatar yet");
 
         let (kind, body) = avatar_form(&png(640, 480, 10));

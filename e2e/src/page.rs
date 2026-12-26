@@ -501,6 +501,28 @@ impl Page {
         .map(drop)
     }
 
+    /// Every POST htmx sends from now on counted ([`Page::posts`]), where
+    /// it leaves: htmx binds `window.fetch` per request, a queued one too.
+    pub async fn count_posts(&self) -> WebDriverResult<()> {
+        self.eval(
+            "window.__posts = 0;
+             const fetchFirst = window.fetch;
+             window.fetch = (...args) => {
+                 const method = (args[1]?.method ?? args[0]?.method ?? 'GET').toUpperCase();
+                 if (method === 'POST') window.__posts++;
+                 return fetchFirst(...args);
+             }",
+        )
+        .await
+        .map(drop)
+    }
+
+    /// How many POSTs have left since [`Page::count_posts`]; none where the
+    /// page was loaded whole since.
+    pub async fn posts(&self) -> WebDriverResult<Option<u64>> {
+        Ok(self.eval("return window.__posts").await?.as_u64())
+    }
+
     /// How many WASM files the page has fetched, the main one and each lazy
     /// island's.
     pub async fn wasm_fetched(&self) -> WebDriverResult<u64> {
