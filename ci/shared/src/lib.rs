@@ -33,6 +33,7 @@ mod running;
 mod scan;
 mod screens;
 mod settings;
+mod shortcuts;
 mod sign_in;
 mod site;
 mod split;

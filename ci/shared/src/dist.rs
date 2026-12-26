@@ -1,13 +1,14 @@
 //! `dist <deploy>`: the Mac's half of a deploy build, from the project's
 //! root. The deploy's secrets file there; no edit not committed outside the
 //! carry paths; on `production` the advisories green and no placeholder in
-//! the sources; then the release front end,
+//! the sources, or, all of them listed, one `y` at the terminal (refused
+//! where there is none); then the release front end,
 //! within the settings' budget, the server binary for Linux (`cargo
 //! zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` its commit), and
 //! `dist/` made afresh: the binary, `hash.txt` and `site/`. The server's
 //! half stays the project's.
 
-use std::{ffi::OsString, fs, path::Path, process::Stdio};
+use std::{env, ffi::OsString, fs, io::IsTerminal, path::Path};
 
 use anyhow::{Context, Result};
 
@@ -89,7 +90,8 @@ pub fn dist(settings: &Settings, args: &[OsString]) -> Result<u8> {
     Ok(0)
 }
 
-/// Production's gates: the advisories green, then no placeholder left.
+/// Production's gates: the advisories green, then no placeholder left, or
+/// the person at the terminal builds with them.
 fn gates(root: &Path, settings: &Settings, release: &Release) -> Result<u8> {
     let out = root.join("target/dist/advisories.txt");
     fs::create_dir_all(out.parent().context("the advisories' folder")?)
@@ -117,21 +119,41 @@ fn gates(root: &Path, settings: &Settings, release: &Release) -> Result<u8> {
     let mut grep = steps::command("grep");
     grep.current_dir(root)
         .args(["-rnE", pattern, "--"])
-        .args(&paths)
-        .stdin(Stdio::null());
-    match steps::run(&mut grep, None)? {
-        steps::Outcome::Stopped => Ok(130),
+        .args(&paths);
+    let (outcome, found, errors) =
+        steps::captured(&mut grep, None, &env::temp_dir()).map_err(anyhow::Error::msg)?;
+    match outcome {
+        steps::Outcome::Stopped => return Ok(130),
         outcome => match outcome.code() {
-            0 => {
-                eprintln!("shared-ci dist: placeholders left ({pattern}), above");
-                Ok(1)
-            }
-            1 => Ok(0),
+            0 => {}
+            1 => return Ok(0),
             code => {
-                eprintln!("shared-ci dist: the placeholders' grep failed ({code})");
-                Ok(1)
+                eprintln!(
+                    "shared-ci dist: the placeholders' grep failed ({code}): {}",
+                    errors.trim()
+                );
+                return Ok(1);
             }
         },
+    }
+    print!("{found}");
+    let left = match found.lines().count() {
+        1 => "1 placeholder left".to_owned(),
+        several => format!("{several} placeholders left"),
+    };
+    if !std::io::stdin().is_terminal() {
+        eprintln!("shared-ci dist: {left} ({pattern}), above");
+        return Ok(1);
+    }
+    match steps::asked(&format!(
+        "shared-ci dist: {left} ({pattern}), above. Build for production anyway? [y/N] "
+    )) {
+        None => Ok(130),
+        Some(said) if said.trim().eq_ignore_ascii_case("y") => Ok(0),
+        Some(_) => {
+            eprintln!("shared-ci dist: not built, nothing in dist/");
+            Ok(1)
+        }
     }
 }
 

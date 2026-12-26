@@ -54,13 +54,17 @@ cargo xtask dev --lan
 
 ### The checks
 
-Before a commit, by the working tree's xtask: fmt, clippy on both halves, and the browser tests', the app's, the xtask's fmt (a workspace of its own, from `v1.24.0`; its clippy and tests too, from `v1.42.0`), the lint and shellcheck where their files changed. Prints the checks that ran, or the first red one:
+Before a commit, by the working tree's xtask: fmt, clippy on both halves, and the browser tests', the app's, the xtask's fmt (a workspace of its own, from `v1.24.0`; its clippy and tests too, from `v1.42.0`), the lint and shellcheck where their files changed; first, no script and no shortcut (below). Prints the checks that ran, or the first red one:
 
 ```bash
 cargo xtask check
 ```
 
 - **No script** (from `v1.40.0`, `scripts`): every file tracked or new that is a script (`.sh`, `.bash`, `.zsh`, `.fish`, `.py`, `.rb`, `.pl`, `.ps1`, `.bat`, `.cmd`, a `#!` first line but Rust's `#![`, a `.swift` outside a Swift package and an Xcode project's folder) is red at `scripts`; write it in Rust, list it in `scripts.allowed` (Gradle's `gradlew`), or, where `scripts.kept`, keep it with a line `# shell kept: <why>`.
+- **No shortcut in Swift or Kotlin** (from `v1.47.0`), in every tracked or new `.swift`, `.kt` and `.kts` but Tauri's own `gen/android/buildSrc/`, red at `shortcuts` before any build; no setting:
+  - Refused in the apps' code, allowed in tests (a folder named `…Tests`, Gradle's `src/test` and `src/androidTest`): Swift's `x!`, `as!`, `try!`, `T!` and `unsafelyUnwrapped`, Kotlin's `!!`. A function's parameter may be a `T!`, as Apple's own are (`WKNavigation!`).
+  - Refused everywhere: a `swift-format-ignore` comment, a `.swift-format-ignore` file beside or above a Swift file.
+  - With `// shortcut kept: <why>` on the line right above, one a word: `@unchecked Sendable`, `nonisolated(unsafe)`, `unowned(unsafe)`, `unsafeBitCast`, `@preconcurrency`, `assumeIsolated`, `@diagnose`, the word `Suppress` wherever it stands but a plain import (several on one declaration in one `@Suppress("A", "B")`), `@SuppressLint`, `@SuppressWarnings`, `noinspection`, `ktlint-disable`.
 
 ### The runs at a hash
 
@@ -200,12 +204,13 @@ cargo xtask green
 
 ### A deploy's build
 
-The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); the last `dist/` removed, so a red one leaves none to upload (from `v1.42.0`); no edit not committed (from `v1.43.0`); on `production` the advisories green and no `Release.placeholders` match left; the release front end, within `Release.budget`; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
+The Mac's half of a deploy (from `v1.28.0`), into `dist/`: the deploy's secrets file there (`Release.deploys`); the last `dist/` removed, so a red one leaves none to upload (from `v1.42.0`); no edit not committed (from `v1.43.0`); on `production` the advisories green and no `Release.placeholders` match left unasked; the release front end, within `Release.budget`; the server binary for Linux (`cargo zigbuild`, glibc 2.31, in `target/zig`, `BUILD_SHA` from `git describe --always --dirty`); then `dist/` with the binary, `hash.txt` and `site/` (no `.DS_Store`). Uploading stays the project's:
 
 ```bash
 cargo xtask dist production
 ```
 
+- **A placeholder left is asked about** (from `v1.48.0`): each as `file:line` with its text, their count, then `Build for production anyway? [y/N]`, before any build. `y` goes on; anything else, a bare Enter too, ends it with exit 1 and no `dist/`. With no terminal to ask at, refused. The advisories' gate asks nothing.
 - **A placeholder path that is missing is skipped:** grep fails on it whatever it finds.
 - **A project's own gates** (no file never added, a secrets file's keys) stay lines before the word.
 
@@ -390,6 +395,16 @@ cargo xtask scan
         matchRegex: false
         replacementString: '${SCAN_COOKIE}'
         tokenProcessing: false
+```
+
+- **An attack not done is red** (from `v1.46.0`): each `activeScan` of the plan must run and end within its `maxScanDurationInMins`, else `attacks not done`; ZAP itself calls a cut one completed and names no rule it never came to. A rule cut at `maxRuleDurationInMins` is said, never red.
+- **A page a record is one page a kind:** ZAP takes `/orders/1` and `/orders/2` for two pages, and attacks each. The context's `structure` makes them one; its regex reads the whole address, with exactly three capturing groups: before the id, the id, after it. Check `Scanning N node(s)` in `zap.log` after a change: a misspelt key is only a warning.
+
+```yaml
+      structure:
+        dataDrivenNodes:
+          - name: id
+            regex: '^https?://[^/]+(/admin/(?:[^/?]+/)+?)(\d+)((?:/[^?]*)?)(?:\?.*)?$'
 ```
 
 - **Refused forged posts go at least 1.1 s apart** (from `v1.4.0`), so a site that logs one refusal a second logs each.

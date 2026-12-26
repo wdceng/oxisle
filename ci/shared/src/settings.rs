@@ -220,7 +220,7 @@ pub struct Release {
     /// Each deploy and its secrets file (`("production",
     /// "secrets.production.env")`); `production` alone runs the gates.
     pub deploys: &'static [(&'static str, &'static str)],
-    /// What production refuses in the sources: a `grep -E` pattern and the
+    /// What production asks about before it builds: a `grep -E` pattern and the
     /// paths it reads (`("UPISATI", &["src", "public"])`); `None` for none.
     pub placeholders: Option<(&'static str, &'static [&'static str])>,
     /// The release try's port, beside the watch loop's (`release-try`).
