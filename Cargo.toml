@@ -72,7 +72,7 @@ workspace = true
 loco-rs = { workspace = true, optional = true }
 # `multipart`: an avatar's upload (src/controllers/account.rs).
 axum = { version = "0.8.9", features = ["multipart"], optional = true }
-tokio = { version = "1.54.1", default-features = false, features = [
+tokio = { version = "1.54.2", default-features = false, features = [
   "rt-multi-thread",
   "sync", # src/hashing.rs, src/uploads.rs: at most four hashes, four uploads at once
   "time", # rate limiter housekeeping interval
