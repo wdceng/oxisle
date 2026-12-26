@@ -20,6 +20,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use crate::{
     Lanes, Settings, Site, log, nextest, running, site, steps,
     there::{self, By},
+    turns,
 };
 
 use super::{claim, devices, lane, summary, table};
@@ -299,8 +300,10 @@ pub fn run(
     running::still_at(root)?;
     let mut held = running::held_here();
     held.push(bar.to_owned());
+    let _turns = turns::both(root, bar)?;
     // A lane of its own running already keeps its folder: the bar's would
-    // only be refused, that one's output lost under it.
+    // only be refused, that one's output lost under it. Asked once the turns
+    // came, so one started meanwhile is seen.
     let mut busy = running::running(root, &held);
     busy.retain(|name| families.iter().flatten().any(|lane| lane == name));
     if !busy.is_empty() {
@@ -385,6 +388,7 @@ pub fn full(root: &Path, lanes: &Lanes, mac: &str) -> Result<u8, String> {
     running::still_at(root)?;
     let mut held = running::held_here();
     held.push("full".to_owned());
+    let _turns = turns::both(root, "full")?;
     if mac == "m1" {
         for app in ["Safari", "Safari Technology Preview"] {
             // Claimed while it is quit; one a lane drives is left alone.
@@ -409,7 +413,7 @@ pub fn full(root: &Path, lanes: &Lanes, mac: &str) -> Result<u8, String> {
             .join(site::TARGET)
             .join(format!("full-{mac}-{}.txt", at + 1));
         let mut command = steps::command(&this);
-        command
+        turns::given(&mut command)
             .args(["lane", bar])
             .env("E2E_HELD", held.join(" "))
             .current_dir(root);

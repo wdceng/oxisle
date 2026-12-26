@@ -9,12 +9,13 @@
 //!   from the terminal, its output in `/tmp/<name>-run-<hash>.txt` there.
 //! - `--lane none|all|<filter>`: the project's browser lane (its `lane_command`);
 //!   by default the hash's lane note's filter where the branch changed a
-//!   browser path (red where it has none), else none.
+//!   browser path (waiting where it has none), else none.
 //! - `--carried-from <hash> <why>`: no tests run, the suite's line carried
 //!   from an earlier hash a run of its own marked green, its ancestor, with
 //!   nothing changed since outside the carry paths and no test changed.
 //!
-//! One run a checkout at a time, the next waiting on the lock. The hash and
+//! One run a checkout at a time, the next waiting on the lock, and two a Mac,
+//! whatever their projects (`turns`; a carry takes no turn). The hash and
 //! main fetched, the hash checked out, its npm packages installed, then
 //! `check`'s checks on the commit, the
 //! suite, the wasm tests, the lint, the app's Rust tests, the phones' and
@@ -50,7 +51,7 @@ use crate::{
     notes::{self, LANE_NOT_RUN, Mark, field, filter_of},
     running,
     steps::{self, Outcome},
-    units, wasm,
+    turns, units, wasm,
 };
 
 const USAGE: &str = "usage: cargo xtask run <hash> <branch> [--on <host>] [--app|--no-app] [--lane none|all|<filter>] [--carried-from <hash> <why>], from its checkout";
@@ -373,7 +374,7 @@ impl<'a> Run<'a> {
 
     /// A step's command given the run's own environment.
     fn dressed(&self, mut command: Command) -> Command {
-        command
+        turns::given(&mut command)
             .env_remove("CARGO_TARGET_DIR")
             .env("CI_HASH", &self.hash)
             .env("CI_BRANCH", &self.branch)
@@ -548,6 +549,15 @@ impl<'a> Run<'a> {
             return Ok(u8::from(self.red));
         }
 
+        // The checkout's lock first, then the Mac's turn: a run that waits
+        // for its checkout holds none.
+        let user = format!("run {} {}", self.hash, self.branch);
+        let _turn = match turns::one(&self.root, &user) {
+            Ok(turn) => turn,
+            Err(said) if said == lanes::STOPPED => return Err(self.stopped()),
+            Err(said) => return Err(self.refuse(&format!("no turn on this Mac: {said}"))),
+        };
+
         if self.settings.npm {
             let out = self.kept("npm");
             let mut npm = self.command("npm");
@@ -599,29 +609,22 @@ impl<'a> Run<'a> {
         self.advisories()?;
 
         // A browser change is green only with its own lane run: the tests its
-        // lane note names where no --lane was given, else a red line.
+        // lane note names where no --lane was given; with none it waits, one
+        // that says `none` too: a note never turns a browser change green.
         let browser = browser_changed(&self.root, self.settings, &self.full);
-        let note = if browser {
-            notes::lane_note(&self.root, &self.full)
-        } else {
-            None
-        };
-        let mut lane = flags.lane.clone().unwrap_or(Lane::None);
-        if lane == Lane::None && browser {
-            match &note {
-                // `--lane none`: the note's tests wait for a run of their own.
-                Some(_) if flags.lane.is_some() => {}
-                Some(filter) => lane = Lane::of(filter),
-                None => {
-                    let ci_lane = self.settings.lane.unwrap_or_default();
-                    let words = format!(
-                        "{LANE_NOT_RUN}: name its tests, cargo xtask push {} --lane '<part of a test's name>'",
-                        self.branch
-                    );
-                    self.line(ci_lane, Verdict::Red, &words)?;
-                }
-            }
+        if browser {
+            notes::lanes_fetched(&self.root, "origin").ok();
         }
+        let note = notes::lane_filter(&self.root, &self.full).filter(|_| browser);
+        let mut lane = flags.lane.clone().unwrap_or(Lane::None);
+        // `--lane none`: the note's tests wait for a run of their own.
+        if browser
+            && flags.lane.is_none()
+            && let Some(filter) = &note
+        {
+            lane = Lane::of(filter);
+        }
+        let unnamed = browser && note.is_none() && lane == Lane::None;
         if let Some(ci_lane) = self.settings.lane
             && lane != Lane::None
         {
@@ -642,6 +645,20 @@ impl<'a> Run<'a> {
             Mark::Red.verdict(&ran)
         } else if let Some(pending) = note.filter(|wanted| !notes::filter_ran(wanted, &lines)) {
             Mark::Waiting.verdict(&format!("{ran}; the lane note's filter {pending} not run"))
+        } else if unnamed {
+            // `push` refuses `none` on one, so a main behind the remote's here.
+            let behind = if notes::lane_noted(&self.root, &self.full) {
+                format!(
+                    " (its lane note says none: is {} here behind?)",
+                    self.settings.main
+                )
+            } else {
+                String::new()
+            };
+            Mark::Waiting.verdict(&format!(
+                "{ran}; a browser change, its test not named{behind}: {}",
+                notes::name_its_test(&self.branch)
+            ))
         } else {
             Mark::Green.verdict(&ran)
         };
@@ -652,6 +669,8 @@ impl<'a> Run<'a> {
 
     /// A carry's source checked (`carry::checked`): its short hash.
     fn carry_from(&self, from: &str) -> Result<String> {
+        // A fetch that fails leaves the notes this checkout has.
+        notes::lanes_fetched(&self.root, "origin").ok();
         carry::checked(&self.root, self.settings, from, &self.full, &self.hash)
             .map_err(|carry::Refused(code, words)| halt(code, &words))
     }

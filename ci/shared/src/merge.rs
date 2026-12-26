@@ -7,9 +7,9 @@
 //! target. Refused (exit 1, one line why, nothing merged) unless the hash
 //! is the source's tip on the remote and its own mark, fetched from the run
 //! Mac's checkout, is green. Merged in a worktree of its own (`--no-ff
-//! --no-edit`), main pushed, then read back holding the hash; the run
-//! checkout's origin brought to it (the settings' run origin, else main
-//! here); then the source deleted on the remote, in the run origin, here (a
+//! --no-edit`, the task list row by row: `rows`), main pushed, then read
+//! back holding the hash; the settings' run origin and main here brought to
+//! it; then the source deleted on the remote, in the run origin, here (a
 //! clean checkout of it switched to main first) and in the run Mac's
 //! checkout, and the worktree removed. A cleanup that fails
 //! is said and the rest goes on. Exits 0 only after a merge read back, 2 on
@@ -23,7 +23,7 @@ use crate::{
     Settings,
     git::{self, git},
     hop::{self, Hop},
-    lock, log, notes,
+    lock, log, notes, rows,
     steps::{self, Outcome},
     words,
 };
@@ -190,14 +190,17 @@ impl Merge<'_> {
         }
         let message = format!("Merge branch '{source}'");
         let at = &worktree.at;
-        if git(
-            at,
-            &["merge", "-q", "--no-ff", "--no-edit", "-m", &message, &full],
-        )
-        .is_err()
-        {
+        let by_rows = rows::merging(&lock::ci_dir(self.root), rows::On::Main)
+            .map_err(|error| self.refused(&format!("{error:#}")))?;
+        let mut merging: Vec<&str> = by_rows.iter().map(String::as_str).collect();
+        merging.extend(["merge", "-q", "--no-ff", "--no-edit", "-m", &message, &full]);
+        if git(at, &merging).is_err() {
             git(at, &["merge", "--abort"]).ok();
-            return Err(self.refused(&format!("it does not merge cleanly into {target}")));
+            let files = match rows::clash(self.root, &base, &full) {
+                Ok(Some(files)) => format!(": {files}"),
+                Ok(None) | Err(_) => String::new(),
+            };
+            return Err(self.refused(&format!("it does not merge cleanly into {target}{files}")));
         }
         // The last point a stop leaves nothing merged.
         if steps::stopped() {
@@ -244,14 +247,15 @@ impl Merge<'_> {
         Ok(())
     }
 
-    /// The run checkout's origin brought to the merged main, so its runs and
-    /// its watcher read it: pushed there, or this repo's own main
-    /// fast-forwarded, in the worktree that has it checked out where that
-    /// one is clean.
+    /// The merged main brought to the run checkout's origin where it is a
+    /// repo of its own, so its runs and its watcher read it; and to this
+    /// repo's own main, which the next task starts from: fast-forwarded, in
+    /// the worktree that has it checked out, its edits not committed kept,
+    /// but where the merge changes a file they are in (git refuses it).
     fn main_moved(&self, merged: &str) {
         let (remote, target) = (self.settings.remote, self.target);
-        if let Some(origin) = self.settings.run_origin {
-            if self
+        if let Some(origin) = self.settings.run_origin
+            && self
                 .git(&[
                     "push",
                     "-q",
@@ -259,12 +263,10 @@ impl Merge<'_> {
                     &format!("{merged}:refs/heads/{target}"),
                 ])
                 .is_err()
-            {
-                Self::left(&format!(
-                    "{target} not pushed to {origin}: the runs read an old {target}"
-                ));
-            }
-            return;
+        {
+            Self::left(&format!(
+                "{target} not pushed to {origin}: the runs read an old {target}"
+            ));
         }
         let behind = format!("{target} here not moved: it is not behind {remote}'s alone");
         match self.checked_out_at(target) {
@@ -278,12 +280,15 @@ impl Merge<'_> {
             }
             Some(home) => {
                 let home = home.as_path();
+                if git(home, &["merge", "-q", "--ff-only", merged]).is_ok() {
+                    return;
+                }
                 if changed(home) {
                     Self::left(&format!(
-                        "{target} here not moved: {} has changes (commit or stash, then git merge --ff-only {remote}/{target} there)",
+                        "{target} here not moved: {} has changes (commit them, then git merge --ff-only {remote}/{target} there)",
                         home.display()
                     ));
-                } else if git(home, &["merge", "-q", "--ff-only", merged]).is_err() {
+                } else {
                     Self::left(&behind);
                 }
             }
@@ -360,22 +365,7 @@ impl Merge<'_> {
             log::quoted(&format!("refs/heads/{source}")),
             log::quoted(&format!("refs/remotes/origin/{source}")),
         );
-        let mut command = match runs {
-            notes::Runs::Here(_) => {
-                let mut bash = steps::command("bash");
-                bash.args(["-c", &prune]);
-                if let Ok(home) = log::home() {
-                    bash.current_dir(home);
-                }
-                bash
-            }
-            notes::Runs::Over { alias, .. } => {
-                let mut ssh = steps::command("ssh");
-                ssh.arg(alias).arg(&prune);
-                ssh
-            }
-        };
-        let pruned = steps::run(&mut command, None);
+        let pruned = steps::run(&mut runs.shell(&prune), None);
         if !matches!(pruned, Ok(Outcome::Exited(status)) if status.success()) {
             Self::left(&format!("{source} left in {runs}"));
         }

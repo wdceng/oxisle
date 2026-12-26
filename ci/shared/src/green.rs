@@ -7,7 +7,7 @@
 //! the commit checked out; any other commit is refused, exit 1. So is the
 //! commit checked out with edits not committed outside the carry paths.
 
-use std::ffi::OsString;
+use std::{ffi::OsString, path::Path};
 
 use anyhow::Result;
 
@@ -42,12 +42,7 @@ pub fn green(settings: &Settings, args: &[OsString]) -> Result<u8> {
     if notes::fetched(&root, &runs).is_err() {
         eprintln!("shared-ci green: no marks fetched from {runs}, the ones here read");
     }
-    let mut verdict = notes::verdict_of(&root, &full);
-    if verdict.is_empty()
-        && let Some(tip) = merged_tip(&root, &full)
-    {
-        verdict = notes::verdict_of(&root, &tip);
-    }
+    let verdict = notes::verdict_of(&root, &tested(&root, &full));
     if verdict.is_empty() {
         let short = git::short(&root, &full)?;
         if !checked_out {
@@ -63,8 +58,19 @@ pub fn green(settings: &Settings, args: &[OsString]) -> Result<u8> {
     Ok(wait::code_of(&verdict))
 }
 
+/// The commit whose mark speaks for `full`: its own, else the tip it merged
+/// where their trees are the same.
+pub fn tested(root: &Path, full: &str) -> String {
+    if notes::verdict_of(root, full).is_empty()
+        && let Some(tip) = merged_tip(root, full)
+    {
+        return tip;
+    }
+    full.to_owned()
+}
+
 /// The tip a merge's own commit merged, where their trees are the same.
-fn merged_tip(root: &std::path::Path, merge: &str) -> Option<String> {
+fn merged_tip(root: &Path, merge: &str) -> Option<String> {
     let tip = git::git(
         root,
         &["rev-parse", "-q", "--verify", &format!("{merge}^2")],

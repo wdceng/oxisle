@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 
 use crate::{
     Settings, app_for, bundle, categories, check, dev, dist, git, green, icons, lanes, log, merge,
-    nextest, opaque, placeholder, prepare, probe, push, release, run, running, scan, screens,
-    sign_in, site, split, steps, wait, watch, watcher,
+    nextest, opaque, placeholder, prepare, probe, push, queue, release, rows, run, running, scan,
+    screens, sign_in, site, split, steps, wait, watch, watcher,
 };
 
 const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
@@ -18,6 +18,10 @@ const USAGE: &str = "usage: cargo xtask <word>, from the project's root:
   watch <revision>                   the watcher's pass, in the run checkout
   watcher install|remove             the watcher's launchd job on the run Mac, from shared CI's plist
   merge <hash> <branch> <main>       a green hash merged into main
+  queue                              main's verdict, then every branch it does not hold: waiting, testing, green, red
+  queue --merge                      each green one that merges clean merged, one after another, then the list
+  queue --take-main                  main merged into the branch checked out here, the task list row by row
+  rows-merge <base> <main> <branch> <into>  the task list merged row by row, as merge's git calls it
   wait <hash>                        a hash's run waited for: its verdict and lines (0 green)
   green [<rev>]                      before a deploy: its verdict (0 green), else the checks
   wasm-size                          the release front end built: each file's size, raw and gzip
@@ -99,6 +103,8 @@ pub fn run(settings: &Settings, args: &[OsString]) -> Result<u8> {
         "watch" => watch::watch(settings, args),
         "watcher" => watcher::watcher(settings, args),
         "merge" => merge::merge(settings, args),
+        "queue" => queue::queue(settings, args),
+        "rows-merge" => rows::word(rest),
         "wait" => wait::wait(settings, args),
         "green" => green::green(settings, args),
         "wasm-size" => release::wasm_size(settings, args),
