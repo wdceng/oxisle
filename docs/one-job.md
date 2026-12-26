@@ -218,7 +218,7 @@ a **one-job break** (CLAUDE.md, Rule no. 1).
 | A merge into `main` (a task's branch, the instruction files' `claude-` branch); an epic has no branch | `cargo xtask merge`, never by hand | `ci/shared/src/merge.rs` |
 | The checks a task passes before its commit | `cargo xtask check` | `ci/shared/src/check.rs` |
 | A pushed task tip's run, started | the watcher under launchd, never a second one | `cargo xtask watcher install`: `ci/shared/src/watch.plist`, `ci/shared/src/watch.rs` |
-| A browser change's own lane tests, named for its run | `git notes --ref=ci-lane`, or `--lane` by hand | `ci/shared/src/run.rs` |
+| A task's branch pushed to its run, a browser change's own lane tests named with it | `cargo xtask push <branch> --lane <test or none>`; `--lane` on a run by hand | `ci/shared/src/push.rs`, `ci/shared/src/run.rs` |
 | The SQLx cache refreshed, from a copy of the development database | `cargo xtask prepare` | `ci/shared/src/prepare.rs` |
 | The security scan, ZAP and Nuclei at a throwaway site | `cargo xtask scan` | `ci/shared/src/scan.rs`; the site `cargo xtask scan-site`, the sign-in `cargo xtask sign-in` (`ci/shared/src/sign_in.rs`, set by `Scan.sign_in` in `xtask/src/main.rs`) |
 | A script's command given its seconds (a lane, a device step) | shared CI's `in-time` | `ci/shared/src/words.rs` |

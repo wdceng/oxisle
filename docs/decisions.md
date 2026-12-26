@@ -505,6 +505,10 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
 
 ## Tests and CI
 
+- 2026-12-26: **The runs at a hash on the test machine, not the
+  development Mac,** the maintainer's, their log and watcher with them: the
+  Mac the work is done on is free while a commit is tested. A branch goes
+  there by `cargo xtask push` alone. The scan stays where it was.
 - 2026-12-23: **No hand-written script in the repo,** the maintainer's.
   The project's tools are `cargo xtask` words; the check refuses a script
   in any language but `scripts.allowed` (Gradle's wrapper), and no

@@ -111,41 +111,55 @@ rm -rf ci/shared && mkdir ci/shared && git -C ~/Developer/shared-ci archive <has
 
 ### The runs at a hash
 
-Every commit handed over is run by its hash in a checkout of its own (its
-Mac named in `CLAUDE.local.md`), never the working folder: an edit made
-meanwhile never lands in what is tested, and the suite's database is its
-own.
+Every commit handed over is run by its hash in a checkout of its own on the
+run Mac (`run_mac` and `run_repo` in `xtask/src/main.rs`), never the
+working folder: an edit made meanwhile never lands in what is tested, and
+the suite's database is its own.
 
-The checkout, made once, a clone of the working folder; prints nothing:
-
-```bash
-git clone -q ~/Developer/<project> ~/Developer/<project>-ci
-```
-
-A run, from the checkout; exits 1 when a line is red:
+A task's branch is pushed one way, to GitHub and to the run Mac's own repo
+(`run_origin`), its browser tests named or `none`; the watcher there runs
+it. **A plain commit or `git push` never reaches the runs:**
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch>
+cargo xtask push <branch> --lane <part of a test's name|none>
 ```
 
-The same with a change's own browser tests on the lane:
+Its verdict, waited for; exits 0 green, 1 red:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
+cargo xtask wait <hash>
 ```
 
-The whole lane, on the maintainer's word or where a plan names it:
+Where each pushed branch stands (`--merge` merges the green ones,
+`--take-main` brings main into the branch here):
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane all
+cargo xtask queue
 ```
 
-A commit of docs alone after a green run, its suite's line carried from
-that run's hash, its advisories audited afresh:
+The two repos, made once on the run Mac: the one the branches are pushed
+to, then the checkout, a clone of it:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --carried-from <earlier hash> <why>
+git init -q ~/Developer/<project>-ci && git clone -q ~/Developer/<project>-ci ~/Developer/<project>-ci-suite
 ```
+
+**With one Mac,** `run_origin` is `None` and the checkout a clone of the
+working folder: a commit is then run before it is pushed.
+
+A run by hand, where the watcher can't (it is stopped, a rerun), in the
+checkout on the run Mac; exits 1 when a line is red:
+
+```bash
+cd ~/Developer/<project>-ci-suite && git fetch -q origin <branch> && cargo xtask run <hash> <branch>
+```
+
+- **After the branch,** `--lane <part of a test's name>` runs a change's own
+  browser tests; `--lane all` the whole lane, on the maintainer's word or
+  where a plan names it.
+- **A commit of docs alone after a green run:** `--carried-from <earlier
+  hash> <why>` carries the suite's line from that run's hash, its
+  advisories audited afresh. The watcher does it by itself.
 
 - **What a run does:** `npm ci`, `cargo xtask check`'s checks again on the
   commit (the `check` line), the suite (`--workspace`), the lint, the
@@ -160,21 +174,17 @@ cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <
   never hides a red one.
 - **A browser change names its tests** (`browser_paths` in
   `xtask/src/main.rs`: the islands, the views, `public/`, `style/`,
-  `e2e/`) in the hash's note, or its run is held till it does. The word is
-  a part of a test's name, never an `-E` expression, which matches none:
-
-```bash
-git notes --ref=ci-lane add -m 'swaps::' <hash>
-```
-
+  `e2e/`) in the hash's note, which `cargo xtask push` writes, or its run
+  is held till it does. The word is a part of a test's name (`swaps::`),
+  never an `-E` expression, which matches none.
 - **A lane is green only where it booted,** ran tests and none failed,
   judged on the Mac it ran on.
 - **What a commit may change and still be carried** is the settings'
   `carry_paths` (docs); a changed test always runs again. Refused unless
   the earlier hash is its ancestor and its own run was green.
-- **Where origin is the Mac's own repo,** push main beside the branch: the
-  app's tests read the branch's change against `origin/main`. `--app` or
-  `--no-app` after the branch says so instead.
+- **The run origin's main is the merge's to move:** the app's tests read
+  the branch's change against it. `--app` or `--no-app` after the branch
+  says so instead.
 - **A TERM or Ctrl-C** stops the run's step and leaves the hash unmarked.
 - **A failed start is one red `run` line,** `did not run:` and why, no
   mark: another Mac, a tool not on the PATH (over ssh, `bash -lc` gives
@@ -182,18 +192,17 @@ git notes --ref=ci-lane add -m 'swaps::' <hash>
   watcher tries it once more.
 - **Two runs at a time a Mac,** whatever their projects; a bar and the
   full run take both turns, the next waits.
-- **Where each pushed branch stands:** `cargo xtask queue`; `--merge`
-  merges the green ones, `--take-main` brings main into the branch here.
 
 ### The watcher
 
-A push starts its run: `cargo xtask watch`, every 2 minutes under launchd
-on the run Mac, fetches origin in the checkout and runs the oldest task tip
+`cargo xtask push` starts its run: `cargo xtask watch`, every 2 minutes
+under launchd on the run Mac, fetches the run origin in the checkout and
+runs the oldest task tip
 (`e<N>t<M>…`, `claude-<words>`) that has no mark, or whose lane note came
 after a red or waiting lane. It never merges.
 
-Install it on the run Mac, from the project's repo; prints its label and
-log:
+Install it on the run Mac, from the checkout on `main`; prints its label
+and log:
 
 ```bash
 cargo xtask watcher install
@@ -205,13 +214,11 @@ Stop it and remove its job:
 cargo xtask watcher remove
 ```
 
-- **Origin is the checkout's:** a clone of the working folder sees a commit
-  before it is pushed, so add its lane note at once.
 - **Nothing starts** on another Mac, on battery, or while a run holds the
   lock; the next pass looks again.
 - **A hash is tried once** (`target/ci/watch-tried.txt`); a new commit is
   tried again.
-- **Its output:** each pass's in `/tmp/oxisle-ci-watch.log`, each run's in
+- **Its output,** on the run Mac: each pass's in `/tmp/oxisle-ci-watch.log`, each run's in
   `target/ci/watch-<hash>.txt`. Its runs are throttled by launchd: one
   started by hand is faster.
 - **Main's advisories, once a day,** on the first pass that starts no run:
@@ -231,8 +238,8 @@ cargo xtask merge <hash> <source-branch> main
   source's tip on the remote, not marked green, another target, or a
   branch of neither shape.
 - **It merges in a temporary worktree,** `--no-ff`, pushes `main`, reads it
-  back, brings the run checkout's origin up to it, then deletes the source
-  branch everywhere, a commit pushed after the merged tip kept. A step that
+  back, brings the run origin's main and the one here up to it, then
+  deletes the source branch everywhere, a commit pushed after the merged tip kept. A step that
   fails is said and the rest goes on.
 - **"Unmarked" right after a green run:** the mark reaches origin a moment
   later. Run it again.

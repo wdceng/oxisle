@@ -25,18 +25,24 @@ What each test covers, the lanes and their ports: [docs/testing.md](../../../doc
 
 ## Running a change's own tests, by hash
 
-A commit's tests run by its hash in the run checkout (named in `CLAUDE.local.md`), never the working folder: `cargo xtask run`, the hash's own xtask, runs the suite, then the project's lane with the tests named ([docs/testing.md](../../../docs/testing.md), The runs at a hash).
+A commit's tests run by its hash in the run checkout (`run_repo` on `run_mac`, `xtask/src/main.rs`), never the working folder: the watcher there runs the suite, then the project's lane with the tests named ([docs/testing.md](../../../docs/testing.md), The runs at a hash).
 
-- **A browser change names its tests** in the hash's note, right after the commit, so the run that picks the hash up runs them; without one the lane's line is red:
+- **A browser change names its tests** as it is pushed, one word, a part of a test's name (`swaps::`), never an `-E` expression, which matches none; without one the run is held. A plain `git push` never reaches the runs:
 
 ```bash
-git notes --ref=ci-lane add -m '<part of a test's name>' <hash>
+cargo xtask push <branch> --lane <part of a test's name>
 ```
 
-- **Or by hand,** `--lane` one word, a part of a test's name (`swaps::`), never an `-E` expression, which matches none; several parts a run each:
+- **Its verdict,** waited for:
 
 ```bash
-cd ~/Developer/<project>-ci && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
+cargo xtask wait <hash>
+```
+
+- **Or by hand,** on the run Mac, where the watcher can't; several parts a run each:
+
+```bash
+cd ~/Developer/<project>-ci-suite && git fetch -q origin <branch> && cargo xtask run <hash> <branch> --lane <part of a test's name>
 ```
 
 - **The verdict is the lane's line** in the results log, written by shared CI's `lane-lines` from its boot line and its `==` counts, never a bar's exit code: green is booted, `0 failed` and a test run, flaky reported beside it.

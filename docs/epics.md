@@ -289,6 +289,7 @@ comes with an epic's first task.
 | E3t2s15 | Merged | Shared CI re-pinned to `v1.48.0` (by ci, the maintainer's go, 2026-12-26), then one scan: `check` refuses shortcuts in Swift and Kotlin; a scan whose attacks were cut is red; `dist production` asks before it builds with placeholders left (none set here) | e7297085 |
 | E3t2s16 | Merged | Shared CI re-pinned to `v1.49.0` (by ci, the maintainer's go, 2026-12-26): a run does `cargo xtask check`'s checks again on the commit, so none merges without them | a13b52ff |
 | E3t2s17 | Merged 2026-12-26 | Shared CI re-pinned to `v1.50.0` (by ci, the maintainer's go, 2026-12-26): `queue` lists each pushed branch, `queue --merge` merges the green ones; this list merges row by row; a browser change with no test named is held, never red; two runs at a time a Mac; a merge moves the project's own main too | |
+| E3t2s18 | Merged 2026-12-26 | The runs at a hash, their log and their watcher on the test machine, in place of the development Mac (the maintainer's "go C", relayed, 2026-12-26); a task's branch pushed by `cargo xtask push` alone | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |
