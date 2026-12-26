@@ -511,6 +511,9 @@ app"). "The maintainer's" marks a call not reopened without a new reason.
   start after the page's own scripts, the errors at load, the likeliest,
   already gone, and be lost at every full load. A page breaking in one of
   those browsers alone shows as a test's missed wait.
+- 2026-12-26: **The Android phone's app lane stands for the tablet:** the
+  app has no code of its own for one. A tablet's look is `cargo xtask
+  screens`'s; a lane comes with the first tablet-only native code.
 - 2026-12-26: **The runs at a hash on the test machine, not the
   development Mac,** the maintainer's, their log and watcher with them: the
   Mac the work is done on is free while a commit is tested. A branch goes
