@@ -15,7 +15,8 @@
 //!   nothing changed since outside the carry paths and no test changed.
 //!
 //! One run a checkout at a time, the next waiting on the lock. The hash and
-//! main fetched, the hash checked out, its npm packages installed, then the
+//! main fetched, the hash checked out, its npm packages installed, then
+//! `check`'s checks on the commit, the
 //! suite, the wasm tests, the lint, the app's Rust tests, the phones' and
 //! the native apps' unit tests, the advisories and the lane, each run
 //! whatever the one before found, its output kept in `target/ci/<hash>/`,
@@ -38,7 +39,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use crate::{
-    Settings, advisories, carry,
+    Settings, advisories, carry, check,
     git::{self, git},
     glob,
     hop::{self, Hop},
@@ -556,6 +557,8 @@ impl<'a> Run<'a> {
             }
         }
 
+        self.check()?;
+
         let out = self.kept("suite");
         let name = self.root.file_name().unwrap_or_default().to_string_lossy();
         let database = env::var("TEST_DATABASE_URL")
@@ -651,6 +654,48 @@ impl<'a> Run<'a> {
     fn carry_from(&self, from: &str) -> Result<String> {
         carry::checked(&self.root, self.settings, from, &self.full, &self.hash)
             .map_err(|carry::Refused(code, words)| halt(code, &words))
+    }
+
+    /// `check`'s checks on the commit itself, so none merges unchecked: each
+    /// run whatever the one before found, one line for them all, a red one's
+    /// output in `check-<check>.txt`.
+    fn check(&mut self) -> Result<()> {
+        let plan = match check::plan(&self.root, self.settings, check::Tree::Commit) {
+            Ok(plan) => plan,
+            Err(_) if steps::stopped() => return Err(self.stopped()),
+            Err(error) => {
+                let words = format!(
+                    "did not run: {}",
+                    lanes::last_lines(&format!("{error:#}"), 1)
+                );
+                return self.line("check", Verdict::Red, &words);
+            }
+        };
+        let mut green = plan.green;
+        let mut red = Vec::new();
+        for found in plan.red {
+            let out = self.kept(&format!("check-{}", found.name));
+            let mut lines = found.each;
+            lines.push(found.why);
+            fs::write(&out, lines.join("\n") + "\n")
+                .with_context(|| format!("{} not written", out.display()))?;
+            red.push(format!("{} ({})", found.name, out.display()));
+        }
+        for check in plan.checks {
+            let out = self.kept(&format!("check-{}", check.name));
+            let (program, args) = check.command.split_first().context("an empty check")?;
+            let mut command = self.command(program);
+            command.args(args).current_dir(&check.dir);
+            match self.step(command, &out)? {
+                0 => green.push(check.name),
+                status => red.push(format!("{}, exit {status} ({})", check.name, out.display())),
+            }
+        }
+        if red.is_empty() {
+            self.line("check", Verdict::Green, &green.join(" "))
+        } else {
+            self.line("check", Verdict::Red, &red.join(", "))
+        }
     }
 
     /// A nextest run's line from its output and exit: green where it ran

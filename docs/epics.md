@@ -287,6 +287,7 @@ comes with an epic's first task.
 | E3t2s13 | Merged | Shared CI re-pinned to `v1.43.0` (by ci, the maintainer's go, 2026-12-24): `green` and `dist` refuse edits not committed outside `carry_paths`, so a deploy builds only code a run has tested; the scan's raised limits fit a slow refill | 6a63f47b |
 | E3t2s14 | Merged | Shared CI re-pinned to `v1.45.0` (by ci, the maintainer's go, 2026-12-24): Nuclei's templates at v10.5.4; what is downloaded is checked, Nuclei's templates by their tag's commit, every browser and driver over https alone, Firefox by Mozilla's signature (the security audit's Low finding); `setup` fetches Firefox 128 again; its copy clean under Rust 1.101's lint | cb9a03b5 |
 | E3t2s15 | Merged | Shared CI re-pinned to `v1.48.0` (by ci, the maintainer's go, 2026-12-26), then one scan: `check` refuses shortcuts in Swift and Kotlin; a scan whose attacks were cut is red; `dist production` asks before it builds with placeholders left (none set here) | e7297085 |
+| E3t2s16 | Testing | Shared CI re-pinned to `v1.49.0` (by ci, the maintainer's go, 2026-12-26): a run does `cargo xtask check`'s checks again on the commit, so none merges without them | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |

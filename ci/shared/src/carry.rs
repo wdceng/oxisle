@@ -1,6 +1,6 @@
 //! A carry: a hash's verdict taken from an earlier hash's own green run,
-//! where nothing changed since outside the carry paths and no test changed.
-//! The run checks a carry it is given; the watcher finds one itself. And a
+//! where nothing changed since outside the carry paths, and no test and no
+//! file a check reads (a script, the lint's) changed. The run checks a carry it is given; the watcher finds one itself. And a
 //! deploy's words refuse edits not committed outside the carry paths.
 
 use std::path::Path;
@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::{
-    Settings,
+    Settings, check,
     git::{self, git},
     glob,
     notes::{self, Mark},
@@ -24,8 +24,8 @@ pub struct Refused(pub u8, pub String);
 
 /// `from` checked as the carry's source for `full`: marked green by a run
 /// of its own, an ancestor, nothing changed since outside the carry paths,
-/// no test changed, onto a hash no run marked red, a browser change's lane
-/// note run there. Its short hash.
+/// no test and no file a check reads changed, onto a hash no run marked
+/// red, a browser change's lane note run there. Its short hash.
 pub fn checked(
     root: &Path,
     settings: &Settings,
@@ -90,6 +90,17 @@ pub fn checked(
         return Err(refused(format!(
             "{hash} changes tests since {carried}, never carried: {}",
             tests.join(" ")
+        )));
+    }
+    // Nor a file a check reads, which the source's run never saw.
+    let read: Vec<&str> = changed
+        .lines()
+        .filter(|path| !path.is_empty() && check::reads(root, settings, full, path))
+        .collect();
+    if !read.is_empty() {
+        return Err(refused(format!(
+            "{hash} changes files the checks read since {carried}, never carried: {}",
+            read.join(" ")
         )));
     }
     // A browser change's own lane note: its tests ran at the source, or run now.
