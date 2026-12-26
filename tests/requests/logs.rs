@@ -125,8 +125,11 @@ async fn no_line_of_an_accounts_life_names_the_person_or_a_secret() {
         for secret in secrets {
             assert!(!log.contains(&secret), "`{secret}` logged:\n{log}");
         }
+        // A whole word of the log, whatever stands round it: six digits are
+        // also a time's microseconds, which end in their `Z`.
         assert!(
-            !log.contains(&format!("code={code}")) && !log.contains(&format!(" {code} ")),
+            !log.split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| word == code),
             "the code {code} logged:\n{log}"
         );
     })
