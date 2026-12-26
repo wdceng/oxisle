@@ -21,6 +21,10 @@
 //! that starts no run audits main's advisories, once a day. It never
 //! merges. Exits 1 where origin is not fetched, 2 on a wrong call, 130
 //! stopped.
+//!
+//! Where it starts no branch, main's own tip is run once if no run saw its
+//! files, two merges in a row, or one by hand left it waiting for its
+//! branches' tests, and a main before it is green (`main_again`).
 
 use std::{
     env,
@@ -35,9 +39,10 @@ use anyhow::{Context, Result};
 use crate::{
     Battery, Settings, advisories, carry,
     git::{self, git},
+    green,
     hop::{self, Hop},
     lock::{self, Lock},
-    log,
+    log, main_again,
     notes::{self, Mark},
     running,
     steps::{self, Outcome},
@@ -48,6 +53,10 @@ const USAGE: &str =
 
 /// Why the watcher carries a run, in the run's line.
 const CARRIED_WHY: &str = "only the carry paths changed (the watcher)";
+
+/// The keys of the starts it tried, and of the run it has on (`target/ci`).
+const TRIED: &str = "watch-tried.txt";
+const STARTED: &str = "watch-started.txt";
 
 /// The word `watch`: hopped to the revision's own xtask, then one pass.
 pub fn watch(settings: &Settings, args: &[OsString]) -> Result<u8> {
@@ -110,10 +119,10 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
     notes::lanes_fetched(root, "origin").ok();
     let main = format!("origin/{}", settings.main);
 
-    let tried_at = ci.join("watch-tried.txt");
+    let tried_at = ci.join(TRIED);
     // No run is on (its lock is free), so a key still here is of one that
     // never ended, a watcher killed or a Mac gone dark: no try either.
-    let started_at = ci.join("watch-started.txt");
+    let started_at = ci.join(STARTED);
     if let Ok(started) = fs::read_to_string(&started_at) {
         forget(&tried_at, started.trim_end_matches('\n'))?;
         fs::remove_file(&started_at)
@@ -150,49 +159,124 @@ fn pass(settings: &Settings, root: &Path) -> Result<u8> {
             }
             continue;
         }
-        noted(&tried_at, &key)?;
-        if git(
-            root,
-            &["cat-file", "-e", &format!("{full}:xtask/Cargo.toml")],
-        )
-        .is_err()
-        {
-            println!(
-                "{} {hash} {branch}: no xtask at it, not started",
-                log::stamp()?
-            );
-            continue;
-        }
         // A tip never run that changes only the carry paths since a green
         // run of its own ancestor carries that run.
-        let carried = if verdict.is_empty() {
-            carry::found(root, settings, full, &hash)
-        } else {
-            None
+        let carried = || {
+            verdict
+                .is_empty()
+                .then(|| carry::found(root, settings, full, &hash))
+                .flatten()
         };
-        fs::write(&started_at, format!("{key}\n"))
-            .with_context(|| format!("{} not written", started_at.display()))?;
-        let before = notes::mark_of(root, &hash);
-        let mut status = start(settings, root, &hash, branch, carried.as_deref())?;
-        // A carry the hash's own settings refused leaves it unmarked: a full run.
-        if carried.is_some() && status == 1 && notes::verdict_of(root, &hash).is_empty() {
-            status = start(settings, root, &hash, branch, None)?;
+        let tip = Tip {
+            full,
+            hash: &hash,
+            branch,
+            key: &key,
+        };
+        if let Some(code) = started(settings, root, &tried, &tip, carried)? {
+            return Ok(code);
         }
-        // A stopped run was no try: the next pass starts it again. One that
-        // left the mark as it was did not start (npm, a fetch, a tool): once
-        // more.
-        let once_more = notes::once_more(&key);
-        if status == 130 {
-            forget(&tried_at, &key)?;
-        } else if notes::mark_of(root, &hash) == before && !has_tried(&once_more) {
-            forget(&tried_at, &key)?;
-            noted(&tried_at, &once_more)?;
-        }
-        fs::remove_file(&started_at)
-            .with_context(|| format!("{} not removed", started_at.display()))?;
-        return Ok(if steps::stopped() { 130 } else { 0 });
+    }
+    if let Some(code) = main_tested(settings, root, &tried, &main)? {
+        return Ok(code);
     }
     daily(settings, root, &main)
+}
+
+/// What a pass may start.
+struct Tip<'a> {
+    full: &'a str,
+    hash: &'a str,
+    branch: &'a str,
+    /// The start's key in the tried list.
+    key: &'a str,
+}
+
+/// Main's own tip run where no run saw its files, two merges in a row, or
+/// one by hand left it waiting. `None` where it has its verdict, was tried,
+/// or no main before it is known green.
+fn main_tested(settings: &Settings, root: &Path, tried: &str, main: &str) -> Result<Option<u8>> {
+    let full = git::full_hash(root, main)?;
+    let verdict = notes::verdict_of(root, &green::tested(root, &full));
+    // Waiting: run by hand without its branches' tests.
+    let waits = Mark::of(&verdict) == Some(Mark::Waiting);
+    if !verdict.is_empty() && !waits {
+        return Ok(None);
+    }
+    let hash = git::short(root, &full)?;
+    let key = notes::key(&hash, None);
+    if tried.lines().any(|line| line == key) {
+        return Ok(None);
+    }
+    let Some(base) = main_again::last_green(root, &full) else {
+        return Ok(None);
+    };
+    let tip = Tip {
+        full: &full,
+        hash: &hash,
+        branch: settings.main,
+        key: &key,
+    };
+    started(settings, root, tried, &tip, || {
+        (!waits)
+            .then(|| main_again::carried(root, settings, &base, &full, &hash))
+            .flatten()
+    })
+}
+
+/// The tip's run, its key kept in the tried list, `carried` the run it may
+/// be carried from: the pass's exit, or `None` where it has no xtask.
+fn started(
+    settings: &Settings,
+    root: &Path,
+    tried: &str,
+    tip: &Tip,
+    carried: impl FnOnce() -> Option<String>,
+) -> Result<Option<u8>> {
+    let &Tip {
+        full,
+        hash,
+        branch,
+        key,
+    } = tip;
+    let ci = lock::ci_dir(root);
+    let tried_at = ci.join(TRIED);
+    let started_at = ci.join(STARTED);
+    noted(&tried_at, key)?;
+    if git(
+        root,
+        &["cat-file", "-e", &format!("{full}:xtask/Cargo.toml")],
+    )
+    .is_err()
+    {
+        println!(
+            "{} {hash} {branch}: no xtask at it, not started",
+            log::stamp()?
+        );
+        return Ok(None);
+    }
+    let carried = carried();
+    fs::write(&started_at, format!("{key}\n"))
+        .with_context(|| format!("{} not written", started_at.display()))?;
+    let before = notes::mark_of(root, hash);
+    let mut status = start(settings, root, hash, branch, carried.as_deref())?;
+    // A carry the hash's own settings refused leaves it unmarked: a full run.
+    if carried.is_some() && status == 1 && notes::verdict_of(root, hash).is_empty() {
+        status = start(settings, root, hash, branch, None)?;
+    }
+    // A stopped run was no try: the next pass starts it again. One that
+    // left the mark as it was did not start (npm, a fetch, a tool): once
+    // more.
+    let once_more = notes::once_more(key);
+    if status == 130 {
+        forget(&tried_at, key)?;
+    } else if notes::mark_of(root, hash) == before && !tried.lines().any(|line| line == once_more) {
+        forget(&tried_at, key)?;
+        noted(&tried_at, &once_more)?;
+    }
+    fs::remove_file(&started_at)
+        .with_context(|| format!("{} not removed", started_at.display()))?;
+    Ok(Some(if steps::stopped() { 130 } else { 0 }))
 }
 
 /// The key added to the tried list.

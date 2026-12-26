@@ -18,7 +18,7 @@ pub struct Settings {
     /// The browser lane `--lane` runs (the lane command's).
     pub lane: Option<&'static str>,
     /// The lane's command from the project's root (`&["cargo", "xtask",
-    /// "lane"]`), the lane and a filter appended; `&[]` with no lane.
+    /// "lane"]`), the lane and its filters appended; `&[]` with no lane.
     pub lane_command: &'static [&'static str],
     /// The app's folder: its Rust tests run, its fmt and clippy checked,
     /// where it changed.
