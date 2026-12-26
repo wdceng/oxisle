@@ -787,10 +787,12 @@ The phones:
   without an alpha channel (Icons, below), and `ITSAppUsesNonExemptEncryption`
   false (`src-tauri/Info.ios.plist`, which Tauri merges into `Info.plist`
   at every build); tests in `src-tauri/src/lib.rs` hold the three. A new
-  API in the binary's symbols (`nm -u` on the built app's `.debug.dylib`)
-  needs its reason in the manifest, or Apple mails an ITMS error. The
-  manifest's three are an islands app's on this stack, unchecked on this
-  app's binary. A plugin's own manifests ship beside it.
+  API in the binary's symbols and selectors (`nm -u` and `strings -` on
+  the built app's binary) needs its reason in the manifest, or Apple mails
+  an ITMS error. Read on this app's debug build on 2026-12-26: the
+  manifest's three (`stat`, `systemUptime`, `activeInputModes`) and no
+  fourth. Read again before each upload. A plugin's own manifests ship
+  beside it.
 - **The site's links opening in the app,** a mail's link signed in rather
   than in the browser, as an islands app on this stack does it: Android's
   App Links (a `VIEW` filter with `autoVerify` and the site's host in
@@ -831,6 +833,13 @@ The phones:
   the page's top adds `--safe-area-top` ("Phones: safe areas and browser
   bars"). The app lanes test the top (`the_page_stays_clear_of_the_bars`);
   the foot is untested.
+- **The iPhone's app on its side has the upright insets** (found
+  2026-12-26 on the Simulator, iOS 27.3; no real iPhone tried): the status
+  bar still there, no room at the camera's side, the screen's angle 0,
+  though the page has turned. Likely tao's window, made with
+  `initWithFrame:` and given its scene after (0.38.0, `view.rs`), which
+  other apps found keeps its first insets. Not fixed yet; Android's lane
+  checks the camera's side, the iPhone's can't.
 
 Icons, one look on every home screen: the mark at about 73% of its tile.
 Each platform shows an icon its own way, so one logo takes four drawings
@@ -892,6 +901,14 @@ on this stack found its way to the stores:
 - **The privacy answers:** Apple's App Privacy label and Google's Data
   safety form, filled in the stores' consoles, what the site collects
   through the webview included.
+- **The release build on the app lanes,** before each upload, and the hand
+  steps 6 to 8 of `testing.md`, "The app on the phones". Only a release
+  shows what R8 strips; the lanes otherwise run a debug build:
+
+  ```bash
+  E2E_APP_RELEASE=1 cargo xtask lane apps
+  ```
+
 - **The reviewer kit** (below), and the screenshots.
 - **The account that submits:** a health app comes from the provider's
   organization, not a developer (Apple's guideline 5.1.1(ix)).

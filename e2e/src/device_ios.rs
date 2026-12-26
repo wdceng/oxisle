@@ -34,6 +34,15 @@ pub(crate) async fn wake(page: &Page) -> WebDriverResult<()> {
     page.to_webview().await
 }
 
+/// The home screen in front, by the phone's Home, the app in the
+/// background; the session left on the native side.
+pub(crate) async fn home(page: &Page) -> WebDriverResult<()> {
+    page.to_native().await?;
+    page.mobile("pressButton", json!({ "name": "home" }))
+        .await
+        .map(drop)
+}
+
 /// The app iOS shows in front, by its bundle id: SpringBoard's on the home
 /// screen. Asked within a deadline ([`Page::within_a_deadline`]): an app
 /// still launching answers late, its bundle id there all the same.

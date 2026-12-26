@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use app_e2e::{Browser, app_package, app_started, browse_app, browse_app_offline};
+use app_e2e::{Browser, app_package, app_started, browse_app, browse_app_offline, mailbox};
 use serde_json::Value;
 
 /// The app started over the last green build and fresh before the tests
@@ -192,7 +192,8 @@ async fn the_app_takes_no_pinch() {
 /// A turn of the screen keeps the page (the Info.plist's orientations):
 /// sideways, then upright, the same document and the sign-in form's email
 /// as typed. Upright again whatever happened; a skip where the Simulator's
-/// runtime refuses to turn.
+/// runtime refuses to turn. The camera's side is not checked: the app's
+/// window keeps its upright insets there (docs/development.md, "The app").
 #[tokio::test]
 async fn a_turn_keeps_the_page() {
     const TYPED: &str = "turned@example.com";
@@ -216,6 +217,45 @@ async fn a_turn_keeps_the_page() {
         sideways?;
         upright?;
         page.until("the page kept through a turn upright", &kept).await
+    })
+    .await;
+}
+
+/// A person stays signed in through the app's end: signed in, sent to the
+/// home screen, ended and started again, the account page still theirs.
+#[tokio::test]
+async fn a_person_stays_signed_in() {
+    let email = mailbox("stays-in-the-app");
+    let first = email.clone();
+    browse_app(|page| async move { page.app_signs_in_and_goes_home(&first).await }).await;
+    browse_app(|page| async move {
+        page.app_still_signed_in(&email).await?;
+        page.app_signs_out().await
+    })
+    .await;
+}
+
+/// A page's script gets no microphone: the app refuses it
+/// (src-tauri/src/lib.rs, `watched`), where without its word the page was
+/// given it on the Simulator (2026-12-26).
+#[tokio::test]
+async fn a_pages_script_gets_no_microphone() {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.eval(
+            "window.__e2eAsked = 'waiting';
+             navigator.mediaDevices.getUserMedia({ audio: true })
+                 .then(() => { __e2eAsked = 'given'; }, e => { __e2eAsked = e.name; });
+             return true",
+        )
+        .await?;
+        page.until_saying(
+            "the microphone refused",
+            "return window.__e2eAsked === 'NotAllowedError'",
+            Some("return window.__e2eAsked"),
+            Duration::from_secs(10),
+        )
+        .await
     })
     .await;
 }

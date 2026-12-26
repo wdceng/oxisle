@@ -1722,6 +1722,39 @@ mod tests {
         ));
     }
 
+    /// The name under Android's icon is the iPhone's: `app_name` and
+    /// `main_activity_title`, which the home screen shows, in Android's
+    /// strings, each quoted there. And the iPhone's launch screen is the
+    /// app's own storyboard, in the spec and the plist alike.
+    #[test]
+    fn both_phones_show_one_name_and_the_iphone_its_own_launch_screen() {
+        let plist = include_str!("../gen/apple/app-native_iOS/Info.plist");
+        let name = plist_string(plist, "CFBundleDisplayName").expect("the iPhone's name");
+        let strings = include_str!("../gen/android/app/src/main/res/values/strings.xml");
+        for key in ["app_name", "main_activity_title"] {
+            assert!(
+                strings.contains(&format!(r#"<string name="{key}">"{name}"</string>"#)),
+                "Android's {key} is not {name}: {strings}"
+            );
+        }
+        let screen = "LaunchScreen";
+        assert_eq!(plist_string(plist, "UILaunchStoryboardName"), Some(screen));
+        let spec = include_str!("../gen/apple/project.yml");
+        assert!(spec.contains(&format!("UILaunchStoryboardName: {screen}\n")));
+        assert!(spec.contains(&format!("path: {screen}.storyboard\n")));
+    }
+
+    /// A page Android could not load opens the start page with the one word
+    /// it reads, `#failed` (`RenderGuard.kt`; offline/start.js): another
+    /// word would open the site again at once, and fail again, for good.
+    #[test]
+    fn the_start_page_reads_the_word_a_failed_load_opens_it_with() {
+        let guard = include_str!("../gen/android/app/src/main/java/com/example/app/RenderGuard.kt");
+        assert!(guard.contains(r##"view.loadUrl("$back#failed")"##));
+        let start = include_str!("../offline/start.js");
+        assert!(start.contains(r##"location.hash === "#failed""##));
+    }
+
     /// The iPhone's entitlements hold nothing: no push, no passkeys, no
     /// links, until the app needs one, its line then written here (a sister
     /// project's, `/alignment` guards 135, 2026-12-14).

@@ -7,7 +7,8 @@
 //! display-size change, the page kept through the text's size, Bold
 //! text and a turn, the renderer's crash survived, the start page's "Try
 //! again", a new tab's link and a scheme opening nothing, the header clear
-//! of the status bar, and Back: the page
+//! of the status bar, a sign-in kept through the app's end, the picture
+//! field's picker, a move the network lost, and Back: the page
 //! before, then the app to the background. Each starts the app afresh, one
 //! of them offline, and attaches to its webview; the system's side through
 //! adb (e2e/src/device.rs). Skipped in every
@@ -16,8 +17,8 @@
 use std::time::{Duration, Instant};
 
 use app_e2e::{
-    Page, RESET, WebDriverError, WebDriverResult, app_package, app_started, browse_app,
-    browse_app_offline,
+    NOT_LOADED_SHOWN, Page, RESET, SystemPart, WebDriverError, WebDriverResult, app_package,
+    app_started, browse_app, browse_app_offline, mailbox,
 };
 
 /// The app started over the last green build and fresh before the tests
@@ -445,8 +446,9 @@ async fn no_other_scheme_opens() {
 
 /// A turn of the screen keeps the page, the manifest's `configChanges`
 /// keeping the activity: sideways, then upright, the same process, the same
-/// document and the sign-in form's email as typed. The rotation put back
-/// as it was found whatever happened.
+/// document and the sign-in form's email as typed, and on its side the text
+/// clear of the camera (`Page::app_clear_of_the_camera`). The rotation put
+/// back as it was found whatever happened.
 #[tokio::test]
 async fn a_turn_keeps_the_page() {
     const TYPED: &str = "turned@example.com";
@@ -464,7 +466,8 @@ async fn a_turn_keeps_the_page() {
         let kept = format!("document.getElementById('email').value === {TYPED:?}");
         let sideways = async {
             page.turned(true, &auto).await?;
-            kept_in_place(&page, "a turn sideways", pid.as_deref(), &kept).await
+            kept_in_place(&page, "a turn sideways", pid.as_deref(), &kept).await?;
+            page.app_clear_of_the_camera().await
         }
         .await;
         let upright = page.turned(false, &auto).await;
@@ -476,41 +479,158 @@ async fn a_turn_keeps_the_page() {
 }
 
 /// The page's header clear of the status bar the app draws under
-/// (MainActivity's `enableEdgeToEdge`; `Page::app_clear_of_the_bars`).
+/// (MainActivity's `enableEdgeToEdge`; `Page::app_clear_of_the_bars`), by
+/// the room the activity itself tells the page (`tellBars`,
+/// `--app-inset-top`), the same as the webview's own to the pixel: a
+/// webview under 144 has the activity's word alone.
 #[tokio::test]
 async fn the_page_stays_clear_of_the_bars() {
-    browse_app(|page| async move { page.app_clear_of_the_bars().await }).await;
-}
-
-/// Android's buttons at the foot follow a day-night switch while the app
-/// runs, as they are at a start (androidx's `enableEdgeToEdge`, set again
-/// at every configuration change since activity 1.13).
-/// The emulator back on the day's after, whatever the result.
-#[tokio::test]
-async fn the_system_buttons_follow_the_night() {
+    const ROOMS: &str = "const html = getComputedStyle(document.documentElement);
+         const room = name => parseFloat(html.getPropertyValue(name)) || 0;
+         const told = room('--app-inset-top'), kept = room('--safe-area-top');";
     browse_app(|page| async move {
-        page.app_arrives("/").await?;
-        let checked = buttons_through_the_night(&page).await;
-        page.night(false).await?;
-        checked
+        page.app_clear_of_the_bars().await?;
+        page.until_saying(
+            "the activity's own word for the status bar's room",
+            &format!("{ROOMS} return told > 0 && Math.abs(told - kept) <= 1"),
+            Some(&format!("{ROOMS} return {{ told, kept }}")),
+            Duration::from_secs(5),
+        )
+        .await
     })
     .await;
 }
 
-/// Day, night, day: the buttons' look within 10 s of each switch.
-async fn buttons_through_the_night(page: &Page) -> WebDriverResult<()> {
+/// Android's buttons at the foot follow a day-night switch while the app
+/// runs, as they are at a start (androidx's `enableEdgeToEdge`, set again
+/// at every configuration change since activity 1.13), and the clock and
+/// icons at the top stay dark on the page's white all through it, a turn at
+/// night too (MainActivity's `iconsForColor`; light on white there before).
+/// The emulator back on the day's and upright after, whatever the result.
+#[tokio::test]
+async fn the_system_buttons_follow_the_night() {
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        let auto = page.auto_rotation().await?;
+        let checked = the_systems_look_through_the_night(&page, &auto).await;
+        let upright = page.turned(false, &auto).await;
+        page.night(false).await?;
+        checked?;
+        upright
+    })
+    .await;
+}
+
+/// Day, night, a turn at night, then day: the system's look after each.
+async fn the_systems_look_through_the_night(page: &Page, auto: &str) -> WebDriverResult<()> {
     for night in [false, true, false] {
         page.night(night).await?;
-        let started = Instant::now();
-        while page.light_buttons().await? == night {
-            if started.elapsed() > Duration::from_secs(10) {
-                let scheme = if night { "night's" } else { "day's" };
-                return Err(WebDriverError::FatalError(format!(
-                    "the system's buttons not in the {scheme} look 10 s after the switch"
-                )));
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+        let after = if night { "the night" } else { "the day" };
+        looks_within(page, SystemPart::Buttons, !night, after).await?;
+        looks_within(page, SystemPart::StatusIcons, true, after).await?;
+        if night {
+            page.turned(true, auto).await?;
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            looks_within(page, SystemPart::StatusIcons, true, "a turn at night").await?;
         }
     }
     Ok(())
+}
+
+/// The system's `part` in its day look (`day`) or its night's within 10 s
+/// of `after`.
+async fn looks_within(
+    page: &Page,
+    part: SystemPart,
+    day: bool,
+    after: &str,
+) -> WebDriverResult<()> {
+    let started = Instant::now();
+    while page.day_look(part).await? != day {
+        if started.elapsed() > Duration::from_secs(10) {
+            let look = if day { "day's" } else { "night's" };
+            return Err(WebDriverError::FatalError(format!(
+                "{part:?} not in the {look} look 10 s after {after}"
+            )));
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Ok(())
+}
+
+/// A person stays signed in through the app's end: signed in, sent to the
+/// home screen, its process ended, started again, the account page still
+/// theirs (MainActivity's `onStop`, which writes the cookies to disk: an
+/// app ended a few seconds after a sign-in came back signed out). Then,
+/// signed in as only the app's second start is, the account's picture field
+/// opens the phone's own picker, and Back from it brings the app back on
+/// the same document.
+#[tokio::test]
+async fn a_person_stays_signed_in_and_the_picture_field_opens_the_picker() {
+    let email = mailbox("stays-in-the-app");
+    let first = email.clone();
+    browse_app(|page| async move { page.app_signs_in_and_goes_home(&first).await }).await;
+    browse_app(|page| async move {
+        page.app_still_signed_in(&email).await?;
+        // Signed out whatever happened, the first failure the one told.
+        let picked = the_picker_opens(&page).await;
+        let out = page.app_signs_out().await;
+        picked?;
+        out
+    })
+    .await;
+}
+
+/// The account's picture field tapped: Android's photo picker on top within
+/// 20 s, then Back to the app, the same process and document. Back pressed
+/// again while the picker is still there: at its first start on an emulator
+/// it is on top before it takes a key, and the first was lost (probed,
+/// 2026-12-26).
+async fn the_picker_opens(page: &Page) -> WebDriverResult<()> {
+    const PICKER: &str = "com.google.android.photopicker";
+    page.mark().await?;
+    let pid = page.app_pid().await?;
+    let app = app_package();
+    page.press("#avatar").await?;
+    page.until_on_top(PICKER, |top| top == PICKER, Duration::from_secs(20))
+        .await?;
+    let started = Instant::now();
+    while page.on_top().await? == PICKER && started.elapsed() < Duration::from_secs(20) {
+        page.app_back().await?;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    page.until_on_top("the app", |top| top == app, Duration::from_secs(20))
+        .await?;
+    assert_eq!(page.app_pid().await?, pid, "the app's process kept");
+    assert!(page.in_place().await?, "the account page as it was");
+    Ok(())
+}
+
+/// A move in place that fails, the network gone, keeps the page and says
+/// so there; the start page comes for a whole page's load alone
+/// (`RenderGuard.kt`, `isForMainFrame`). Once the network is back the same
+/// link moves on.
+#[tokio::test]
+async fn a_move_lost_to_the_network_keeps_the_page() {
+    let kept = format!("return window.__e2eMark === true && {NOT_LOADED_SHOWN}");
+    browse_app(|page| async move {
+        page.app_arrives("/").await?;
+        page.add_link(RESET).await?;
+        page.mark().await?;
+        let _back = page.app_cut_off().await?;
+        page.press("#e2e-link").await?;
+        page.until("the page kept, saying the next didn't load", &kept)
+            .await?;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(
+            page.eval(&kept).await?,
+            true,
+            "the page still there, no start page over it"
+        );
+        page.app_online().await?;
+        page.move_to("#e2e-link", RESET).await?;
+        assert!(page.in_place().await?, "the link's page in place");
+        Ok(())
+    })
+    .await;
 }

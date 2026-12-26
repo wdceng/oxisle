@@ -30,7 +30,7 @@ mod slow;
 
 pub use accounts::{PASSWORD, mailbox};
 pub use browser::{Browser, Screen};
-pub use device::app_package;
+pub use device::{SystemPart, app_package};
 pub use devtools::Held;
 pub use page::{Page, TO_MIDDLE, dialog_open, opener};
 pub use session::{app_started, browse, browse_app, browse_app_offline};

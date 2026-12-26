@@ -1,6 +1,6 @@
-// The page's `theme-color` whose media query matches now (the site's two,
-// the day's and the night's), for the Android app's status bar
-// (MainActivity.kt, `paintStatusBar`). None where no tag matches.
+// The page's `theme-color` that holds now, for the Android app's status bar
+// (MainActivity.kt, `paintStatusBar`): the site's one, or, in an app with a
+// dark scheme, the one whose media query matches. None where no tag does.
 
 /**
  * @returns {string | null}

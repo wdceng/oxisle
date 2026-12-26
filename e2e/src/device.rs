@@ -3,9 +3,14 @@
 //! all through adb; the iOS app's through
 //! Appium (e2e/src/device_ios.rs), each call here sent there by platform.
 //! As an islands app on this stack drives its own. The links that leave
-//! the app: `links`.
+//! the app: `links`; what the phone draws over it: `bars`; a sign-in kept
+//! through its end: `signed_in`.
 
+mod bars;
 mod links;
+mod signed_in;
+
+pub use bars::SystemPart;
 
 use std::{
     process::Command,
@@ -536,16 +541,6 @@ impl Page {
         Ok(())
     }
 
-    /// Whether the app's window asks for the system's buttons at the foot
-    /// in their day look, dark on light (`dumpsys window`'s `apr`).
-    pub async fn light_buttons(&self) -> WebDriverResult<bool> {
-        let dump = self
-            .on_device(&["shell", "dumpsys", "window", "windows"])
-            .await?;
-        lit_buttons(&dump, &app_package())
-            .ok_or_else(|| WebDriverError::RequestFailed("the app's window not in dumpsys".into()))
-    }
-
     /// Android's Back, as the system's own button or gesture; an iPhone has
     /// none.
     pub async fn system_back(&self) -> WebDriverResult<()> {
@@ -646,23 +641,6 @@ impl Page {
         self.ready().await
     }
 
-    /// The home page's header clear of the status bar the app draws under,
-    /// whose room the page has as `--safe-area-top`: the room more than
-    /// none, the header's sign-in link below it. Both apps' test.
-    pub async fn app_clear_of_the_bars(&self) -> WebDriverResult<()> {
-        const ROOM: &str = "const room = parseFloat(getComputedStyle(document.documentElement)
-                 .getPropertyValue('--safe-area-top')) || 0;
-             const top = document.querySelector('header a').getBoundingClientRect().top;";
-        self.app_arrives("/").await?;
-        self.until_saying(
-            "the header's link below the status bar's room",
-            &format!("{ROOM} return room > 0 && top >= room - 1"),
-            Some(&format!("{ROOM} return {{ room, top }}")),
-            Duration::from_secs(5),
-        )
-        .await
-    }
-
     /// `follow`, a script that moves the page out of the app (a link's
     /// click, `location.href` set), run a moment after the script has
     /// answered: a driver waits for the load a script starts, which the app
@@ -735,30 +713,9 @@ fn top_of(activities: &str) -> String {
         .to_owned()
 }
 
-/// Android's `WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS`.
-const LIGHT_NAVIGATION_BARS: u32 = 1 << 4;
-
-/// Whether `app`'s main window in `dump` asks for light system buttons: its
-/// `apr`, a hex number or the flags' names by Android's version, none
-/// printed where it asks for nothing. None where the window isn't there.
-fn lit_buttons(dump: &str, app: &str) -> Option<bool> {
-    let window = dump
-        .split("  Window #")
-        .find(|window| window.contains(&format!("{app}/{app}.MainActivity")))?;
-    let Some(apr) = window.split("apr=").nth(1) else {
-        return Some(false);
-    };
-    let apr = apr.lines().next().unwrap_or_default();
-    let number = apr.split_whitespace().next().unwrap_or_default();
-    Some(match u32::from_str_radix(number, 16) {
-        Ok(flags) => flags & LIGHT_NAVIGATION_BARS != 0,
-        Err(_) => apr.contains("LIGHT_NAVIGATION_BARS"),
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{crashes_of, listed_addresses, lit_buttons, shows, top_of};
+    use super::{crashes_of, listed_addresses, shows, top_of};
 
     /// The crash buffer's lines naming the app, no other app's, nor its
     /// webview's renderer's, a process of its own (WebView 149's tombstone).
@@ -792,27 +749,6 @@ mod tests {
             "http://localhost:5150/"
         ));
         assert_eq!(listed_addresses(&serde_json::json!({})), "");
-    }
-
-    /// The system's buttons' look read from the app's window alone, as a
-    /// number or by the flags' names, none for nothing.
-    #[test]
-    fn the_buttons_look_is_the_apps_windows() {
-        let app = "com.example.app";
-        let other = "  Window #3 Window{1 u0 other/other.Main}:\n    mAttrs={ fl=1\n      apr=18\n";
-        let numbered = format!(
-            "  Window #9 Window{{2 u0 {app}/{app}.MainActivity}}:\n    mAttrs={{ fl=1\n      apr=18\n      bhv=1\n"
-        );
-        let named = format!(
-            "  Window #9 Window{{2 u0 {app}/{app}.MainActivity}}:\n      apr=LIGHT_STATUS_BARS|LIGHT_NAVIGATION_BARS\n"
-        );
-        let dark = format!("  Window #9 Window{{2 u0 {app}/{app}.MainActivity}}:\n      apr=8\n");
-        let none = format!("  Window #9 Window{{2 u0 {app}/{app}.MainActivity}}:\n      bhv=1\n");
-        assert_eq!(lit_buttons(other, app), None);
-        assert_eq!(lit_buttons(&format!("{other}{numbered}"), app), Some(true));
-        assert_eq!(lit_buttons(&named, app), Some(true));
-        assert_eq!(lit_buttons(&dark, app), Some(false));
-        assert_eq!(lit_buttons(&none, app), Some(false));
     }
 
     #[test]

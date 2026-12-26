@@ -817,6 +817,10 @@ Expected: `200`, and in the catcher's inbox (http://localhost:8025) one
 mail from `TODO App <noreply@example.com>` (`settings.mail.from`), its link
 starting `http://localhost:5150/verify?token=` (`server.host` as written).
 
+After a change to `src/views/mail.rs`, one mail sent to a real address and
+opened in Gmail, Outlook and Apple Mail, in the light and the dark: no test
+draws a mail as they do.
+
 ### Sign-up when mail is down
 
 The whole path on a running server. The tests take its parts, each with a
@@ -1016,31 +1020,44 @@ A=/opt/homebrew/share/android-commandlinetools && ("$A/emulator/emulator" -avd a
    are its app lane's tests.
 6. **"Take Photo", on a real iPhone:** signed in, the account's picture
    field, then the camera: the system asks once for it, and the photo taken
-   is the account's picture. No Simulator has a camera.
+   is the account's picture. No Simulator has a camera. On Android the lane
+   opens the picker and goes back; a picture chosen in it is by hand.
 7. **The app on a real iPhone,** before any upload to the store: installed
    by cable or TestFlight, started twice. No lane runs one, and the iOS 27
    SDK may ask more of it (`development.md`, "The app").
+8. **The oldest systems,** before any upload to the store: the app on
+   Android 15 (the `android-phone-low` emulator) and on iOS 26 where its
+   runtime is installed. It starts, the header clear of the status bar, a
+   field typed in above the keyboard, Back to the page before, then to the
+   home screen, and started again. The lanes run the newest systems alone.
+9. **The site from the home screen,** after a change to the safe-area CSS:
+   installed on an iPhone and an Android phone, its top and foot clear.
+10. **The icon,** after `cargo xtask icons`: the app's on an iPhone's and
+    an Android phone's home screen, in the light and the dark look.
 
 **Until `SITE` is a real site, the app built by hand stops at "The site
 isn't reachable right now"** (example.com has no `/up`). The pictures
 don't: they open the dev loop. The same wait with the site up: the
 webview's console (`development.md`, "The app").
 
-### The app on Linux
+### The app on the desktops
 
-By hand, on a Linux desktop (Ubuntu 22.04 or newer, Debian 12 or newer):
-the AppImage from `cargo xtask linux`, made executable and
-double-clicked. Docker builds it but shows no window.
+No lane runs one: by hand on macOS, Windows and Linux, before the app goes
+to anyone there. On Linux (Ubuntu 22.04 or newer, Debian 12 or newer) the
+AppImage from `cargo xtask linux`, made executable and double-clicked:
+Docker builds it but shows no window.
 
 1. **The start page:** "Connecting…", then the site.
 2. **The window:** at its size from `tauri.conf.json`, and dragged down to
    its smallest (360×480), the phone's layout.
 3. **A call or a mail:** a tap on a phone number or a mail address opens
    the system's app, the page still there.
-4. **The icon:** in the window's title bar and the dock or taskbar.
+4. **Another site's link:** opens the browser, the page still there.
+5. **The icon:** in the window's title bar and the dock or taskbar.
+6. **On Windows, the connection lost and back:** F5 loads the page again.
 
-Write down what the distribution and its desktop show: this is the third
-WebKit after Safari's and the iOS webviews', and untested so far.
+Write down what a Linux distribution and its desktop show: this is the
+third WebKit after Safari's and the iOS webviews', and untested so far.
 
 ## Planned Tests
 
