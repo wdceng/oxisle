@@ -90,7 +90,7 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
     let target = root.join(settings.check_target);
     let out_dir = target.join("check");
     fs::create_dir_all(&out_dir).with_context(|| format!("{} not made", out_dir.display()))?;
-    let plan = plan(&root, settings, Tree::Working)?;
+    let plan = plan(&root, settings, Tree::Working, None)?;
     if let Some(found) = plan.red.first() {
         for each in &found.each {
             eprintln!("{each}");
@@ -136,9 +136,9 @@ pub fn check(settings: &Settings, args: &[OsString]) -> Result<u8> {
 }
 
 /// The tree's checks: the files read alone, then each command its change
-/// reaches.
-pub fn plan(root: &Path, settings: &Settings, tree: Tree) -> Result<Plan> {
-    let files = changed(root, settings, tree)?;
+/// reaches, read from `since` where main's own run gives one.
+pub fn plan(root: &Path, settings: &Settings, tree: Tree, since: Option<&str>) -> Result<Plan> {
+    let files = changed(root, settings, tree, since)?;
     let every = named(root, tree.files())?;
     let mut green = Vec::new();
     let mut red = Vec::new();
@@ -427,16 +427,25 @@ fn kept(text: &str) -> bool {
     })
 }
 
-/// The files changed since the branch left main, committed or not, and the
-/// working tree's new ones; every file where there is no main to compare
-/// with. A run's checkout has main at its origin.
-fn changed(root: &Path, settings: &Settings, tree: Tree) -> Result<Vec<String>> {
+/// The files changed since `since`, else since the branch left main,
+/// committed or not, and the working tree's new ones; every file where there
+/// is no main to compare with. A run's checkout has main at its origin.
+fn changed(
+    root: &Path,
+    settings: &Settings,
+    tree: Tree,
+    since: Option<&str>,
+) -> Result<Vec<String>> {
     let remote = match tree {
         Tree::Working => settings.remote,
         Tree::Commit => "origin",
     };
     let main = format!("{remote}/{}", settings.main);
-    let Ok(base) = git(root, &["merge-base", "HEAD", &main]) else {
+    let base = match since {
+        Some(since) => Ok(since.to_owned()),
+        None => git(root, &["merge-base", "HEAD", &main]),
+    };
+    let Ok(base) = base else {
         return named(root, tree.files());
     };
     let mut files = named(root, &["diff", "--no-renames", "--name-only", &base])?;
