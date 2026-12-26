@@ -5,6 +5,7 @@
 use std::{
     net::SocketAddr,
     sync::atomic::{AtomicU32, Ordering},
+    time::{Duration, Instant},
 };
 
 use app::{
@@ -237,6 +238,32 @@ pub fn cookie_from(res: &axum_test::TestResponse) -> String {
     let set = res.header("set-cookie");
     let set = set.to_str().expect("a cookie");
     set.split(';').next().expect("the pair").to_string()
+}
+
+/// How many times [`assert_as_long`] may post each address: the auth
+/// bucket's burst of ten and the account's five free tries hold it.
+const TIMED_ROUNDS: usize = 4;
+
+/// Posts for two addresses, `whose`, take the same time, so the time tells
+/// nobody which has an account: `post(address, round)` sent in turn, the
+/// fastest of each compared, within a factor of two. A loaded machine only
+/// ever adds time, so rounds go on until the two meet, two at least (the
+/// first post's cold start counts for neither); a path that hashes no
+/// password answers in a fraction, however many rounds.
+pub async fn assert_as_long(whose: [&str; 2], post: impl AsyncFn(usize, usize)) {
+    let mut fastest = [Duration::MAX; 2];
+    for round in 0..TIMED_ROUNDS {
+        for (address, fastest) in fastest.iter_mut().enumerate() {
+            let started = Instant::now();
+            post(address, round).await;
+            *fastest = (*fastest).min(started.elapsed());
+        }
+        let ratio = fastest[0].as_secs_f64() / fastest[1].as_secs_f64();
+        if round > 0 && (0.5..=2.0).contains(&ratio) {
+            return;
+        }
+    }
+    panic!("{whose:?} took {fastest:?} at their fastest");
 }
 
 /// Whether `email` and `password` sign in through the page: a 303 with the
