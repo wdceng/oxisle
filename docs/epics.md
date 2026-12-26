@@ -292,6 +292,7 @@ comes with an epic's first task.
 | E3t2s18 | Merged 2026-12-26 | The runs at a hash, their log and their watcher on the test machine, in place of the development Mac (the maintainer's "go C", relayed, 2026-12-26); a task's branch pushed by `cargo xtask push` alone | |
 | E3t2s19 | Merged 2026-12-26 | Shared CI re-pinned to `v1.51.0` (by ci, the maintainer's go, 2026-12-26): where no branch waits and two merges in a row left `main` with files no run saw, the watcher runs `main` itself, with the browser tests its branches named since | |
 | E3t2s20 | Merged 2026-12-26 | Shared CI re-pinned to `v1.51.1` (by ci, the maintainer's go, 2026-12-26): `main`'s own run does the checks its changes since its last green run reach, as its tests did already | |
+| E3t2s21 | Merged 2026-12-26 | `CLAUDE.md`: a browser change's tests named by `cargo xtask push`, in place of a git note by hand | |
 | E3t3 | Merged | The project's own scripts in Rust: the scan's sign-in `cargo xtask sign-in` in place of `security/sign-in.sh` | 1de513da |
 | E3t3s2 | Merged | Shared CI's copy brought by `cargo xtask pin`, in place of `ci/pin.sh` | c34f2899 |
 | E3t3s3 | Merged | The Linux app's Docker build by `cargo xtask linux`, in place of `src-tauri/linux.sh` | 9abe02de |

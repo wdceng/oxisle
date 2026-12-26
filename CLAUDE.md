@@ -121,9 +121,9 @@ cargo test
 ```
 
 **A browser change's own tests run on Chrome, the one lane** (`lane`,
-`xtask/src/main.rs`): name them on the commit before its run,
-`git notes --ref=ci-lane add -m '<part of a test's name>' <hash>`, one word,
-never an `-E` expression; without the note a browser change's run is red.
+`xtask/src/main.rs`): name them as the branch is pushed,
+`cargo xtask push <branch> --lane <part of a test's name|none>`, one word,
+never an `-E` expression; with none named a browser change's run is held.
 
 After a migration or a new or changed `query!`, refresh the SQLx cache
 (`docs/development.md`) and commit `.sqlx/` with the change.
