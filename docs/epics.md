@@ -325,6 +325,7 @@ comes with an epic's first task.
 | E5t2 | Waiting | prettier 3.10.3, two weeks old on 2026-12-28 | |
 | E5t3 | Merged | Gradle 9.9.4 with its sum, a security release (GHSA-586q-8676-p43g critical, GHSA-882j-w269-vr32 high; the maintainer's go, relayed by a sister project, 2026-12-23) | 78920f5a |
 | E5t4 | Merged 2026-12-26 | tokio 1.54.2, Tauri 2.13.1, eslint 10.17.0 | |
+| E5t5 | Merged 2026-12-29 | zbus 5.19.1 for RUSTSEC-2026-0724, field-offset 0.3.8 for a yanked release, both in the Linux app alone | |
 
 ## E6: the apps
 

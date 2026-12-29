@@ -45,7 +45,7 @@ Which `cargo audit` prints and passes (shared CI's advisories keep them in their
 
 ### Yanked
 
-None since 2026-12-14: a yanked release in a lock is taken at once, whatever its age (the maintainer's call, 2026-12-14); `pin-project-lite` 0.2.19 and `serde` 1.0.230 taken that day in all three locks.
+None since 2026-12-14: a yanked release in a lock is taken at once, whatever its age (the maintainer's call, 2026-12-14); `pin-project-lite` 0.2.19 and `serde` 1.0.230 taken that day in all three locks. `field-offset` 0.3.6, the app's lock, its Linux build alone (through gtk), yanked and 0.3.8 taken 2026-12-29.
 
 ## Ignores gone
 
@@ -73,5 +73,6 @@ Each out of `.cargo/audit.toml`, the day and why, so a returning id is known:
 
 ## Last run
 
+- 2026-12-29: `zbus` 5.19.1 in the app's lock for RUSTSEC-2026-0724 (a message with an unknown header field cuts a program off from D-Bus; the Linux app alone, through `tauri-plugin-opener`), never an ignore.
 - 2026-12-26: three upgrades alone, tokio 1.54.2, Tauri 2.13.1 and eslint 10.17.0, their notes read. The Tauri CLI stays at its pin, 2.13.0. Waiting: tokio 1.55.0 (2027-01-03).
 - 2026-12-14, main `6f64b289`: no whole `/deps-check` yet; `/loco-deps-check` (as a workflow) and `/deps-upgrades`, then `/tauri-deps-check` before Tauri 2.13.0. Acted on: Loco 1.4.0, Tauri 2.13.0 (wry 0.58's Back passed on by the render guard), Alpine 3.17.6, AGP 9.5.3, cross-spawn 7.1.2, minimatch 11.0.10 (its advisory), the yanked serde and pin-project-lite, the files' year cache only on a file's own answers (from Loco 1.4's `spa`). A second `/deps-upgrades` at main `968603d8`. Waiting: http 1.6.0 (2026-12-15), mac_address 1.2.2 (2026-12-17, one nix), Leptos 0.9.0-rc2 (2026-12-18), Gradle 9.9.4 and chrono (2026-12-24), tokio 1.54.2 (2026-12-25), tauri 2.13.1 (2026-12-26).
